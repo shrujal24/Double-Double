@@ -1,0 +1,505 @@
+// Scenery: road, sidewalks, buildings, shops, trees, landmarks, sky, weather.
+import * as THREE from 'three';
+import { ZONES, zoneAt, frame, toWorld, rng, ROAD_HALF, START_S, FINISH_S, TOTAL } from './track.js';
+import { chevronTexture, roadTexture, curbTexture, sidewalkTexture, facadeTexture, signTexture, checkerTexture, dotTexture, leafSpriteTexture } from './textures.js';
+import * as M from './models.js';
+
+// ---------- Themes ----------
+export const THEMES = {
+  toronto:   { sky: '#5fb7ec', horizon: '#fde7c0', fog: '#cfe6f0', ground: '#8dbb5f', light: 1.25, tree: 'summer', walk: '#cdbba7', curb: ['#d62828', '#f4f1e6'], road: 'summer', weather: null,
+               walls: ['#c96f4a', '#e3c9a8', '#8ca7b8', '#d9a441', '#6b7b8c', '#b85c38', '#e9e2d0'], wins: ['#30475e', '#2d4059'], people: 'summer' },
+  hwy401:    { sky: '#6dbde8', horizon: '#fbe9c8', fog: '#d4e8ee', ground: '#8dbb5f', light: 1.2, tree: 'summer', road: 'summer', weather: null, highway: true },
+  montreal:  { sky: '#7fb2d6', horizon: '#f6d7b0', fog: '#ead8c0', ground: '#a27a3a', light: 1.1, tree: 'fall', walk: '#bfb2a3', curb: ['#1a5fb4', '#f4f1e6'], road: 'summer', weather: 'leaves',
+               walls: ['#9c4f3a', '#7a8b99', '#c2a27c', '#5b6f7c', '#a85a3f', '#e0d2bc', '#6f4e37'], wins: ['#2b3a4a', '#3b2f2f'], people: 'fall' },
+  prairies:  { sky: '#6fc0ee', horizon: '#fff1c9', fog: '#efe3c4', ground: '#cfa94a', light: 1.2, tree: 'prairie', road: 'summer', weather: 'leaves', highway: true },
+  calgary:   { sky: '#9fb7cf', horizon: '#eef2f6', fog: '#e3e9ef', ground: '#f3f6fa', light: 1.05, tree: 'snowpine', walk: '#e6ebf0', curb: ['#c8102e', '#ffd23f'], road: 'snow', weather: 'snow',
+               walls: ['#8d99ae', '#b0a08a', '#6c7a89', '#c9b79c', '#4f5d75', '#d6d0c4'], wins: ['#203040', '#2c3e50'], people: 'winter' },
+  rockies:   { sky: '#8fb8d8', horizon: '#eef4f8', fog: '#dde8ef', ground: '#dfe9ef', light: 1.1, tree: 'snowpine', road: 'snow', weather: 'snow', highway: true },
+  vancouver: { sky: '#8a9eab', horizon: '#c9d3d9', fog: '#a7b6bf', ground: '#4f8a4b', light: 0.95, tree: 'blossom', walk: '#b8bcc0', curb: ['#2a9d8f', '#f4f1e6'], road: 'summer', weather: 'rain',
+               walls: ['#9aa5ab', '#5e7c8a', '#c7d0d4', '#3d5a6c', '#8a9a8f', '#d5dbdd'], wins: ['#1f3b4d', '#26485a'], people: 'rain' },
+};
+
+// Shops & signs per city (parody names!)
+const SHOPS = {
+  toronto: [
+    [['Tim Hortz', 'Always Fresh-ish'], '#b4121b', '#fff'], [['Dollarorama'], '#00a651', '#ffd200'], [['TB Bank'], '#1a8a3a', '#fff'],
+    [['Scotiabonk'], '#ec111a', '#fff'], [['Shoppers Drug Fart'], '#d1001c', '#fff'], [['The 6ix Pizza'], '#111', '#ffd23f'],
+    [['Hudsons Bae'], '#1c3f94', '#f4f1e6'], [['Raptorz Fan Shop'], '#6d0f9e', '#fff'], [['Honest Ed-ish', 'Bargains!'], '#ffd23f', '#d62828'],
+    [['Swiss Chaletz'], '#c8102e', '#fff'], [['Canadian Tyre'], '#d62828', '#fff', { leaf: '#2e7d32' }], [['Loblaws-ish'], '#f26522', '#fff'],
+  ],
+  montreal: [
+    [['Poulet Rougé'], '#c8102e', '#fff'], [['PFC', 'Poulet Frit Colonel'], '#b4121b', '#fff'], [['St-Bagelteur', 'Bagels'], '#3b2f2f', '#f2c14e'],
+    [['Schwartzy\'s', 'Smoked Meat'], '#1b1b1b', '#fff'], [['La Poutine Royale'], '#1a5fb4', '#ffd23f'], [['Dépanneur', 'Bière · Vin'], '#fff', '#c8102e'],
+    [['Parlez-vous', 'français ?'], '#1a5fb4', '#fff'], [['Do you speak French?', 'Non? Désolé!'], '#fff', '#1a5fb4'], [['Tim Hortz'], '#b4121b', '#fff'],
+    [['Fromagerie', 'Cheese curds'], '#ffd23f', '#3b2f2f'], [['Allô Pizza'], '#1b8a3a', '#fff'], [['Boulangerie'], '#6f4e37', '#f4f1e6'],
+  ],
+  calgary: [
+    [['Petey\'s Drive-In'], '#c8102e', '#fff'], [['Boston Pizzaa'], '#a0001c', '#fff'], [['Co-opp'], '#00529b', '#fff'],
+    [['Stampede!', 'Yahoo!'], '#ffd23f', '#7a4a21'], [['Cowboyz Boots'], '#7a4a21', '#ffd23f'], [['Tim Hortz'], '#b4121b', '#fff'],
+    [['Ski Rentals', 'Banff 1hr'], '#1c3f94', '#fff'], [['Oil & Gas Tower'], '#2d3436', '#f4f1e6'], [['Go Flamez Go'], '#c8102e', '#ffd23f'],
+  ],
+  vancouver: [
+    [['JapaDawg'], '#111', '#ffd23f'], [['Lululimon', 'Yoga pants'], '#d7263d', '#fff'], [['Starbux'], '#00704a', '#fff'],
+    [['Starbux', 'another one'], '#00704a', '#fff'], [['Sushi 4 Ever'], '#fff', '#d7263d'], [['Rain Jacket Depot'], '#ffd23f', '#1f3b4d'],
+    [['Kombucha Bar'], '#2a9d8f', '#fff'], [['Canucks Fan Shop'], '#00205b', '#fff'], [['Tim Hortz'], '#b4121b', '#fff'],
+  ],
+};
+const BILLBOARDS = {
+  hwy401: [[['Montréal', '120 km'], '#1b6e3a', '#fff'], [['BIENVENUE', 'AU QUÉBEC'], '#1a5fb4', '#fff'], [['Next Tim Hortz', '2 km'], '#b4121b', '#fff'], [['Sorry for the', 'construction!'], '#ff6a00', '#111'], [['401 Traffic', 'Since 1968'], '#ffd23f', '#111']],
+  prairies: [[['Saskatchewan', 'Land of Living Skies'], '#1b6e3a', '#fff'], [['Calgary', 'Still 800 km'], '#1b6e3a', '#fff'], [['It\'s flat, eh?'], '#ffd23f', '#111'], [['Wheat.', 'That\'s it.'], '#d9b24c', '#3b2f2f'], [['Manitobaa', 'Friendly!'], '#1c3f94', '#fff']],
+  rockies: [[['Banff', 'National Park'], '#5b3a1e', '#f2c14e'], [['Lake Louise', '10 km'], '#1b6e3a', '#fff'], [['Watch for', 'MOOSE'], '#ffd23f', '#111'], [['Vancouver', '300 km'], '#1b6e3a', '#fff'], [['Chains Required', '(lol)'], '#1a5fb4', '#fff']],
+};
+
+// Landmarks: [zone, offset s into zone, side d, builder, scale]
+const LANDMARKS = [
+  ['toronto', 180, -120, M.cnTower, 1], ['toronto', 520, 150, M.domeStadium, 1], ['toronto', 1300, -260, M.rollerCoaster, 1.3],
+  ['toronto', 2350, 170, M.waterfall, 1], ['toronto', 2900, -140, M.cnTower, 0.6],
+  ['montreal', 250, -220, M.mountRoyal, 1], ['montreal', 1250, 200, M.olympicTower, 1], ['montreal', 1900, -110, M.basilica, 1.2], ['montreal', 2600, 240, M.mountRoyal, 0.9],
+  ['prairies', 250, 90, M.grainElevator, 1.3], ['prairies', 650, -110, () => M.grainElevator('MANITOBAA'), 1.3],
+  ['vancouver', 1500, -60, (r) => M.cherryPark(r), 1], ['vancouver', 2000, 32, M.steamClock, 1.2], ['vancouver', 2600, 170, M.sailsPier, 1.2],
+  ['vancouver', 2700, 300, () => M.lake('#2f6f8f', 600, 400), 1],
+];
+
+const CH = 60;          // chunk length in metres
+const STEP = 4;         // road mesh resolution
+
+export class World {
+  constructor(scene, quality) {
+    this.scene = scene;
+    this.q = quality;
+    this.chunks = new Map();
+    this.landmarks = LANDMARKS.map(([zid, off, d, build, scale], i) => {
+      const z = ZONES.find((zz) => zz.id === zid);
+      return { s: z.start + off, d, build, scale, seed: 77 + i, obj: null };
+    });
+    this.walkers = [];
+    this.roadMat = new Map();
+    this.time = 0;
+    this.buildSky();
+    this.buildGround();
+    this.buildBackdrop();
+    this.buildWeather();
+    const h0 = hexes(THEMES.toronto);
+    this.env = { sky: h0.sky.clone(), horizon: h0.horizon.clone(), fog: h0.fog.clone(), ground: h0.ground.clone(), light: 1.2 };
+  }
+
+  buildSky() {
+    const geo = new THREE.SphereGeometry(1800, 24, 12);
+    this.skyMat = new THREE.ShaderMaterial({
+      side: THREE.BackSide, depthWrite: false, fog: false,
+      uniforms: { top: { value: new THREE.Color('#5fb7ec') }, bottom: { value: new THREE.Color('#fde7c0') } },
+      vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
+      fragmentShader: 'uniform vec3 top; uniform vec3 bottom; varying vec3 vP; void main(){ float t = clamp(vP.y*2.2+0.05,0.0,1.0); gl_FragColor = vec4(mix(bottom, top, pow(t,0.8)),1.0); }',
+    });
+    this.sky = new THREE.Mesh(geo, this.skyMat);
+    this.sky.frustumCulled = false;
+    this.scene.add(this.sky);
+    // sun / clouds
+    this.clouds = new THREE.Group();
+    const cm = new THREE.MeshLambertMaterial({ color: '#ffffff', transparent: true, opacity: 0.92 });
+    const r = rng(9);
+    for (let i = 0; i < 14; i++) {
+      const c = new THREE.Group();
+      for (let j = 0; j < 4; j++) { const m = new THREE.Mesh(M.GEO.SPH, cm); m.scale.set(60 + r() * 50, 22 + r() * 12, 40 + r() * 30); m.position.set(j * 45 - 70, r() * 10, r() * 20); c.add(m); }
+      const a = r() * Math.PI * 2;
+      c.position.set(Math.cos(a) * 900, 260 + r() * 140, Math.sin(a) * 900);
+      this.clouds.add(c);
+    }
+    this.scene.add(this.clouds);
+  }
+
+  // Distant mountain range on the horizon. It follows the camera like the sky, so it never gets close.
+  buildBackdrop() {
+    this.backdrop = new THREE.Group();
+    const r = rng(31);
+    const rock = new THREE.MeshBasicMaterial({ color: '#7d8fa6', fog: false, transparent: true, opacity: 1 });
+    const snow = new THREE.MeshBasicMaterial({ color: '#f4f8fc', fog: false, transparent: true, opacity: 1 });
+    const far = new THREE.MeshBasicMaterial({ color: '#a9b8c9', fog: false, transparent: true, opacity: 1 });
+    this.backdropMats = [rock, snow, far];
+    const coneG = new THREE.ConeGeometry(1, 1, 5);
+    for (let layer = 0; layer < 2; layer++) {
+      const R = layer ? 1500 : 1300, n = layer ? 34 : 28;
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2 + r() * 0.1;
+        const h = (layer ? 260 : 180) + r() * 220, w = 140 + r() * 140;
+        const m = new THREE.Mesh(coneG, layer ? far : rock);
+        m.scale.set(w, h, w); m.position.set(Math.cos(a) * R, h / 2 - 10, Math.sin(a) * R); m.rotation.y = r() * 3;
+        this.backdrop.add(m);
+        if (!layer) { const c = new THREE.Mesh(coneG, snow); c.scale.set(w * 0.34, h * 0.34, w * 0.34); c.position.set(m.position.x, h - h * 0.17 - 10 + 1, m.position.z); c.rotation.y = m.rotation.y; this.backdrop.add(c); }
+      }
+    }
+    this.backdrop.renderOrder = -1;
+    this.backdrop.visible = false;
+    this.scene.add(this.backdrop);
+  }
+
+  buildGround() {
+    this.groundMat = new THREE.MeshLambertMaterial({ color: '#6aa84f', polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 4 });
+    this.ground = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), this.groundMat);
+    this.ground.rotation.x = -Math.PI / 2;
+    this.ground.position.y = -0.3;
+    this.ground.receiveShadow = true;
+    this.scene.add(this.ground);
+  }
+
+  buildWeather() {
+    const n = this.q.particles;
+    const geo = new THREE.BufferGeometry();
+    const pos = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { pos[i * 3] = (Math.random() - 0.5) * 120; pos[i * 3 + 1] = Math.random() * 40; pos[i * 3 + 2] = (Math.random() - 0.5) * 120; }
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    this.weatherMats = {
+      snow: new THREE.PointsMaterial({ size: 0.45, map: dotTexture(), transparent: true, depthWrite: false, color: '#ffffff' }),
+      rain: new THREE.PointsMaterial({ size: 0.22, map: dotTexture(), transparent: true, depthWrite: false, color: '#cfe3f5', opacity: 0.8 }),
+      leaves: new THREE.PointsMaterial({ size: 1.0, map: leafSpriteTexture('#e8590c'), transparent: true, depthWrite: false, alphaTest: 0.3 }),
+      blossom: new THREE.PointsMaterial({ size: 0.6, map: dotTexture(), transparent: true, depthWrite: false, color: '#ffb3c6' }),
+    };
+    this.weather = new THREE.Points(geo, this.weatherMats.snow);
+    this.weather.frustumCulled = false;
+    this.weather.visible = false;
+    this.scene.add(this.weather);
+  }
+
+  // ---------- Chunks ----------
+  buildChunk(ci) {
+    const s0 = ci * CH, s1 = Math.min(TOTAL, s0 + CH);
+    const zone = zoneAt(s0 + 1);
+    const th = THEMES[zone.id];
+    const g = new THREE.Group();
+    const r = rng(1000 + ci * 7);
+    const city = !!zone.city;
+
+    // Road ribbon
+    g.add(this.ribbon(s0, s1, -ROAD_HALF, ROAD_HALF, 0.02, this.getRoadMat(th.road), 22));
+    // curbs
+    const cm = this.getMat('curb' + (th.curb || ['#d8d8d8', '#888']).join(), () => new THREE.MeshLambertMaterial({ map: curbTexture(...(th.curb || ['#e8e8e8', '#9a9a9a'])) }));
+    g.add(this.ribbon(s0, s1, -ROAD_HALF - 0.8, -ROAD_HALF, 0.28, cm, 1, true));
+    g.add(this.ribbon(s0, s1, ROAD_HALF, ROAD_HALF + 0.8, 0.28, cm, 1, true));
+    g.add(this.wall(s0, s1, -ROAD_HALF, 0.28, cm));
+    g.add(this.wall(s0, s1, ROAD_HALF, 0.28, cm));
+    // chevron signs on the outside of sharp bends
+    for (let s = s0 + 2; s < s1; s += 10) {
+      const k = frame(s).k;
+      if (Math.abs(k) > 1 / 120) {
+        const side = k > 0 ? 1 : -1; // left bend -> outside is on the right
+        const ch = new THREE.Group();
+        M.box(ch, 0.15, 1.2, 0.15, '#13293d', -1.2, 0.6, 0); M.box(ch, 0.15, 1.2, 0.15, '#13293d', 1.2, 0.6, 0);
+        const sg = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.6), new THREE.MeshLambertMaterial({ map: chevronTexture(side > 0 ? -1 : 1), side: THREE.DoubleSide }));
+        sg.position.y = 1.9; ch.add(sg);
+        this.place(ch, s, side * (ROAD_HALF + 1.6), Math.PI);
+        g.add(ch);
+      }
+    }
+    if (city) {
+      const wm = this.getMat('walk' + th.walk, () => new THREE.MeshLambertMaterial({ map: sidewalkTexture(th.walk) }));
+      g.add(this.ribbon(s0, s1, -ROAD_HALF - 6, -ROAD_HALF - 0.6, 0.16, wm, 6, false, 6));
+      g.add(this.ribbon(s0, s1, ROAD_HALF + 0.6, ROAD_HALF + 6, 0.16, wm, 6, false, 6));
+    } else {
+      const sm = this.getMat('shoulder' + zone.id, () => new THREE.MeshLambertMaterial({ color: th.road === 'snow' ? '#e4ebf1' : '#8e8a7e' }));
+      g.add(this.ribbon(s0, s1, -ROAD_HALF - 3, -ROAD_HALF - 0.6, 0.05, sm, 1));
+      g.add(this.ribbon(s0, s1, ROAD_HALF + 0.6, ROAD_HALF + 3, 0.05, sm, 1));
+    }
+    // snowbanks
+    if (th.road === 'snow') {
+      for (let s = s0 + 3; s < s1; s += 6 + r() * 4) for (const side of [-1, 1]) {
+        const b = M.sph(g, 1.6 + r(), '#ffffff', 0, 0, 0, { ry: 0.7 });
+        this.place(b, s, side * (ROAD_HALF + 1.4), 0);
+      }
+    }
+
+    // Buildings & shops
+    if (city) {
+      for (const side of [-1, 1]) {
+        let s = s0 + r() * 4;
+        while (s < s1 - 6) {
+          const w = [10, 14, 18][(r() * 3) | 0];
+          if (s + w > s1) break;
+          const floors = 2 + ((r() * (zone.id === 'toronto' || zone.id === 'vancouver' ? 9 : 5)) | 0);
+          const tall = r() < (zone.id === 'toronto' ? 0.18 : zone.id === 'vancouver' ? 0.14 : 0.07);
+          const fl = tall ? floors + 12 : floors;
+          const h = fl * 3.4;
+          const depth = 12 + r() * 6;
+          const wall = th.walls[(r() * th.walls.length) | 0];
+          const style = tall ? 1 : 0;
+          const ftex = facadeTexture(wall, th.wins[(r() * 2) | 0], Math.min(fl, 24), Math.max(2, Math.round(w / 3.5)), style);
+          const bm = this.getMat('b' + wall + fl + w + style + ftex.uuid, () => new THREE.MeshLambertMaterial({ map: ftex }));
+          const b = new THREE.Mesh(M.GEO.BOX, bm);
+          b.scale.set(w, h, depth);
+          b.position.y = h / 2;
+          b.castShadow = true; b.receiveShadow = true;
+          this.place(b, s + w / 2, side * (ROAD_HALF + 6.5 + depth / 2), side > 0 ? -Math.PI / 2 : Math.PI / 2);
+          g.add(b);
+          const bd = new THREE.Group();
+          // cornice, storefront glass band, balconies and AC units for a hand-made look
+          const trim = shade(wall, -0.25);
+          M.box(bd, w + 0.6, 0.7, depth + 0.6, trim, 0, h + 0.1, 0);
+          M.box(bd, w - 0.6, 2.6, 0.3, '#4f7f8f', 0, 1.5, -depth / 2 - 0.05);
+          for (let x = -w / 2 + 1.5; x < w / 2 - 1; x += 2.4) M.box(bd, 0.18, 2.6, 0.4, trim, x, 1.5, -depth / 2 - 0.1);
+          M.box(bd, w + 0.2, 0.35, 0.6, trim, 0, 3.05, -depth / 2 - 0.2);
+          if (!tall && fl >= 3 && r() < 0.6) for (let f = 1; f < fl; f++) {
+            if (r() < 0.45) continue;
+            const bx = (r() - 0.5) * (w - 4);
+            M.box(bd, 3.2, 0.2, 1.2, trim, bx, f * 3.4 + 0.2, -depth / 2 - 0.6);
+            M.box(bd, 3.2, 0.8, 0.08, '#2d3436', bx, f * 3.4 + 0.7, -depth / 2 - 1.18);
+          }
+          if (r() < 0.5) for (let i = 0; i < 2; i++) M.box(bd, 0.9, 0.6, 0.5, '#d8d8d8', (r() - 0.5) * (w - 2), 4.5 + ((r() * Math.max(1, fl - 1)) | 0) * 3.4, -depth / 2 - 0.3);
+          this.place(bd, s + w / 2, side * (ROAD_HALF + 6.5 + depth / 2), side > 0 ? -Math.PI / 2 : Math.PI / 2);
+          g.add(bd);
+          // roof details
+          if (r() < 0.5) { const rt = M.box(g, w * 0.3, 1.5, 3, '#7d7d7d', 0, h + 0.75, 0); this.place(rt, s + w / 2, side * (ROAD_HALF + 6.5 + depth / 2), 0); }
+          // shop sign on the ground floor, facing the road
+          if (r() < 0.8) {
+            const shop = SHOPS[zone.id][(r() * SHOPS[zone.id].length) | 0];
+            const st = signTexture(shop[0], shop[1], shop[2], shop[3] || {});
+            const sw = Math.min(w - 1.5, 8);
+            const sp = new THREE.Mesh(new THREE.PlaneGeometry(sw, sw / st.aspect), new THREE.MeshBasicMaterial({ map: st.tex }));
+            sp.position.y = 4.2;
+            this.place(sp, s + w / 2, side * (ROAD_HALF + 6.3 - 1.0), side > 0 ? Math.PI / 2 : -Math.PI / 2);
+            sp.position.y = 4.4;
+            g.add(sp);
+            // awning
+            const aw = M.box(g, 2, 0.25, w * 0.8, shop[1], 0, 3.2, 0);
+            this.place(aw, s + w / 2, side * (ROAD_HALF + 5.6), 0);
+          }
+          s += w + 0.5 + r() * 2;
+        }
+      }
+      // street furniture
+      for (let s = s0 + 8; s < s1; s += 20) for (const side of [-1, 1]) {
+        const l = M.lampPost(); this.place(l, s, side * (ROAD_HALF + 1.2), side > 0 ? Math.PI / 2 : -Math.PI / 2); g.add(l);
+      }
+      for (let s = s0 + 4 + r() * 6; s < s1; s += 11 + r() * 8) for (const side of [-1, 1]) {
+        if (r() < 0.8) { const t = M.tree(th.tree, r); t.scale.setScalar(1.25 + r() * 0.4); this.place(t, s, side * (ROAD_HALF + 4.2), r() * 6); g.add(t); }
+        else if (zone.id !== 'calgary') { const pl = M.planter(r, zone.id); this.place(pl, s, side * (ROAD_HALF + 4.2), 0); g.add(pl); }
+      }
+      // pedestrians
+      const np = (r() * this.q.peds) | 0;
+      for (let i = 0; i < np; i++) {
+        const p = M.pedestrian(th.people === 'winter' && zone.id === 'calgary' && r() < 0.3 ? 'cowboy' : th.people, r);
+        const side = r() < 0.5 ? -1 : 1;
+        const w = { obj: p, s: s0 + r() * CH, d: side * (ROAD_HALF + 2 + r() * 3), v: (r() < 0.5 ? -1 : 1) * (1 + r()), ph: r() * 6 };
+        g.add(p);
+        this.walkers.push(w);
+        (g.userData.walkers ||= []).push(w);
+      }
+    } else {
+      // Highway: trees, fields, billboards
+      for (let s = s0 + r() * 6; s < s1; s += 6 + r() * 10) for (const side of [-1, 1]) {
+        if (r() < 0.6) {
+          const kind = th.tree === 'prairie' ? (r() < 0.2 ? 'fall' : null) : r() < 0.6 ? (th.tree === 'snowpine' ? 'snowpine' : 'pine') : th.tree;
+          if (!kind) continue;
+          const t = M.tree(kind, r); this.place(t, s, side * (ROAD_HALF + 8 + r() * 40), 0); g.add(t);
+        }
+      }
+      if (zone.id === 'prairies') for (const side of [-1, 1]) { const f = M.wheatField(CH, 50); this.place(f, s0 + CH / 2, side * (ROAD_HALF + 32), 0); g.add(f); }
+      if (ci % 4 === 0 && BILLBOARDS[zone.id]) {
+        const list = BILLBOARDS[zone.id];
+        const bb = list[(ci / 4) % list.length | 0];
+        const side = (ci / 4) % 2 ? 1 : -1;
+        const bg = new THREE.Group();
+        M.box(bg, 0.5, 7, 0.5, '#555', -4, 3.5, 0); M.box(bg, 0.5, 7, 0.5, '#555', 4, 3.5, 0);
+        M.sign(bg, bb[0], bb[1], bb[2], 12, 0, 8.5, 0.3, 0, { w: 512, h: 192, border: '#ffffff' });
+        this.place(bg, s0 + 20, side * (ROAD_HALF + 9), side > 0 ? 2.3 : -2.3);
+        g.add(bg);
+      }
+    }
+
+    // Start / finish / welcome gates
+    if (START_S >= s0 && START_S < s1) g.add(this.gate(START_S, ['START · TORONTO'], '#c8102e', '#fff', true));
+    if (FINISH_S >= s0 && FINISH_S < s1) g.add(this.gate(FINISH_S, ['FINISH · VANCOUVER'], '#111', '#fff', true));
+    for (const z of ZONES) if (z.city && z.id !== 'toronto' && z.start >= s0 && z.start < s1) g.add(this.gate(z.start + 5, [z.welcome.toUpperCase()], '#c8102e', '#fff', false));
+
+    this.scene.add(g);
+    return g;
+  }
+
+  gate(s, lines, bg, fg, checker) {
+    const g = new THREE.Group();
+    const f = frame(s);
+    for (const side of [-1, 1]) {
+      const p = M.box(g, 1.2, 9, 1.2, '#f4f1e6', 0, 4.5, 0);
+      this.place(p, s, side * (ROAD_HALF + 1.5), 0);
+    }
+    const st = signTexture(lines, bg, fg, { w: 1024, h: 128, leaf: '#ffffff' });
+    for (const back of [0, Math.PI]) {
+      const b = new THREE.Mesh(new THREE.PlaneGeometry(2 * ROAD_HALF + 3, (2 * ROAD_HALF + 3) / st.aspect), new THREE.MeshBasicMaterial({ map: st.tex }));
+      b.position.set(f.x, 8.2, f.z); b.rotation.y = f.h + Math.PI + back;
+      g.add(b);
+    }
+    if (checker) {
+      const c = new THREE.Mesh(new THREE.PlaneGeometry(2 * ROAD_HALF, 3), new THREE.MeshLambertMaterial({ map: checkerTexture() }));
+      c.rotation.x = -Math.PI / 2; c.rotation.z = f.h; // lay flat, aligned across the road
+      c.rotation.order = 'YXZ'; c.rotation.set(-Math.PI / 2, f.h, 0, 'YXZ');
+      c.position.set(f.x, 0.05, f.z);
+      g.add(c);
+    }
+    return g;
+  }
+
+  place(obj, s, d, rot = 0) {
+    const w = toWorld(s, d);
+    obj.position.x = w.x; obj.position.z = w.z;
+    obj.rotation.y = w.h + rot;
+  }
+
+  ribbon(s0, s1, d0, d1, y, material, uRepeat = 1, vertical = false, vScale = 22) {
+    const rows = Math.ceil((s1 - s0) / STEP) + 1;
+    const pos = new Float32Array(rows * 2 * 3), uv = new Float32Array(rows * 2 * 2);
+    const idx = [];
+    for (let i = 0; i < rows; i++) {
+      const s = Math.min(s1, s0 + i * STEP);
+      const a = toWorld(s, d0), b = toWorld(s, d1);
+      pos.set([a.x, y, a.z, b.x, y, b.z], i * 6);
+      const v = vertical ? s / 2 : s / vScale;
+      uv.set([0, v, uRepeat === 6 ? (d1 - d0) / 6 : 1, v], i * 4);
+      if (i) { const k = (i - 1) * 2; idx.push(k, k + 2, k + 1, k + 1, k + 2, k + 3); }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    // make sure triangles face up (counter-clockwise seen from above)
+    // first triangle is (a0, a1, b0): a0 at offset 0, b0 at 3, a1 at 6
+    const x0 = pos[0], z0 = pos[2], x1 = pos[6], z1 = pos[8], x2 = pos[3], z2 = pos[5];
+    const cy = (z1 - z0) * (x2 - x0) - (x1 - x0) * (z2 - z0);
+    if (cy < 0) for (let i = 0; i < idx.length; i += 3) { const t = idx[i + 1]; idx[i + 1] = idx[i + 2]; idx[i + 2] = t; }
+    geo.setIndex(idx);
+    const nrm = new Float32Array(rows * 2 * 3);
+    for (let i = 0; i < rows * 2; i++) nrm[i * 3 + 1] = 1;
+    geo.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+    const m = new THREE.Mesh(geo, material);
+    m.receiveShadow = true;
+    return m;
+  }
+
+  wall(s0, s1, d, h, material) {
+    const rows = Math.ceil((s1 - s0) / STEP) + 1;
+    const pos = new Float32Array(rows * 2 * 3), uv = new Float32Array(rows * 2 * 2);
+    const idx = [];
+    for (let i = 0; i < rows; i++) {
+      const s = Math.min(s1, s0 + i * STEP);
+      const a = toWorld(s, d);
+      pos.set([a.x, 0, a.z, a.x, h, a.z], i * 6);
+      uv.set([0, s / 2, 1, s / 2], i * 4);
+      if (i) { const k = (i - 1) * 2; idx.push(k, k + 2, k + 1, k + 1, k + 2, k + 3); }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    geo.setIndex(idx); geo.computeVertexNormals();
+    return new THREE.Mesh(geo, material);
+  }
+
+  getRoadMat(theme) {
+    return this.getMat('road' + theme, () => new THREE.MeshLambertMaterial({ map: roadTexture(theme) }));
+  }
+  getMat(key, make) {
+    if (!this.roadMat.has(key)) this.roadMat.set(key, make());
+    return this.roadMat.get(key);
+  }
+
+  disposeChunk(g) {
+    if (g.userData.walkers) this.walkers = this.walkers.filter((w) => !g.userData.walkers.includes(w));
+    g.traverse((o) => { if (o.isMesh && o.geometry !== M.GEO.BOX && !Object.values(M.GEO).includes(o.geometry)) o.geometry.dispose(); });
+    this.scene.remove(g);
+  }
+
+  reset() {
+    for (const g of this.chunks.values()) this.disposeChunk(g);
+    this.chunks.clear();
+    for (const l of this.landmarks) if (l.obj) { this.scene.remove(l.obj); l.obj = null; }
+    this.walkers = [];
+  }
+
+  // ---------- Per-frame ----------
+  update(dt, s, camera) {
+    this.time += dt;
+    const ahead = this.q.view, behind = 80;
+    const c0 = Math.max(0, Math.floor((s - behind) / CH)), c1 = Math.floor((s + ahead) / CH);
+    for (const [ci, g] of this.chunks) if (ci < c0 || ci > c1) { this.disposeChunk(g); this.chunks.delete(ci); }
+    let built = 0;
+    for (let ci = c0; ci <= c1 && built < 3; ci++) if (!this.chunks.has(ci) && ci * CH < TOTAL) { this.chunks.set(ci, this.buildChunk(ci)); built++; }
+
+    for (const l of this.landmarks) {
+      const near = l.s > s - 500 && l.s < s + 1500;
+      if (near && !l.obj) {
+        l.obj = l.build(rng(l.seed));
+        l.obj.scale.setScalar(l.scale);
+        this.place(l.obj, l.s, l.d, Math.PI);
+        this.scene.add(l.obj);
+      } else if (!near && l.obj) { this.scene.remove(l.obj); l.obj = null; }
+      if (l.obj && l.obj.userData.beam) l.obj.userData.beam.rotation.x = Math.sin(this.time * 1.5) * 0.25;
+    }
+
+    for (const w of this.walkers) {
+      w.s += w.v * dt;
+      const p = toWorld(w.s, w.d);
+      w.obj.position.set(p.x, 0.16 + Math.abs(Math.sin(this.time * 6 + w.ph)) * 0.08, p.z);
+      w.obj.rotation.y = p.h + (w.v > 0 ? 0 : Math.PI);
+    }
+
+    // environment blend
+    const z = zoneAt(s);
+    const zi = ZONES.indexOf(z);
+    const prev = ZONES[Math.max(0, zi - 1)];
+    const t = zi === 0 ? 1 : smooth(Math.min(1, (s - z.start) / 260));
+    const A = hexes(THEMES[prev.id]), B = hexes(THEMES[z.id]);
+    for (const k of ['sky', 'horizon', 'fog', 'ground']) this.env[k].copy(A[k]).lerp(B[k], t);
+    this.env.light = THEMES[prev.id].light + (THEMES[z.id].light - THEMES[prev.id].light) * t;
+    this.skyMat.uniforms.top.value.copy(this.env.sky);
+    this.skyMat.uniforms.bottom.value.copy(this.env.horizon);
+    this.groundMat.color.copy(this.env.ground);
+    this.scene.fog.color.copy(this.env.fog);
+
+    this.sky.position.copy(camera.position);
+    // mountains fade in from the end of the prairies to Vancouver
+    const mStart = ZONES.find((zz) => zz.id === 'prairies').end - 400;
+    const mAmt = Math.max(0, Math.min(1, (s - mStart) / 400));
+    this.backdrop.visible = mAmt > 0.01;
+    if (this.backdrop.visible) {
+      this.backdrop.position.set(camera.position.x, 0, camera.position.z);
+      for (const m of this.backdropMats) m.opacity = mAmt;
+      this.backdropMats[0].color.copy(this.env.fog).lerp(new THREE.Color('#6f7f96'), 0.55);
+      this.backdropMats[2].color.copy(this.env.fog).lerp(new THREE.Color('#8a9ab0'), 0.3);
+    }
+    this.clouds.position.set(camera.position.x, 0, camera.position.z);
+    this.ground.position.x = camera.position.x; this.ground.position.z = camera.position.z;
+
+    // weather
+    let wkind = THEMES[z.id].weather;
+    if (z.id === 'vancouver' && Math.floor(s / 700) % 2 === 1) wkind = 'blossom';
+    if (wkind && this.q.particles > 0) {
+      this.weather.visible = true;
+      this.weather.material = this.weatherMats[wkind];
+      const pos = this.weather.geometry.attributes.position;
+      const fall = wkind === 'rain' ? 28 : wkind === 'snow' ? 4 : 2.2;
+      for (let i = 0; i < pos.count; i++) {
+        let y = pos.getY(i) - fall * dt;
+        let x = pos.getX(i) + (wkind === 'rain' ? 0 : Math.sin(this.time + i) * dt * 1.5);
+        if (y < 0) { y += 40; }
+        pos.setX(i, x); pos.setY(i, y);
+      }
+      pos.needsUpdate = true;
+      this.weather.position.set(camera.position.x, 0, camera.position.z);
+      // keep particles in a box around the camera
+      for (let i = 0; i < pos.count; i += 7) {
+        const dx = pos.getX(i), dz = pos.getZ(i);
+        if (Math.abs(dx) > 60) pos.setX(i, -Math.sign(dx) * 59);
+        if (Math.abs(dz) > 60) pos.setZ(i, -Math.sign(dz) * 59);
+      }
+    } else this.weather.visible = false;
+  }
+}
+
+function shade(hex, amt) {
+  const c = new THREE.Color(hex);
+  c.offsetHSL(0, 0, amt);
+  return '#' + c.getHexString();
+}
+function smooth(t) { return t * t * (3 - 2 * t); }
+const hexCache = new Map();
+function hexes(th) {
+  if (hexCache.has(th)) return hexCache.get(th);
+  const o = { sky: new THREE.Color(th.sky), horizon: new THREE.Color(th.horizon), fog: new THREE.Color(th.fog), ground: new THREE.Color(th.ground) };
+  hexCache.set(th, o);
+  return o;
+}

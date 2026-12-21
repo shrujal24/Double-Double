@@ -1,0 +1,92 @@
+# 🍁 Double Double Dash
+
+A cross-Canada arcade racer. Drive a **moose-antlered pickup truck** from **Toronto** (summer) through
+**Montréal** (fall) and **Calgary** (winter) to **Vancouver** (rainy spring), racing 7 rivals.
+
+- Knock over cones, cyclists, delivery riders, geese and raccoons for combo points.
+- Grab ☕ Double Doubles and 🍩 Timbits to refill your boost.
+- Dodge red streetcars, GO buses, STM buses, snowplows and the moose.
+- Sign in with Google or X (Twitter) to get on the **Top 50** leaderboard.
+- Works on phones, tablets, laptops and desktops (touch controls + keyboard).
+
+All brand names in the game are parodies. Game ideas and future features are in [IDEAS.md](IDEAS.md).
+
+## Play it locally
+
+No build step and no installs. It's plain HTML + JavaScript with Three.js included in `vendor/`.
+
+```bash
+cd double-double-dash
+python3 -m http.server 8000
+# open http://localhost:8000
+```
+
+(Opening `index.html` directly from the file system won't work because browsers block JavaScript modules there.)
+
+## Controls
+
+| Action | Keyboard | Touch |
+|---|---|---|
+| Gas | ↑ / W | automatic |
+| Brake | ↓ / S | ■ |
+| Steer | ← → / A D | ◀ ▶ |
+| Boost | Space | ⚡ |
+| Horn | H | 📯 |
+| Mute | M | pause menu |
+| Pause | P / Esc | ❚❚ |
+
+## Put it online (free)
+
+Any static host works. The easiest options are:
+
+- **Netlify Drop**: drag the folder onto https://app.netlify.com/drop.
+- **Firebase Hosting**: you need Firebase for the leaderboard anyway (see below). Run `npm i -g firebase-tools`, then `firebase init hosting` (public directory = `.`), then `firebase deploy`.
+- **GitHub Pages**: make the repo public, then Settings → Pages → Deploy from branch `main` / root. Pages on a private repo needs a paid GitHub plan.
+
+## Set up the online leaderboard (Google + X sign-in)
+
+Until you do this, the game keeps a leaderboard on each player's own device.
+
+1. Go to https://console.firebase.google.com and create a project (e.g. `double-double-dash`).
+2. **Build → Authentication → Get started.** Under *Sign-in method*:
+   - Enable **Google**.
+   - Enable **Twitter**. It asks for an API key and secret. Create an app at https://developer.x.com, turn on
+     *User authentication* (OAuth 1.0a, "Request email" optional), and paste the **callback URL** Firebase shows you
+     into the X app settings.
+3. **Authentication → Settings → Authorized domains**: add the domain where the game is hosted
+   (e.g. `yourname.github.io` or your Netlify domain). `localhost` is there by default.
+4. **Build → Firestore Database → Create database** (production mode). Open the **Rules** tab, paste the
+   contents of [`firestore.rules`](firestore.rules), and publish.
+5. **Project settings → Your apps → Web app (</>)**: register an app and copy the `firebaseConfig` object.
+   Paste it into [`src/firebase-config.js`](src/firebase-config.js) in place of `null`.
+6. Reload the game. The Leaderboard now shows the online Top 50, and players can sign in after a race.
+
+Each player keeps one entry (their best score). The rules reject impossible scores, but any browser game's score can be
+faked by a determined cheater. If the game gets popular, move score checks to a Cloud Function.
+
+## Swap in your own art (ChatGPT, etc.)
+
+Everything is drawn in code, so the game runs with zero image files. To add your own art:
+
+- **Title screen poster**: save it as `assets/title-art.png` (landscape, about 1920×1080). It's used automatically.
+- **Shop signs and billboards**: edit the `SHOPS` and `BILLBOARDS` lists in `src/world.js`.
+- **Truck colour and antlers**: `pickupTruck()` in `src/models.js`.
+- **Rivals' names and colours**: `RIVALS` in `src/entities.js`.
+
+## Project layout
+
+```
+index.html            UI screens and HUD
+style.css             all styling (responsive)
+src/main.js           game loop, physics, camera, HUD, menus, post-processing
+src/track.js          the route (Toronto → Vancouver) and road maths
+src/world.js          scenery, cities, seasons, landmarks, weather
+src/entities.js       rivals, traffic, cyclists, hazards, pickups
+src/models.js         low-poly 3D models (truck, buses, moose, CN Tower…)
+src/textures.js       signs, road and building textures painted on canvases
+src/audio.js          synthesized engine, sound effects and music
+src/leaderboard.js    Firebase sign-in + Top 50 (local fallback)
+src/firebase-config.js  paste your Firebase config here
+firestore.rules       security rules for the leaderboard
+vendor/               Three.js (MIT licence)
+```
