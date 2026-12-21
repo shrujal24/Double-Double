@@ -9,7 +9,7 @@ const MODELS = ['truck', 'truck_wheel', 'bldg_victorian', 'bldg_condo', 'bldg_mo
   'streetcar', 'cone', 'water_barrier', 'jersey', 'chevron_sign', 'barricade', 'arrow_board', 'fence', 'pothole', 'bollard',
   'street_light', 'signal_mast', 'ped_signal', 'bench', 'recycle_bin', 'hydrant', 'bike_rack', 'parking_sign',
   'goose', 'raccoon', 'raccoon_pizza', 'tree_summer', 'tree_fall', 'tree_winter', 'tree_cherry', 'bush', 'planter_box', 'flower_basket',
-  'bicycle', 'bixi', 'pine', 'pine_snow'];
+  'bicycle', 'bixi', 'pine', 'pine_snow', 'lantern_maple', 'lantern_van'];
 const waiters = [];
 const loaded = new Map();
 const sizes = new Map();

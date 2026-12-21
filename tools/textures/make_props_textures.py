@@ -84,3 +84,16 @@ leaf_card('leaves_summer.png', [(58, 120, 40), (78, 145, 52), (44, 98, 34), (96,
 leaf_card('leaves_fall.png', [(222, 92, 20), (240, 150, 25), (190, 40, 25), (235, 190, 50), (205, 70, 30)], seed=2)
 leaf_card('leaves_cherry.png', [(250, 182, 205), (245, 205, 220), (232, 140, 175), (255, 225, 235)], shape='round', n=230, seed=3)
 leaf_card('leaves_pine.png', [(30, 80, 50), (40, 96, 58), (24, 66, 42)], shape='round', n=260, seed=4)
+
+# street banners for lantern posts
+def maple(d, cx, cy, s, fill):
+    pts = [(0, -1), (0.12, -0.62), (0.38, -0.78), (0.3, -0.36), (0.72, -0.5), (0.62, -0.2), (0.9, -0.08), (0.42, 0.22), (0.5, 0.42),
+           (0.06, 0.36), (0.06, 0.8), (-0.06, 0.8), (-0.06, 0.36), (-0.5, 0.42), (-0.42, 0.22), (-0.9, -0.08), (-0.62, -0.2), (-0.72, -0.5), (-0.3, -0.36), (-0.38, -0.78), (-0.12, -0.62)]
+    d.polygon([(cx + x * s, cy + y * s) for x, y in pts], fill=fill)
+im = Image.new('RGB', (256, 512), '#b5121b'); d = ImageDraw.Draw(im)
+d.rectangle([0, 0, 255, 30], fill='#8e0d14'); d.rectangle([0, 482, 255, 511], fill='#8e0d14')
+maple(d, 128, 240, 92, '#ffffff'); save(im, 'banner_maple.jpg')
+im = Image.new('RGB', (256, 512), '#1d4f8f'); d = ImageDraw.Draw(im)
+d.polygon([(10, 330), (90, 190), (130, 250), (170, 160), (246, 330)], fill='#e8f0f6')
+d.polygon([(10, 330), (90, 190), (110, 230), (60, 330)], fill='#9fb8cc')
+d.rectangle([0, 330, 255, 420], fill='#2a9d8f'); d.rectangle([0, 420, 255, 511], fill='#163d6e'); save(im, 'banner_van.jpg')

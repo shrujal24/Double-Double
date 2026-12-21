@@ -83,8 +83,8 @@ const LANDMARKS = [
   ['niagara', 560, 32, () => M.bigSign(['Niagara Parkway', 'Toronto 130 km'], '#1b6e3a', '#fff', 14), 1, { rot: -2.2 }],
   ['niagara', 880, 34, () => M.bigSign(['Honeymoon Capital', 'of the World!'], '#e63946', '#fff', 15), 1, { rot: -2.2 }],
   ['qew', 100, 260, M.torontoSkyline, 1, { view: 4200, behind: 300, rot: Math.PI }],
-  ['toronto', 520, 150, M.domeStadium, 1], ['toronto', 1300, -260, M.rollerCoaster, 1.3],
-  ['toronto', 2000, 140, cnTowerAny, 0.75],
+  ['toronto', 1300, -260, M.rollerCoaster, 1.3],
+  ['toronto', 2000, 46, cnTowerAny, 0.85], ['toronto', 2060, -95, M.domeStadium, 1],
   ['montreal', 250, -220, M.mountRoyal, 1], ['montreal', 1250, 200, M.olympicTower, 1], ['montreal', 1900, -110, M.basilica, 1.2], ['montreal', 2600, 240, M.mountRoyal, 0.9],
   ['prairies', 250, 90, M.grainElevator, 1.3], ['prairies', 650, -110, () => M.grainElevator('MANITOBAA'), 1.3],
   ['calgary', 500, 140, M.calgaryTower, 1], ['calgary', 1400, -160, M.saddledome, 1],
@@ -324,6 +324,7 @@ export class World {
               if (s + bw > s1) break;
               if (resv && s + bw > resv[0] && s < resv[1]) { s = resv[1] + 0.5; continue; }
               const o = model(name), mid = s + bw / 2;
+              o.traverse((m) => { m.userData.noShadow = true; m.castShadow = false; });
               const pos = toWorld(mid, side * (ROAD_HALF + 6.6 + bd / 2)), aim = toWorld(mid, 0);
               o.position.set(pos.x, 0, pos.z); o.lookAt(aim.x, 0, aim.z);
               g.add(o);
@@ -345,7 +346,7 @@ export class World {
           const b = new THREE.Mesh(M.GEO.BOX, bm);
           b.scale.set(w, h, depth);
           b.position.y = h / 2;
-          b.castShadow = true; b.receiveShadow = true;
+          b.userData.noShadow = true; b.receiveShadow = true; // buildings don't shade the street: only trees dapple it
           this.place(b, s + w / 2, side * (ROAD_HALF + 6.5 + depth / 2), side > 0 ? -Math.PI / 2 : Math.PI / 2);
           g.add(b);
           const bd = new THREE.Group();
@@ -400,7 +401,8 @@ export class World {
       const curbD = ROAD_HALF + 1.3, treeD = ROAD_HALF + 3.0, shopD = ROAD_HALF + 5.4;
       const anim = (o) => { (g.userData.anim ||= []).push(o); o.userData.keep = true; return o; };
       for (let s = s0 + 8; s < s1; s += 20) for (const side of [-1, 1]) {
-        const l = gm('street_light', () => M.lampPost(zone.id === 'montreal' ? '#1d3b2a' : '#2d3436')); this.place(l, s, side * (ROAD_HALF + 1.0), face(side)); g.add(l);
+        const lan = { toronto: 'lantern_maple', montreal: 'lantern_maple', vancouver: 'lantern_van', niagara: 'lantern_maple' }[zone.id];
+        const l = (lan && hasModel(lan) ? model(lan) : null) || gm('street_light', () => M.lampPost(zone.id === 'montreal' ? '#1d3b2a' : '#2d3436')); this.place(l, s, side * (ROAD_HALF + 1.0), face(side)); g.add(l);
         if (zone.id !== 'calgary' && r() < 0.6) { if (hasModel('flower_basket')) { const fb = model('flower_basket'); this.place(fb, s, side * (ROAD_HALF + 1.25), 0); fb.position.y = 3.9; g.add(fb); } else { const bk = M.sph(g, 0.45, ['#ff5d8f', '#ffbe0b', '#e63946'][(r() * 3) | 0], 0, 0, 0, { ico: true }); this.place(bk, s, side * (ROAD_HALF + 1.0), 0); bk.position.y = 4.2; } }
       }
       for (let s = s0 + 4 + r() * 6; s < s1; s += 9 + r() * 6) for (const side of [-1, 1]) {
@@ -529,7 +531,7 @@ export class World {
       geo.applyMatrix4(o.matrixWorld);
       const key = o.material.uuid;
       if (!groups.has(key)) groups.set(key, { mat: o.material, geos: [], shadow: false });
-      const e = groups.get(key); e.geos.push(geo); e.shadow ||= o.castShadow || o.geometry.type !== 'BufferGeometry';
+      const e = groups.get(key); e.geos.push(geo); if (!o.userData.noShadow) e.shadow ||= o.castShadow || o.geometry.type !== 'BufferGeometry';
       remove.push(o);
     };
     visit(g, false);

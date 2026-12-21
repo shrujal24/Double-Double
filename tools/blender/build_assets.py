@@ -1189,6 +1189,36 @@ def pines():
     _pine('pine'); _pine('pine_snow', snow=True)
 
 
+
+def _lantern(name, banner):
+    """Heritage lantern street light: fluted black pole, ornate lantern head, banner arms facing traffic."""
+    reset(); common_mats(); prop_mats()
+    mat('iron', (0.03, 0.035, 0.04), rough=0.4, metal=0.6)
+    mat('lantern_glass', (1, 0.9, 0.7), emit=(1, 0.82, 0.55), emit_s=4)
+    mat('banner', tex=banner, tile=-1, rough=0.7)
+    cyl(0, 0, 0.35, 0.22, 0.7, 'iron', verts=12, r2=0.15)
+    cyl(0, 0, 0.75, 0.17, 0.1, 'iron', verts=12)
+    cyl(0, 0, 2.7, 0.1, 4.0, 'iron', verts=10, r2=0.07)
+    for z in (1.0, 4.6): torus(0, 0, z, 0.1, 0.025, 'iron')
+    # lantern head
+    cyl(0, 0, 4.85, 0.12, 0.3, 'iron', verts=10, r2=0.2)
+    cyl(0, 0, 5.25, 0.2, 0.5, 'lantern_glass', verts=8, r2=0.27)
+    for k in range(4):
+        a = k * math.pi / 2 + math.pi / 4
+        rod((math.cos(a) * 0.2, math.sin(a) * 0.2, 5.0), (math.cos(a) * 0.27, math.sin(a) * 0.27, 5.5), 0.015, 'iron', verts=4)
+    cyl(0, 0, 5.6, 0.34, 0.22, 'iron', verts=8, r2=0.06)
+    sph(0, 0, 5.78, 0.06, 'iron', seg=8)
+    # banner arms toward the road (-Y) and the banner, its faces along the street (+/-X)
+    for z in (2.2, 3.7): rod((0, 0, z), (0, -0.75, z), 0.02, 'iron', verts=6); sph(0, -0.77, z, 0.035, 'iron', seg=6)
+    plane(-0.006, -0.42, 2.95, 0.62, 1.42, 'banner', 'left'); plane(0.006, -0.42, 2.95, 0.62, 1.42, 'banner', 'right')
+    finish(name)
+
+
+def lanterns():
+    _lantern('lantern_maple', 'banner_maple.jpg')
+    _lantern('lantern_van', 'banner_van.jpg')
+
+
 def planter_box():
     """Concrete street planter with grasses and flowers."""
     reset(); common_mats(); prop_mats(); random.seed(12)
@@ -1209,7 +1239,7 @@ BUILDERS = {'bldg_victorian': victorian, 'bldg_condo': condo, 'bldg_modern': mod
             'barricade': barricade, 'arrow_board': arrow_board, 'fence': fence, 'pothole': pothole, 'bollard': bollard,
             'street_light': street_light, 'signal_mast': signal_mast, 'ped_signal': ped_signal, 'bench': bench,
             'recycle_bin': recycle_bin, 'hydrant': hydrant, 'bike_rack': bike_rack, 'parking_sign': parking_sign,
-            'goose': goose, 'raccoon': raccoon, 'raccoon_pizza': raccoon_pizza, 'trees': trees, 'bush': bush, 'planter_box': planter_box, 'flower_basket': flower_basket, 'bicycles': bicycles, 'pines': pines}
+            'goose': goose, 'raccoon': raccoon, 'raccoon_pizza': raccoon_pizza, 'trees': trees, 'bush': bush, 'planter_box': planter_box, 'flower_basket': flower_basket, 'bicycles': bicycles, 'pines': pines, 'lanterns': lanterns}
 for nm, fn in BUILDERS.items():
     if ONLY and nm not in ONLY:
         continue

@@ -38,7 +38,7 @@ const sun = new THREE.DirectionalLight('#fff0d0', 2.2);
 sun.castShadow = Q.shadows;
 sun.shadow.mapSize.set(Q.shadowSize, Q.shadowSize);
 const sc = sun.shadow.camera; sc.left = -60; sc.right = 60; sc.top = 60; sc.bottom = -60; sc.near = 1; sc.far = 300;
-sun.shadow.bias = -0.0005; sun.shadow.intensity = 0.75; sun.shadow.normalBias = 0.04; sun.shadow.radius = 3;
+sun.shadow.bias = -0.0005; sun.shadow.intensity = 0.9; sun.shadow.normalBias = 0.04; sun.shadow.radius = 3;
 scene.add(sun, sun.target);
 
 const SUN_TINT = { niagara: '#ffe9c9', qew: '#ffe6c4', toronto: '#ffdcae', hwy401: '#ffd9a6', montreal: '#ffc583', prairies: '#ffd08f', calgary: '#fff1e2', rockies: '#fff4e8', vancouver: '#e9eef4' };
@@ -660,14 +660,14 @@ function loop(now) {
 
   // light follows the car so shadows stay crisp nearby
   toWorld(P.s, P.d, _w);
-  // low golden-hour sun ahead and to the right of the road, so shadows stretch back toward the camera
-  const _sf = toWorld(P.s + 60, P.d + 38);
-  sun.position.set(_sf.x, 34, _sf.z);
+  // low golden-hour sun ahead-left of the road, so tree shadows stripe across the asphalt
+  const _sf = toWorld(P.s + 45, P.d - 42);
+  sun.position.set(_sf.x, 62, _sf.z);
   sun.target.position.set(_w.x, 0, _w.z);
   sun.color.set(SUN_TINT[zoneAt(P.s).id] || '#ffe6c4');
   world.update(dt, P.s, camera);
-  hemi.intensity = 0.85 * world.env.light;
-  sun.intensity = 2.5 * world.env.light;
+  hemi.intensity = 0.42 * world.env.light;
+  sun.intensity = 3.4 * world.env.light;
   if (Q.post) postMat.uniforms.warm.value = world.env.light;
   render(P.boosting ? 1 : 0);
 }
@@ -690,4 +690,4 @@ setTimeout(() => { $('loading').style.opacity = 0; setTimeout(() => $('loading')
 syncToggles();
 
 // debugging / testing hook
-window.__ddd = { G, P, ents, world, startRace, finishRace, Q, camera, truck };
+window.__ddd = { G, P, ents, world, startRace, finishRace, Q, camera, truck, sun, renderer };

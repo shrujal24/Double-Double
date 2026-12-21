@@ -53,7 +53,7 @@ export function roadTexture(theme) {
   if (cache.has(key)) return cache.get(key);
   const W = 1024, H = 2048;
   const [c, g] = canvas(W, H);
-  const base = { snow: '#979ba1', rain: '#7c8289', fall: '#92959b', summer: '#95989e', tracks: '#95989e' }[theme] || '#95989e';
+  const base = { snow: '#979ba1', rain: '#6f757c', fall: '#858990', summer: '#83878d', tracks: '#83878d' }[theme] || '#95989e';
   g.fillStyle = base; g.fillRect(0, 0, W, H);
   // fine, even aggregate grain (tiles seamlessly: no large blotches)
   speckle(g, W, H, 60000, ['rgba(255,255,255,0.10)', 'rgba(0,0,0,0.10)', 'rgba(60,60,66,0.12)', 'rgba(210,200,185,0.10)'], 1.6);
@@ -82,7 +82,7 @@ export function roadTexture(theme) {
     g.fillStyle = 'rgba(200,200,205,0.7)'; g.fillRect(x(d + o) - 2, 0, 4, H);
   }
   // bike lanes, painted
-  g.fillStyle = theme === 'snow' ? 'rgba(40,130,70,0.3)' : 'rgba(34,128,66,0.78)';
+  g.fillStyle = theme === 'snow' ? 'rgba(40,130,70,0.3)' : 'rgba(40,120,70,0.72)';
   g.fillRect(x(-11), 0, px * 2.6, H); g.fillRect(x(8.4), 0, px * 2.6, H);
   // paint: worn dashes, double yellow, edge lines
   const paint = (col, xx, y, w, h) => { g.fillStyle = col; g.fillRect(xx, y, w, h); };
