@@ -38,8 +38,10 @@ const sun = new THREE.DirectionalLight('#fff0d0', 2.2);
 sun.castShadow = Q.shadows;
 sun.shadow.mapSize.set(Q.shadowSize, Q.shadowSize);
 const sc = sun.shadow.camera; sc.left = -60; sc.right = 60; sc.top = 60; sc.bottom = -60; sc.near = 1; sc.far = 300;
-sun.shadow.bias = -0.0005; sun.shadow.intensity = 0.6; sun.shadow.normalBias = 0.04; sun.shadow.radius = 3;
+sun.shadow.bias = -0.0005; sun.shadow.intensity = 0.75; sun.shadow.normalBias = 0.04; sun.shadow.radius = 3;
 scene.add(sun, sun.target);
+
+const SUN_TINT = { niagara: '#ffe9c9', qew: '#ffe6c4', toronto: '#ffdcae', hwy401: '#ffd9a6', montreal: '#ffc583', prairies: '#ffd08f', calgary: '#fff1e2', rockies: '#fff4e8', vancouver: '#e9eef4' };
 
 // ---------- Post-processing: warm grade, vignette, film grain (the "illustrated" look) ----------
 let rt = null, postScene, postCam, postMat;
@@ -65,12 +67,13 @@ function setupPost() {
           float n = boost > 0.01 ? 6.0 : 1.0;
           for (float i = 0.0; i < 6.0; i++) { if (i >= n) break; col += texture2D(tDiffuse, uv - c * i * 0.012 * boost).rgb; }
           col /= n;
-          col = aces(col * 1.35);
+          col = aces(col * 1.22);
           // painterly grade: lift shadows toward teal, warm highlights, gentle saturation
           float l = dot(col, vec3(0.299,0.587,0.114));
-          col = mix(vec3(l), col, 1.12);
+          col = mix(vec3(l), col, 1.28);
+          col = mix(col, col * col * (3.0 - 2.0 * col), 0.38);   // filmic contrast curve
           col += vec3(0.035, 0.02, -0.01) * warm * smoothstep(0.4, 1.0, l);
-          col = mix(col, col * vec3(0.92, 1.0, 1.05) + vec3(0.0, 0.015, 0.03), (1.0 - l) * 0.35);
+          col = mix(col, col * vec3(0.92, 1.0, 1.05) + vec3(0.0, 0.015, 0.03), (1.0 - l) * 0.2);
           // vignette
           col *= 1.0 - dot(c, c) * 0.55;
           // paper/film grain
@@ -114,7 +117,7 @@ const truck = pickupTruck('#c8102e');
 truck.traverse((o) => { if (o.isMesh) o.castShadow = true; });
 // a Canadian flag on a short mast at the back of the bed, streaming behind the truck
 const truckFlag = flagPole('canada', 2.4);
-truckFlag.scale.setScalar(0.5);
+truckFlag.scale.setScalar(0.36);
 truckFlag.rotation.y = Math.PI / 2 - 0.75;
 truckFlag.position.set(-0.85, 1.45, -2.3);
 (truck.userData.body || truck).add(truckFlag);
@@ -129,7 +132,7 @@ whenLoaded(['truck', 'truck_wheel'], () => {
   for (const c of [...truck.children]) if (c !== body) truck.remove(c);
   for (const c of [...body.children]) if (c !== truckFlag) body.remove(c);
   body.add(model('truck'));
-  truckFlag.position.set(-0.8, 1.42, 2.3 * -1);
+  truckFlag.position.set(-0.92, 1.42, 2.3 * -1);
   const wheels = [];
   for (const x of [-0.98, 0.98]) for (const z of [1.6, -1.6]) {
     const w = new THREE.Group(); w.position.set(x, 0.5, z);
@@ -562,10 +565,10 @@ function cameraTarget(out, look) {
   toWorld(P.s, P.d, _w);
   const fx = Math.sin(_w.h), fz = Math.cos(_w.h);
   // close chase cam: stays tight behind the truck even at top speed
-  const back = 8.4 + P.v * 0.015, up = 3.9 + P.v * 0.006;
+  const back = 7.0 + P.v * 0.012, up = 2.75 + P.v * 0.004;
   out.set(_w.x - fx * back, up, _w.z - fz * back);
-  const ahead = toWorld(P.s + 12, P.d * 0.7);
-  look.set(ahead.x, 1.5, ahead.z);
+  const ahead = toWorld(P.s + 22, P.d * 0.75);
+  look.set(ahead.x, 1.9, ahead.z);
 }
 const _cp = new THREE.Vector3(), _cl = new THREE.Vector3();
 function snapCamera() { cameraTarget(camPos, camLook); camera.position.copy(camPos); camera.lookAt(camLook); }
@@ -657,11 +660,14 @@ function loop(now) {
 
   // light follows the car so shadows stay crisp nearby
   toWorld(P.s, P.d, _w);
-  sun.position.set(_w.x + 40, 80, _w.z + 25);
+  // low golden-hour sun ahead and to the right of the road, so shadows stretch back toward the camera
+  const _sf = toWorld(P.s + 60, P.d + 38);
+  sun.position.set(_sf.x, 34, _sf.z);
   sun.target.position.set(_w.x, 0, _w.z);
+  sun.color.set(SUN_TINT[zoneAt(P.s).id] || '#ffe6c4');
   world.update(dt, P.s, camera);
-  hemi.intensity = 1.1 * world.env.light;
-  sun.intensity = 2.0 * world.env.light;
+  hemi.intensity = 0.85 * world.env.light;
+  sun.intensity = 2.5 * world.env.light;
   if (Q.post) postMat.uniforms.warm.value = world.env.light;
   render(P.boosting ? 1 : 0);
 }

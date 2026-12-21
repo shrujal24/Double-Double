@@ -21,6 +21,8 @@ const COURIERS = [
   { name: 'Instacrt', color: '#43b02a' },
 ];
 
+const SEASON = { montreal: 'fall', prairies: 'fall', calgary: 'winter', rockies: 'winter', vancouver: 'rain' };
+
 // kind -> size (len along road, width) and behaviour
 const KINDS = {
   cyclist: { len: 1.8, wid: 0.8, light: true, pts: 150, label: 'CYCLIST!' },
@@ -31,7 +33,14 @@ const KINDS = {
   hay: { len: 1.4, wid: 1.4, light: true, pts: 80, label: 'YEEHAW!' },
   couch: { len: 1.0, wid: 2.2, light: true, pts: 250, label: 'MOVING DAY!' },
   moose: { len: 3.0, wid: 1.4, heavy: true, label: 'MOOSE WINS' },
-  streetcar: { len: 15, wid: 2.6, heavy: true, label: 'SORRY!' },
+  streetcar: { len: 30, wid: 2.6, heavy: true, label: 'SORRY!' },
+  pizzacoon: { len: 0.9, wid: 0.7, light: true, pts: 250, label: 'PIZZA PANDA!' },
+  arrowboard: { len: 2.6, wid: 2.6, heavy: true, label: 'ROAD WORK!' },
+  jersey: { len: 3.8, wid: 0.7, heavy: true, label: 'BONK!' },
+  water: { len: 1.8, wid: 0.7, light: true, pts: 90, label: 'SPLASH!' },
+  barricade: { len: 0.7, wid: 2.1, light: true, pts: 120, label: 'BARRICADE!' },
+  bollard: { len: 0.4, wid: 0.4, light: true, pts: 40, label: 'BOLLARD!' },
+  chevron: { len: 0.8, wid: 1.3, light: true, pts: 80, label: 'CHEVRON!' },
   bus: { len: 12, wid: 2.6, heavy: true, label: 'SORRY!' },
   plow: { len: 8, wid: 3.4, heavy: true, label: 'SORRY!' },
   pothole: { len: 2.2, wid: 2.2, ground: true },
@@ -73,6 +82,22 @@ export class Entities {
   spawnAll() {
     const r = rng(4242);
     const add = (kind, s, d, extra = {}) => this.list.push({ kind, s, d, vs: 0, vd: 0, obj: null, hit: false, ...KINDS[kind], ...extra });
+    // a lane-closure work zone: arrow-board trailer, chevrons, a cone taper, jersey barriers, water barriers
+    const works = (s, li) => {
+      const d = LANES[li], nb = li < 2 ? li + 1 : li - 1, edge = (d + LANES[nb]) / 2;
+      add('arrowboard', s, d);
+      add('chevron', s + 4, d + (edge - d) * 0.55);
+      add('barricade', s + 7, d);
+      for (let i = 0; i < 10; i++) add('cone', s - 18 + i * 2.2, d + (edge - d) * Math.min(1, i / 8) * 0.9);
+      for (let i = 0; i < 6; i++) add(i % 2 ? 'water' : 'jersey', s + 12 + i * 4.4, d);
+      for (let i = 0; i < 8; i++) add('cone', s + 12 + i * 4.4, edge * 0.92 + d * 0.08);
+      if (r() < 0.6) add('pothole', s + 22 + r() * 10, LANES[nb]);
+    };
+    const racc = (s, side) => (r() < 0.4 ? add('pizzacoon', s, LANES[(r() * 4) | 0]) : add('raccoon', s, -side * 12.5, { vd: side * (5 + r() * 2), trigger: 45 }));
+    for (const z of ZONES) if (z.city && z.id !== 'calgary') {
+      for (let s = Math.max(z.start + 40, START_S + 160); s < Math.min(z.end - 20, FINISH_S - 60); s += 40 + r() * 50)
+        for (const side of [-1, 1]) if (r() < 0.7) for (let i = 0; i < 4; i++) add('bollard', s + i * 4, side * 8.4);
+    }
     for (const z of ZONES) {
       const s0 = Math.max(z.start + 30, START_S + 140), s1 = Math.min(z.end - 10, FINISH_S - 60);
       const city = !!z.city;
@@ -96,17 +121,18 @@ export class Entities {
         } else if (z.id === 'toronto') {
           if (roll < 0.25) add('cyclist', s, side * BIKE_LANE_D, { vs: 5 + r() * 3, color: pick(r, ['#e63946', '#3a86ff', '#ffbe0b']) });
           else if (roll < 0.45) add('courier', s, side * BIKE_LANE_D, { vs: 7 + r() * 3, courier: pick(r, COURIERS) });
-          else if (roll < 0.53) add('raccoon', s, -side * 12.5, { vd: side * (5 + r() * 2), trigger: 45 });
+          else if (roll < 0.53) racc(s, side);
           else if (roll < 0.6) for (let i = 0; i < 5; i++) add('goose', s + i * 1.4, lane + (i % 2) * 1.2 - 0.6, { vd: 0.6 * side, honk: true });
           else if (roll < 0.63) add('streetcar', s, LANES[r() < 0.5 ? 1 : 2], { vs: 11 });
           else if (roll < 0.67) add('bus', s, LANES[(r() * 4) | 0], { vs: 13, color: '#1f8a4c', label: 'GO 40', go: true });
           else if (roll < 0.76) add('pothole', s, lane);
           else if (roll < 0.86) add(r() < 0.6 ? 'coffee' : 'timbits', s, lane);
-          else for (let i = 0; i < 4; i++) add('cone', s + i * 3, lane);
+          else { works(s, (r() * 4) | 0); s += 50; }
         } else if (z.id === 'montreal') {
           if (roll < 0.32) add('cyclist', s, side * BIKE_LANE_D, { vs: 5 + r() * 3, color: pick(r, ['#c8102e', '#1a5fb4', '#fff', '#2a9d8f']), bixi: true });
           else if (roll < 0.45) add('courier', s, side * BIKE_LANE_D, { vs: 7 + r() * 3, courier: pick(r, COURIERS) });
-          else if (roll < 0.62) { const n = 4 + ((r() * 6) | 0); for (let i = 0; i < n; i++) add('cone', s + i * 2.5, lane + Math.sin(i) * 1.2); }
+          else if (roll < 0.53) { const n = 4 + ((r() * 6) | 0); for (let i = 0; i < n; i++) add('cone', s + i * 2.5, lane + Math.sin(i) * 1.2); }
+          else if (roll < 0.62) { works(s, (r() * 4) | 0); s += 50; }
           else if (roll < 0.7) add('couch', s, lane);
           else if (roll < 0.79) add('bus', s, LANES[(r() * 4) | 0], { vs: 12, color: '#1a5fb4', label: 'STM 747' });
           else if (roll < 0.86) add('pothole', s, lane);
@@ -120,6 +146,7 @@ export class Entities {
           else if (roll < 0.66) add('courier', s, side * BIKE_LANE_D, { vs: 6, courier: pick(r, COURIERS) });
           else if (roll < 0.76) add('pothole', s, lane);
           else if (roll < 0.88) add(r() < 0.6 ? 'coffee' : 'timbits', s, lane);
+          else if (r() < 0.5) { works(s, (r() * 4) | 0); s += 50; }
           else for (let i = 0; i < 4; i++) add('cone', s + i * 3, lane);
         } else if (z.id === 'vancouver') {
           if (roll < 0.25) add('cyclist', s, side * BIKE_LANE_D, { vs: 5 + r() * 3, color: pick(r, ['#2a9d8f', '#ffd23f', '#ff6b9d']) });
@@ -127,8 +154,9 @@ export class Entities {
           else if (roll < 0.55) add('puddle', s, lane);
           else if (roll < 0.62) for (let i = 0; i < 5; i++) add('goose', s + i * 1.4, lane + (i % 2) * 1.2 - 0.6, { vd: 0.6 * side, honk: true });
           else if (roll < 0.68) add('bus', s, LANES[(r() * 4) | 0], { vs: 12, color: '#0b7a75', label: '99 B-LINE', brand: 'COAST' });
-          else if (roll < 0.76) add('raccoon', s, -side * 12.5, { vd: side * 5, trigger: 45 });
+          else if (roll < 0.76) racc(s, side);
           else if (roll < 0.88) add(r() < 0.6 ? 'coffee' : 'timbits', s, lane);
+          else if (r() < 0.5) { works(s, (r() * 4) | 0); s += 50; }
           else for (let i = 0; i < 4; i++) add('cone', s + i * 3, lane);
         } else {
           // highways: fewer things, geese and moose and pickups
@@ -137,7 +165,7 @@ export class Entities {
           else if (roll < 0.25 && z.id !== 'hwy401') add('moose', s, lane, { vd: 0.4 * side });
           else if (roll < 0.35 && z.id === 'rockies') add('ice', s, lane);
           else if (roll < 0.5) add(r() < 0.6 ? 'coffee' : 'timbits', s, lane);
-          else if (roll < 0.6) for (let i = 0; i < 4; i++) add('cone', s + i * 3, lane);
+          else if (roll < 0.6) { if (r() < 0.4) { works(s, (r() * 4) | 0); s += 50; } else for (let i = 0; i < 4; i++) add('cone', s + i * 3, lane); }
           if (!city) s += 20;
         }
       }
@@ -148,20 +176,28 @@ export class Entities {
   makeObj(e) {
     let o;
     switch (e.kind) {
-      case 'cyclist': o = M.cyclist(e.color, e.bixi ? '#c8102e' : '#2bb3a0'); break;
-      case 'courier': o = M.cyclist(e.courier.color, '#333', e.courier); break;
-      case 'cone': o = M.trafficCone(); break;
-      case 'goose': o = M.goose(); break;
-      case 'raccoon': o = M.raccoon(); break;
+      case 'cyclist': o = M.cyclist(e.color, e.bixi ? '#c8102e' : '#2bb3a0', null, { bixi: e.bixi, season: SEASON[zoneAt(e.s).id] }); break;
+      case 'courier': o = M.cyclist(e.courier.color, '#333', e.courier, { season: SEASON[zoneAt(e.s).id] }); break;
+      case 'cone': o = model('cone') || M.trafficCone(); break;
+      case 'goose': o = model('goose') || M.goose(); break;
+      case 'raccoon': o = model('raccoon') || M.raccoon(); break;
+      case 'pizzacoon': o = model('raccoon_pizza') || M.raccoon(); o.rotation.order = 'YXZ'; o.userData.turn = Math.PI; break;
+      case 'arrowboard': o = model('arrow_board') || M.trafficCone(); break;
+      case 'jersey': o = model('jersey') || M.trafficCone(); break;
+      case 'water': o = model('water_barrier') || M.trafficCone(); break;
+      case 'barricade': o = model('barricade') || M.trafficCone(); break;
+      case 'bollard': o = model('bollard') || M.trafficCone(); break;
+      case 'chevron': o = model('chevron_sign') || M.trafficCone(); break;
       case 'hay': o = M.hayBale(); break;
       case 'couch': o = M.couch(); break;
       case 'moose': o = M.moose(); break;
-      case 'streetcar': o = M.streetcar(); break;
+      case 'streetcar': o = model('streetcar') || M.streetcar(); break;
       case 'bus': o = (e.go ? model('bus_go') : e.brand !== 'TTC' ? model('bus_city') : null) || M.bus(e.color, e.label, e.go, e.brand); break;
       case 'plow': o = M.snowplow(); break;
       case 'coffee': o = M.coffeeCup(); break;
       case 'timbits': o = M.timbits(); break;
       default: {
+        if (e.kind === 'pothole' && model('pothole')) { o = new THREE.Group(); const m = model('pothole'); m.position.y = 0.025; m.scale.setScalar(e.wid / 2.2); o.add(m); break; }
         o = new THREE.Mesh(e.kind === 'pothole' ? new THREE.CircleGeometry(1, 12) : new THREE.PlaneGeometry(1, 1), this.groundMats[e.kind]);
         o.rotation.order = 'YXZ';
         o.userData.flat = true;
@@ -199,8 +235,10 @@ export class Entities {
           e.obj.position.set(w.x, 0, w.z);
           let face = 0;
           if (e.vd && Math.abs(e.vd) > Math.abs(e.vs)) face = e.vd > 0 ? -Math.PI / 2 : Math.PI / 2;
-          e.obj.rotation.y = w.h + face;
+          e.obj.rotation.y = w.h + face + (e.obj.userData.turn || 0);
           if (e.obj.userData.spin) { e.obj.userData.spin.rotation.y = time * 2.5; e.obj.userData.spin.position.y = 1.1 + Math.sin(time * 3) * 0.2; }
+          const lg = e.obj.userData.legs;
+          if (lg && lg[0] && e.moving) { const ph = time * (4 + e.vs * 0.6) + e.s * 0.1; lg[0].rotation.x = -0.9 - Math.sin(ph) * 0.38; lg[1].rotation.x = -0.9 + Math.sin(ph) * 0.38; lg[0].userData.shin.rotation.x = 1.0 + Math.cos(ph) * 0.38; lg[1].userData.shin.rotation.x = 1.0 - Math.cos(ph) * 0.38; }
           if (e.kind === 'goose') e.obj.position.y = Math.abs(Math.sin(time * 8 + e.s)) * 0.1;
         }
       }

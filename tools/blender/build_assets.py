@@ -576,7 +576,8 @@ def truck_mats():
     mat('leafdecal', tex='decal_leaf.jpg', tile=-1, rough=0.3, metal=0.3)
     mat('cooler', tex='cooler.jpg', tile=-1, rough=0.6)
     mat('canvas', (0.26, 0.3, 0.14), rough=0.9)
-    mat('antler', (0.72, 0.55, 0.34), rough=0.55)
+    mat('antler', (0.66, 0.52, 0.34), rough=0.6)
+    mat('antler_base', (0.38, 0.27, 0.17), rough=0.7)
     mat('head', (1, 0.97, 0.85), emit=(1, 0.95, 0.8), emit_s=3)
     mat('tail', (0.8, 0.05, 0.05), emit=(1, 0.08, 0.04), emit_s=2.5)
 
@@ -628,21 +629,26 @@ def truck():
     box(-0.35, 1.05, 1.7, 0.78, 0.53, 0.08, 'trim', bevel=0.02)
     cyl(0.35, 1.25, 1.42, 0.27, 0.9, 'canvas', verts=14, ry=math.pi / 2)
     for x in [0.15, 0.55]: cyl(x, 1.25, 1.42, 0.285, 0.05, 'black', verts=14, ry=math.pi / 2)
-    # antler roof mounts and palmate moose antlers
+    # antler roof mounts and broad palmate moose antlers (cupped palm, blunt tines along the outer rim)
+    import mathutils
     for sx in [-1, 1]:
-        box(sx * 0.45, -0.35, 2.24, 0.3, 0.25, 0.12, 'dark')
-        bpy.ops.mesh.primitive_cylinder_add(vertices=10, radius=0.07, depth=0.9, location=(sx * 0.85, -0.35, 2.45), rotation=(0, sx * 1.05, 0))
-        _add(bpy.context.object, 'antler')
-        palm = sph(sx * 1.5, -0.3, 2.75, 0.5, 'antler', sx=1.35, sy=0.2, sz=0.42, seg=16)
-        palm.rotation_euler = (0.1, sx * -0.35, 0)
-        for k in range(5):
-            t = k / 4.0
-            px = sx * (1.05 + t * 1.05); pz = 2.95 + math.sin(t * math.pi) * 0.12 + (t - 0.3) * 0.45 * (1 if t > 0.3 else 0)
-            ln = 0.5 + 0.15 * math.sin(t * math.pi)
-            bpy.ops.mesh.primitive_cone_add(vertices=10, radius1=0.11, radius2=0.03, depth=ln, location=(px, -0.3, pz + ln / 2 - 0.05), rotation=(0, sx * (-0.35 + t * 0.9), 0))
-            _add(bpy.context.object, 'antler')
-        bpy.ops.mesh.primitive_cone_add(vertices=8, radius1=0.08, radius2=0.015, depth=0.5, location=(sx * 1.15, -0.62, 2.6), rotation=(-0.9, 0, 0))
-        _add(bpy.context.object, 'antler')                                  # brow tine forward
+        box(sx * 0.45, -0.35, 2.24, 0.34, 0.3, 0.12, 'dark')
+        rod((sx * 0.4, -0.35, 2.3), (sx * 0.95, -0.32, 2.62), 0.085, 'antler_base', verts=10)
+        tilt = mathutils.Matrix.Rotation(sx * -0.55, 4, 'Y') @ mathutils.Matrix.Rotation(-0.15, 4, 'X')
+        c = mathutils.Vector((sx * 1.45, -0.3, 2.78))
+        palm = sph(c.x, c.y, c.z, 0.55, 'antler', sx=1.2, sy=0.9, sz=0.3, seg=18)
+        palm.rotation_euler = tilt.to_euler()
+        for k in range(7):
+            th = math.radians(-70 + k * 27)                       # arc around the outer / upper rim
+            loc = mathutils.Vector((math.cos(th) * 0.6 * sx, math.sin(th) * 0.45, 0.05))
+            tip_dir = mathutils.Vector((math.cos(th) * sx, math.sin(th) * 0.6, 0.6)).normalized()
+            p0 = c + (tilt.to_3x3() @ loc)
+            ln = 0.28 + 0.12 * math.sin(k / 6 * math.pi)
+            p1 = p0 + (tilt.to_3x3() @ tip_dir) * ln
+            bpy.ops.mesh.primitive_cone_add(vertices=8, radius1=0.085, radius2=0.035, depth=ln, location=(p0 + p1) / 2)
+            o = bpy.context.object; o.rotation_mode = 'QUATERNION'; o.rotation_quaternion = (p1 - p0).to_track_quat('Z', 'Y')
+            _add(o, 'antler'); sph(p1.x, p1.y, p1.z, 0.036, 'antler', seg=6)
+        rod((sx * 1.0, -0.4, 2.7), (sx * 1.15, -0.85, 2.95), 0.06, 'antler', verts=8)          # brow tine forward
     finish('truck')
 
 
@@ -661,8 +667,549 @@ def truck_wheel():
     finish('truck_wheel')
 
 
+# ---------------------------------------------------------------- helpers for props
+def profile(pts_xz, y0, y1, m):
+    """Extrude a closed (x, z) profile along Y from y0 to y1 (jersey barriers, rails)."""
+    bm = bmesh.new()
+    a = [bm.verts.new((x, y0, z)) for x, z in pts_xz]
+    b = [bm.verts.new((x, y1, z)) for x, z in pts_xz]
+    bm.faces.new(a); bm.faces.new(b[::-1])
+    n = len(pts_xz)
+    for i in range(n):
+        j = (i + 1) % n
+        bm.faces.new((a[i], b[i], b[j], a[j]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    me = bpy.data.meshes.new('prof'); bm.to_mesh(me); bm.free()
+    o = bpy.data.objects.new('prof', me); bpy.context.collection.objects.link(o)
+    return _add(o, m)
+
+
+def ico(x, y, z, r, m, sx=1, sy=1, sz=1, sub=1):
+    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=sub, radius=r, location=(x, y, z))
+    o = bpy.context.object; o.scale = (sx, sy, sz)
+    bpy.ops.object.shade_smooth()
+    return _add(o, m)
+
+
+def torus(x, y, z, R, r, m, rx=0.0, ry=0.0, rz=0.0):
+    bpy.ops.mesh.primitive_torus_add(major_radius=R, minor_radius=r, major_segments=18, minor_segments=6, location=(x, y, z), rotation=(rx, ry, rz))
+    return _add(bpy.context.object, m)
+
+
+def rod(p0, p1, r, m, verts=8):
+    """Cylinder between two points."""
+    import mathutils
+    v0, v1 = mathutils.Vector(p0), mathutils.Vector(p1)
+    d = v1 - v0
+    bpy.ops.mesh.primitive_cylinder_add(vertices=verts, radius=r, depth=d.length, location=(v0 + v1) / 2)
+    o = bpy.context.object
+    o.rotation_mode = 'QUATERNION'; o.rotation_quaternion = d.to_track_quat('Z', 'Y')
+    return _add(o, m)
+
+
+def prop_mats():
+    mat('orange', (0.95, 0.32, 0.03), rough=0.55)
+    mat('reflect', (0.97, 0.97, 0.97), rough=0.2, emit=(0.5, 0.5, 0.5), emit_s=0.4)
+    mat('amber', (1, 0.6, 0.1), emit=(1, 0.55, 0.1), emit_s=3)
+    mat('red_lit', (1, 0.1, 0.05), emit=(1, 0.08, 0.04), emit_s=3)
+    mat('green_lit', (0.1, 1, 0.4), emit=(0.1, 1, 0.45), emit_s=2.5)
+    mat('lens_off', (0.08, 0.08, 0.08), rough=0.2)
+    mat('yellow', (0.98, 0.78, 0.08), rough=0.5)
+    mat('pole', (0.32, 0.34, 0.36), rough=0.45, metal=0.7)
+    mat('galv', (0.62, 0.64, 0.66), rough=0.4, metal=0.8)
+    mat('rubber', (0.03, 0.03, 0.03), rough=0.9)
+    mat('chrome', (0.85, 0.86, 0.88), rough=0.15, metal=1.0)
+    mat('hydrant_red', (0.75, 0.05, 0.04), rough=0.4)
+    mat('white', (0.93, 0.93, 0.92), rough=0.5)
+
+
+# ---------------------------------------------------------------- Toronto Flexity-style streetcar
+def streetcar():
+    """30 m five-module low-floor streetcar: red body, black window band, sloped nose, pantograph."""
+    reset(); common_mats(); prop_mats(); random.seed(101)
+    mat('tc_red', (0.78, 0.04, 0.05), rough=0.3, metal=0.1)
+    mat('tc_black', (0.02, 0.02, 0.025), rough=0.15, metal=0.3)
+    mat('tc_grey', (0.55, 0.57, 0.6), rough=0.5, metal=0.4)
+    mat('dest', tex='dest_504.jpg', tile=-1, emit='tex', emit_s=2.0)
+    mat('head', (1, 1, 1), emit=(1, 0.97, 0.9), emit_s=3)
+    mat('tail', (0.8, 0.05, 0.05), emit=(1, 0.1, 0.05), emit_s=2)
+    L, Wd = 30.0, 2.54
+    mods = [(-12.3, 5.0), (-6.4, 5.6), (0.0, 6.0), (6.4, 5.6), (12.3, 5.0)]
+    for i, (y, ln) in enumerate(mods):
+        box(0, y, 0.75, Wd, ln, 1.0, 'tc_red', bevel=0.08)                   # skirt + lower body
+        box(0, y, 0.22, Wd - 0.1, ln - 0.2, 0.18, 'tc_black')
+        box(0, y, 1.95, Wd - 0.04, ln, 1.4, 'tc_black', bevel=0.05)          # window band
+        box(0, y, 3.0, Wd, ln, 0.7, 'tc_red', bevel=0.12)                    # roof edge
+        box(0, y, 3.42, Wd - 0.5, ln - 0.6, 0.25, 'tc_grey', bevel=0.06)     # roof equipment
+        for sx in (-1, 1):  # window mullions + doors
+            for k in range(int(ln // 1.6)):
+                yy = y - ln / 2 + 0.8 + k * 1.6
+                box(sx * (Wd / 2 + 0.005), yy, 1.95, 0.02, 0.09, 1.4, 'tc_red')
+            if i in (1, 2, 3):
+                box(sx * (Wd / 2 + 0.01), y, 1.55, 0.03, 1.4, 2.3, 'tc_black')
+                box(sx * (Wd / 2 + 0.02), y, 1.55, 0.02, 0.05, 2.3, 'tc_grey')
+                box(sx * (Wd / 2 + 0.02), y, 2.72, 0.02, 1.5, 0.08, 'tc_grey')
+        if i < 4:
+            box(0, y + ln / 2 + 0.35, 1.8, Wd - 0.25, 0.7, 2.8, 'tc_black')  # bellows
+    # sloped noses at both ends
+    for e in (-1, 1):
+        y0 = e * (L / 2 - 0.5)
+        box(0, y0 + e * 0.6, 0.85, Wd - 0.1, 0.9, 1.2, 'tc_red', bevel=0.3)
+        box(0, y0 + e * 0.45, 2.15, Wd - 0.15, 0.6, 1.6, 'tc_black', rx=-e * 0.25, bevel=0.2)
+        box(0, y0 + e * 0.3, 3.05, Wd - 0.1, 0.6, 0.55, 'tc_red', bevel=0.2)
+        face = 'front' if e < 0 else 'back'
+        plane(0, y0 + e * 0.62, 3.05, 1.6, 0.32, 'dest', face)
+        for x in (-0.9, 0.9):
+            box(x, y0 + e * 1.06, 0.95, 0.35, 0.04, 0.14, 'head' if e < 0 else 'tail')
+        box(0, y0 + e * 1.1, 0.5, Wd - 0.4, 0.08, 0.18, 'tc_black')
+    # pantograph on the middle module
+    box(0, 0, 3.6, 0.9, 1.2, 0.1, 'tc_grey')
+    for sx in (-0.3, 0.3):
+        rod((sx, -0.4, 3.65), (sx, 0.2, 4.4), 0.03, 'galv')
+        rod((sx, 0.2, 4.4), (sx, -0.3, 5.05), 0.025, 'galv')
+    box(0, -0.3, 5.1, 1.4, 0.12, 0.05, 'galv')
+    for y in (-11, -5, 5, 11):
+        box(0, y, 3.62, 1.2, 1.6, 0.18, 'tc_grey', bevel=0.04)               # HVAC pods
+    finish('streetcar')
+
+
+# ---------------------------------------------------------------- construction set
+def construction():
+    reset(); common_mats(); prop_mats()
+    mat('stripes', tex='stripes.jpg', tile=-1, rough=0.3, emit='tex', emit_s=0.25)
+    mat('chevron', tex='chevron.jpg', tile=-1, rough=0.3, emit='tex', emit_s=0.3)
+    mat('arrowboard', tex='arrowboard.jpg', tile=-1, emit='tex', emit_s=2.5)
+    mat('fence_mesh', (0.95, 0.4, 0.05), rough=0.7, alpha=0.55)
+    mat('sandbag', (0.25, 0.22, 0.15), rough=0.95)
+    mat('asphalt', (0.12, 0.12, 0.13), rough=0.95)
+    mat('asphalt_lt', (0.33, 0.33, 0.35), rough=0.95)
+    mat('water', (0.2, 0.25, 0.28), rough=0.05, metal=0.2)
+
+
+def cone():
+    construction()
+    box(0, 0, 0.02, 0.42, 0.42, 0.04, 'rubber', bevel=0.02)
+    cyl(0, 0, 0.36, 0.17, 0.66, 'orange', verts=16, r2=0.035)
+    cyl(0, 0, 0.47, 0.13, 0.1, 'reflect', verts=16, r2=0.115)
+    cyl(0, 0, 0.30, 0.165, 0.09, 'reflect', verts=16, r2=0.15)
+    finish('cone')
+
+
+def water_barrier():
+    construction()
+    profile([(-0.3, 0), (0.3, 0), (0.3, 0.12), (0.2, 0.45), (0.2, 0.95), (-0.2, 0.95), (-0.2, 0.45), (-0.3, 0.12)], -0.9, 0.9, 'orange')
+    for y in (-0.55, 0.0, 0.55):
+        box(0, y, 0.78, 0.42, 0.3, 0.12, 'reflect')
+    cyl(0, 0.6, 1.0, 0.08, 0.08, 'white', verts=10)
+    for y in (-0.9, 0.9): box(0, y, 0.6, 0.16, 0.08, 0.3, 'orange', bevel=0.03)
+    finish('water_barrier')
+
+
+def jersey():
+    construction()
+    profile([(-0.3, 0), (0.3, 0), (0.3, 0.08), (0.2, 0.33), (0.08, 0.82), (-0.08, 0.82), (-0.2, 0.33), (-0.3, 0.08)], -1.9, 1.9, 'concrete')
+    for y in (-1.6, 1.6):
+        box(0.09, y, 0.6, 0.02, 0.25, 0.08, 'reflect'); box(-0.09, y, 0.6, 0.02, 0.25, 0.08, 'reflect')
+    finish('jersey')
+
+
+def chevron_sign():
+    construction()
+    for x in (-0.45, 0.45):
+        box(x, 0, 0.75, 0.06, 0.06, 1.5, 'galv'); box(x, 0, 0.06, 0.12, 0.7, 0.06, 'galv')
+        sph(x, 0.32, 0.1, 0.16, 'sandbag', sx=1.2, sy=1.6, sz=0.6, seg=8); sph(x, -0.32, 0.1, 0.16, 'sandbag', sx=1.2, sy=1.6, sz=0.6, seg=8)
+    box(0, 0, 1.15, 1.2, 0.03, 1.2, 'galv')
+    plane(0, -0.017, 1.15, 1.18, 1.18, 'chevron', 'front'); plane(0, 0.017, 1.15, 1.18, 1.18, 'chevron', 'back')
+    finish('chevron_sign')
+
+
+def barricade():
+    construction()
+    for x in (-0.9, 0.9):
+        for e in (-1, 1): rod((x, e * 0.35, 0.0), (x, 0, 1.15), 0.035, 'white')
+    for z in (0.55, 0.95):
+        box(0, 0, z, 2.1, 0.04, 0.2, 'white')
+        plane(0, -0.022, z, 2.08, 0.19, 'stripes', 'front'); plane(0, 0.022, z, 2.08, 0.19, 'stripes', 'back')
+    box(-0.7, 0, 1.12, 0.1, 0.1, 0.18, 'black')
+    cyl(-0.7, 0, 1.3, 0.11, 0.16, 'amber', verts=14, rx=math.pi / 2)
+    finish('barricade')
+
+
+def arrow_board():
+    """Flashing-arrow trailer: chassis, two wheels, tongue, mast, LED board facing approaching cars (+Y)."""
+    construction()
+    box(0, 0, 0.62, 1.4, 2.2, 0.25, 'orange', bevel=0.04)
+    box(0, 0, 0.9, 1.2, 1.6, 0.35, 'orange', bevel=0.06)
+    for x in (-0.82, 0.82):
+        cyl(x, 0.1, 0.38, 0.38, 0.22, 'rubber', verts=16, ry=math.pi / 2); cyl(x * 1.02, 0.1, 0.38, 0.2, 0.04, 'galv', verts=12, ry=math.pi / 2)
+        box(x * 0.92, 0.1, 0.8, 0.3, 0.9, 0.06, 'orange')
+    rod((-0.5, -1.1, 0.55), (0, -2.1, 0.5), 0.05, 'galv'); rod((0.5, -1.1, 0.55), (0, -2.1, 0.5), 0.05, 'galv')
+    box(0, -2.15, 0.45, 0.14, 0.2, 0.25, 'galv'); box(0, -1.9, 0.25, 0.06, 0.06, 0.5, 'galv')
+    box(0, 0.5, 2.0, 0.16, 0.16, 2.2, 'galv')
+    box(0, 0.62, 2.9, 2.5, 0.16, 1.3, 'black', bevel=0.03)
+    plane(0, 0.705, 2.9, 2.36, 1.18, 'arrowboard', 'back')
+    plane(0, 0.535, 2.9, 2.36, 1.18, 'arrowboard', 'front')
+    box(0, 0.35, 1.25, 0.8, 0.6, 0.2, 'black')                          # battery box + solar panel
+    box(0, 0.6, 3.7, 1.2, 0.8, 0.04, 'dark', rx=0.5)
+    finish('arrow_board')
+
+
+def fence():
+    construction()
+    for x in (-1.6, 1.6):
+        box(x, 0, 0.1, 0.25, 0.65, 0.2, 'concrete', bevel=0.03)
+        cyl(x, 0, 1.1, 0.025, 1.9, 'galv', verts=8)
+    for z in (0.18, 2.03): box(0, 0, z, 3.2, 0.05, 0.05, 'galv')
+    box(0, 0, 1.1, 3.1, 0.015, 1.8, 'fence_mesh')
+    box(0, -0.012, 1.45, 3.0, 0.01, 0.45, 'reflect')
+    finish('fence')
+
+
+
+def bollard():
+    """Flexible white lane-separation post with reflective bands."""
+    construction()
+    cyl(0, 0, 0.03, 0.14, 0.06, 'rubber', verts=12)
+    cyl(0, 0, 0.5, 0.055, 0.9, 'white', verts=12)
+    for z in (0.78, 0.66): cyl(0, 0, z, 0.058, 0.06, 'reflect' if z > 0.7 else 'orange', verts=12)
+    sph(0, 0, 0.95, 0.055, 'white', seg=10)
+    finish('bollard')
+
+
+def pothole():
+    """Broken asphalt hole, ~2 m across: dark puddled bowl with cracked chunks around it."""
+    construction(); random.seed(5)
+    cyl(0, 0, 0.0, 0.95, 0.02, 'asphalt', verts=14)
+    cyl(0, 0, 0.012, 0.55, 0.01, 'water', verts=12)
+    for k in range(14):
+        a = k / 14 * 2 * math.pi + random.random() * 0.2
+        rr = 0.95 + random.random() * 0.18
+        box(math.cos(a) * rr, math.sin(a) * rr, 0.03, 0.22 + random.random() * 0.2, 0.16 + random.random() * 0.12, 0.05, 'asphalt_lt', rz=a + random.random())
+    finish('pothole')
+
+
+# ---------------------------------------------------------------- street furniture
+def street_light():
+    """Toronto-style davit street light: tapered pole, curved arm reaching toward -Y (the road)."""
+    reset(); common_mats(); prop_mats()
+    mat('lamp_glow', (1, 0.95, 0.85), emit=(1, 0.9, 0.75), emit_s=5)
+    cyl(0, 0, 0.3, 0.2, 0.6, 'concrete', verts=12)
+    cyl(0, 0, 4.6, 0.13, 8.2, 'pole', verts=12, r2=0.07)
+    pts = [(0, 0, 8.6)] + [(0, -math.sin(t) * 1.8, 8.6 + (1 - math.cos(t)) * -0.0 + math.sin(t * 2) * 0.25) for t in [0.4, 0.8, 1.2, 1.5707]]
+    prev = (0, 0, 8.3)
+    for p in pts: rod(prev, p, 0.055, 'pole'); prev = p
+    box(0, -2.1, 8.58, 0.4, 0.85, 0.16, 'pole', bevel=0.06)
+    box(0, -2.12, 8.48, 0.32, 0.7, 0.03, 'lamp_glow')
+    box(0, 0.14, 3.0, 0.05, 0.02, 0.5, 'galv')                              # banner bracket
+    finish('street_light')
+
+
+def signal_mast():
+    """Signal pole with a mast arm along +X, three signal heads with yellow backplates, street blade."""
+    reset(); common_mats(); prop_mats()
+    mat('blade', tex='street_blade.jpg', tile=-1, rough=0.4)
+    cyl(0, 0, 3.4, 0.16, 6.8, 'pole', verts=12, r2=0.12)
+    cyl(0, 0, 0.25, 0.28, 0.5, 'concrete', verts=12)
+    rod((0, 0, 6.3), (7.0, 0, 6.5), 0.08, 'pole'); rod((0, 0, 5.2), (2.2, 0, 6.35), 0.05, 'pole')
+    for i, x in enumerate((3.0, 5.0, 6.7)):
+        box(x, 0, 5.75, 0.6, 0.04, 1.55, 'yellow')
+        box(x, -0.12, 5.75, 0.38, 0.22, 1.2, 'black', bevel=0.04)
+        for k, (z, m) in enumerate(((6.12, 'lens_off'), (5.75, 'lens_off'), (5.38, 'green_lit'))):
+            cyl(x, -0.24, z, 0.13, 0.03, m, verts=14, rx=math.pi / 2)
+            box(x, -0.32, z + 0.13, 0.3, 0.16, 0.03, 'black', rx=-0.3)
+        box(x, 0, 6.42, 0.04, 0.04, 0.2, 'pole')
+    box(1.6, 0, 6.85, 1.6, 0.03, 0.3, 'blade')
+    plane(1.6, -0.016, 6.85, 1.58, 0.29, 'blade', 'front'); plane(1.6, 0.016, 6.85, 1.58, 0.29, 'blade', 'back')
+    box(0.22, -0.05, 1.15, 0.1, 0.12, 0.18, 'yellow'); cyl(0.22, -0.12, 1.15, 0.035, 0.02, 'chrome', rx=math.pi / 2)
+    finish('signal_mast')
+
+
+def ped_signal():
+    reset(); common_mats(); prop_mats()
+    mat('ped', tex='ped_signal.jpg', tile=-1, emit='tex', emit_s=1.5)
+    cyl(0, 0, 1.6, 0.07, 3.2, 'pole', verts=10)
+    box(0, -0.12, 2.75, 0.55, 0.26, 0.42, 'black', bevel=0.03)
+    plane(0, -0.255, 2.75, 0.5, 0.25, 'ped', 'front')
+    box(0, -0.27, 2.9, 0.55, 0.12, 0.03, 'black', rx=-0.2)
+    box(0, -0.08, 1.1, 0.13, 0.08, 0.2, 'yellow'); cyl(0, -0.13, 1.12, 0.035, 0.02, 'chrome', rx=math.pi / 2)
+    finish('ped_signal')
+
+
+def bench():
+    reset(); common_mats(); prop_mats()
+    for x in (-0.75, 0.75):
+        box(x, 0, 0.22, 0.06, 0.55, 0.06, 'dark'); box(x, 0.2, 0.22, 0.06, 0.06, 0.44, 'dark'); box(x, -0.2, 0.22, 0.06, 0.06, 0.44, 'dark')
+        box(x, 0.24, 0.65, 0.06, 0.06, 0.5, 'dark', rx=-0.2)
+        box(x, -0.02, 0.62, 0.06, 0.5, 0.05, 'dark')
+    for k in range(4): box(0, -0.22 + k * 0.13, 0.46, 1.8, 0.1, 0.04, 'wood', bevel=0.01)
+    for k in range(3): box(0, 0.25 + k * 0.025, 0.62 + k * 0.13, 1.8, 0.04, 0.1, 'wood', rx=-0.2, bevel=0.01)
+    finish('bench')
+
+
+def recycle_bin():
+    reset(); common_mats(); prop_mats()
+    mat('binface', tex='bin_front.jpg', tile=-1, rough=0.4)
+    mat('bin_grey', (0.29, 0.31, 0.34), rough=0.4, metal=0.4)
+    box(0, 0, 0.55, 1.3, 0.55, 1.1, 'bin_grey', bevel=0.04)
+    box(0, 0, 1.15, 1.36, 0.6, 0.12, 'bin_grey', bevel=0.05)
+    plane(0, -0.282, 0.62, 1.24, 0.62, 'binface', 'front'); plane(0, 0.282, 0.62, 1.24, 0.62, 'binface', 'back')
+    box(0, 0, 0.03, 1.2, 0.5, 0.06, 'dark')
+    finish('recycle_bin')
+
+
+def hydrant():
+    reset(); common_mats(); prop_mats()
+    cyl(0, 0, 0.05, 0.2, 0.1, 'hydrant_red', verts=14)
+    cyl(0, 0, 0.42, 0.14, 0.64, 'hydrant_red', verts=14)
+    cyl(0, 0, 0.76, 0.17, 0.06, 'hydrant_red', verts=14)
+    sph(0, 0, 0.8, 0.14, 'chrome', sz=0.8, seg=12); cyl(0, 0, 0.95, 0.04, 0.08, 'chrome', verts=6)
+    for a in (0, math.pi / 2, -math.pi / 2):
+        x, y = math.sin(a) * 0.15, -math.cos(a) * 0.15
+        cyl(x, y, 0.55, 0.07 if a == 0 else 0.055, 0.12, 'chrome', verts=12, rx=math.pi / 2, rz=a)
+    finish('hydrant')
+
+
+def bike_rack():
+    """Toronto post-and-ring bike stand."""
+    reset(); common_mats(); prop_mats()
+    cyl(0, 0, 0.5, 0.045, 1.0, 'black', verts=10)
+    torus(0, 0, 0.72, 0.26, 0.025, 'black', rx=math.pi / 2, rz=math.pi / 2)
+    finish('bike_rack')
+
+
+def parking_sign():
+    reset(); common_mats(); prop_mats()
+    mat('psign', tex='parking_sign.jpg', tile=-1, rough=0.4)
+    box(0, 0, 1.25, 0.06, 0.06, 2.5, 'galv')
+    box(0, 0.04, 2.1, 0.4, 0.02, 0.6, 'white')
+    plane(0, 0.029, 2.1, 0.4, 0.6, 'psign', 'front'); plane(0, 0.051, 2.1, 0.4, 0.6, 'psign', 'back')
+    finish('parking_sign')
+
+
+# ---------------------------------------------------------------- wildlife
+def goose():
+    """Canada goose standing, ~1 m long, beak toward -Y."""
+    reset(); common_mats(); prop_mats()
+    mat('g_brown', (0.36, 0.28, 0.2), rough=0.8); mat('g_light', (0.75, 0.7, 0.62), rough=0.8)
+    mat('g_black', (0.03, 0.03, 0.03), rough=0.6); mat('g_white', (0.95, 0.95, 0.93), rough=0.7)
+    ico(0, 0.05, 0.5, 0.25, 'g_brown', sx=0.95, sy=1.7, sz=0.85)
+    ico(0, -0.15, 0.45, 0.2, 'g_light', sx=0.9, sy=1.2, sz=0.8)
+    ico(0, 0.42, 0.55, 0.12, 'g_black', sx=0.9, sy=1.3, sz=0.6)
+    ico(0, 0.36, 0.43, 0.1, 'g_white', sx=1.2, sy=1.0, sz=0.5)
+    for sx in (-1, 1): ico(sx * 0.2, 0.08, 0.56, 0.12, 'g_brown', sx=0.4, sy=2.0, sz=0.7)
+    prev = (0, -0.3, 0.62)
+    for k, p in enumerate([(0, -0.36, 0.78), (0, -0.38, 0.95), (0, -0.36, 1.1)]):
+        rod(prev, p, 0.055 - k * 0.006, 'g_black'); prev = p
+    ico(0, -0.4, 1.15, 0.085, 'g_black', sy=1.4)
+    for sx in (-1, 1): ico(sx * 0.055, -0.38, 1.12, 0.05, 'g_white', sx=0.4, sy=1.2, sz=1.0)
+    cyl(0, -0.55, 1.14, 0.03, 0.12, 'g_black', verts=8, rx=math.pi / 2, r2=0.012)
+    for sx in (-0.08, 0.08):
+        rod((sx, 0.05, 0.3), (sx, 0.02, 0.03), 0.02, 'g_black')
+        box(sx, -0.03, 0.01, 0.09, 0.12, 0.015, 'g_black')
+    finish('goose')
+
+
+def _raccoon_body(sit=False):
+    mat('r_grey', (0.42, 0.4, 0.38), rough=0.9); mat('r_light', (0.72, 0.7, 0.66), rough=0.9)
+    mat('r_black', (0.05, 0.05, 0.05), rough=0.7); mat('r_eye', (0.02, 0.02, 0.02), rough=0.1)
+    if sit:
+        ico(0, 0.05, 0.38, 0.26, 'r_grey', sx=1.0, sy=0.9, sz=1.25)
+        ico(0, -0.1, 0.35, 0.18, 'r_light', sx=0.9, sy=0.6, sz=1.1)
+        hy, hz = -0.05, 0.78
+    else:
+        ico(0, 0.05, 0.36, 0.24, 'r_grey', sx=0.9, sy=1.6, sz=0.8)
+        hy, hz = -0.36, 0.45
+    ico(0, hy, hz, 0.16, 'r_grey', sx=1.15, sy=1.0, sz=0.9)
+    ico(0, hy - 0.06, hz + 0.01, 0.13, 'r_light', sx=1.1, sy=0.6, sz=0.6)
+    box(0, hy - 0.13, hz + 0.03, 0.3, 0.06, 0.07, 'r_black', bevel=0.02)       # bandit mask
+    for sx in (-1, 1):
+        ico(sx * 0.07, hy - 0.165, hz + 0.04, 0.025, 'r_eye')
+        cyl(sx * 0.11, hy + 0.02, hz + 0.15, 0.06, 0.1, 'r_grey', verts=6, r2=0.01)
+    cyl(0, hy - 0.2, hz - 0.03, 0.06, 0.14, 'r_light', verts=8, rx=math.pi / 2, r2=0.03)
+    ico(0, hy - 0.28, hz - 0.03, 0.025, 'r_black')
+    # ringed tail
+    ty, tz = (0.32, 0.2) if sit else (0.42, 0.3)
+    for k in range(6):
+        cyl(0, ty + k * 0.075, tz + k * 0.02, 0.085 - k * 0.006, 0.075, 'r_black' if k % 2 else 'r_grey', verts=10, rx=math.pi / 2 - 0.25)
+    return hy, hz
+
+
+def raccoon():
+    reset(); common_mats(); prop_mats()
+    _raccoon_body(False)
+    for sx in (-0.13, 0.13):
+        for y in (-0.2, 0.25): rod((sx, y, 0.3), (sx, y, 0.02), 0.045, 'r_black')
+    finish('raccoon')
+
+
+def raccoon_pizza():
+    """Raccoon sitting up, holding a slice of pizza."""
+    reset(); common_mats(); prop_mats()
+    mat('pizza', tex='pizza.jpg', tile=-1, rough=0.6); mat('crust', (0.72, 0.45, 0.17), rough=0.8)
+    hy, hz = _raccoon_body(True)
+    for sx in (-0.15, 0.15):
+        rod((sx, 0.0, 0.1), (sx, -0.12, 0.02), 0.06, 'r_black')
+        rod((sx * 1.2, -0.05, 0.55), (sx * 0.5, -0.28, 0.55), 0.04, 'r_grey')
+    prism([(-0.16, -0.28), (0.16, -0.28), (0.0, -0.6)], 0.56, 0.58, 'pizza')
+    box(0, -0.28, 0.58, 0.34, 0.05, 0.04, 'crust', bevel=0.015)
+    finish('raccoon_pizza')
+
+
+# ---------------------------------------------------------------- trees and planting
+def leaf_mat(name, tex, tint=(1, 1, 1)):
+    """Alpha-clipped, double-sided leaf-card material (exported as glTF MASK)."""
+    m = mat(name, tint, tex=tex, tile=-1, rough=0.8)
+    nt = m.node_tree; b = nt.nodes['Principled BSDF']
+    t = [n for n in nt.nodes if n.type == 'TEX_IMAGE'][0]
+    nt.links.new(t.outputs['Alpha'], b.inputs['Alpha'])
+    m.blend_method = 'CLIP'; m.alpha_threshold = 0.5; m.use_backface_culling = False
+    return m
+
+
+def card(x, y, z, size, m):
+    """Three crossed leaf cards around a point (looks like a full leaf clump from every side)."""
+    for k in range(3):
+        bpy.ops.mesh.primitive_plane_add(size=size, location=(x, y, z),
+                                         rotation=(math.pi / 2 + random.uniform(-0.4, 0.4), random.uniform(-0.3, 0.3), k * math.pi / 3 + random.random()))
+        o = bpy.context.object; _add(o, m); o['decal'] = True
+    bpy.ops.mesh.primitive_plane_add(size=size * 0.9, location=(x, y, z + 0.1), rotation=(random.uniform(-0.3, 0.3), 0, random.random() * 6))
+    o = bpy.context.object; _add(o, m); o['decal'] = True
+
+
+def _tree(name, leaves=None, inner=(0.1, 0.25, 0.08), bare=False, snow=False, trunk='bark', seed=1, h=4.2, spread=1.0, clumps=34):
+    reset(); common_mats(); prop_mats(); random.seed(seed)
+    mat('bark', (0.24, 0.18, 0.13), tex='synthetic_wood_diff_512.jpg', tile=0.6, rough=0.95)
+    mat('bark_dark', (0.17, 0.11, 0.1), rough=0.9)
+    mat('snow', (0.95, 0.97, 1.0), rough=0.6)
+    mat('inner', inner, rough=0.95)
+    if leaves: leaf_mat('leafcard', leaves)
+    cyl(0, 0, h * 0.35, 0.2, h * 0.7, trunk, verts=10, r2=0.12)
+    tips = []
+    for k in range(6):
+        a = k / 6 * 2 * math.pi + random.random() * 0.5
+        z0 = h * (0.5 + random.random() * 0.2)
+        p1 = (math.cos(a) * 1.6 * spread, math.sin(a) * 1.6 * spread, z0 + 1.1 + random.random() * 0.9)
+        rod((0, 0, z0 - 0.4), p1, 0.08, trunk, verts=6); tips.append(p1)
+        for j in range(3 if bare else 2):
+            b = a + (j - 1) * 0.7
+            p2 = (p1[0] + math.cos(b) * 0.9 * spread, p1[1] + math.sin(b) * 0.9 * spread, p1[2] + 0.5 + random.random() * 0.6)
+            rod(p1, p2, 0.035, trunk, verts=5); tips.append(p2)
+            if snow and bare: box((p1[0] + p2[0]) / 2, (p1[1] + p2[1]) / 2, (p1[2] + p2[2]) / 2 + 0.04, 0.12, 0.12, 0.05, 'snow', rz=b)
+    rod((0, 0, h * 0.6), (0, 0, h + 1.4), 0.09, trunk, verts=6); tips.append((0, 0, h + 1.4))
+    if leaves:
+        for k in range(clumps):
+            t = random.choice(tips)
+            card(t[0] * 0.85 + random.uniform(-0.9, 0.9), t[1] * 0.85 + random.uniform(-0.9, 0.9), t[2] + random.uniform(-0.7, 0.8),
+                 1.7 + random.random() * 0.8, 'leafcard')
+    finish(name)
+
+
+def trees():
+    _tree('tree_summer', 'leaves_summer.png', inner=(0.04, 0.12, 0.03), seed=3)
+    _tree('tree_fall', 'leaves_fall.png', inner=(0.28, 0.07, 0.02), seed=4)
+    _tree('tree_winter', bare=True, snow=True, seed=5)
+    _tree('tree_cherry', 'leaves_cherry.png', inner=(0.75, 0.42, 0.52), trunk='bark_dark', seed=6, h=3.4, spread=1.2)
+
+
+def bush():
+    reset(); common_mats(); prop_mats(); random.seed(9)
+    mat('b1', (0.15, 0.38, 0.12), rough=0.9); mat('b2', (0.2, 0.46, 0.15), rough=0.9)
+    for k in range(9):
+        ico(random.uniform(-0.6, 0.6), random.uniform(-0.4, 0.4), 0.35 + random.random() * 0.3, 0.42 + random.random() * 0.2, random.choice(['b1', 'b2']))
+    finish('bush')
+
+
+
+def flower_basket():
+    """Hanging flower basket for lamp posts: pot, trailing greenery and red/pink geraniums. Hangs from z=0.6."""
+    reset(); common_mats(); prop_mats(); random.seed(21)
+    mat('pot', (0.08, 0.1, 0.08), rough=0.6); mat('fl_pink', (0.95, 0.35, 0.55), rough=0.8)
+    for a in (0, 2.1, 4.2): rod((0, 0, 0.6), (math.cos(a) * 0.3, math.sin(a) * 0.3, 0.0), 0.008, 'black', verts=4)
+    sph(0, 0, -0.08, 0.32, 'pot', sz=0.6, seg=12)
+    for k in range(14):
+        a = random.random() * 6.28; rr = random.uniform(0.15, 0.38)
+        ico(math.cos(a) * rr, math.sin(a) * rr, random.uniform(-0.25, 0.1), 0.16, 'leaf', sz=1.3)
+    for k in range(22):
+        a = random.random() * 6.28; rr = random.uniform(0.1, 0.42)
+        ico(math.cos(a) * rr, math.sin(a) * rr, random.uniform(-0.35, 0.12), 0.07, random.choice(['flower_r', 'flower_r', 'fl_pink', 'flower_w']), sub=1)
+    finish('flower_basket')
+
+
+
+def _bicycle(name, frame_col, bixi=False):
+    reset(); common_mats(); prop_mats()
+    mat('frame', frame_col, rough=0.3, metal=0.4)
+    for y in (-0.52, 0.52):
+        torus(0, y, 0.34, 0.33, 0.022, 'rubber', ry=math.pi / 2)
+        torus(0, y, 0.34, 0.3, 0.01, 'galv', ry=math.pi / 2)
+        for k in range(8):
+            a = k * math.pi / 8
+            rod((0, y - math.cos(a) * 0.3, 0.34 - math.sin(a) * 0.3), (0, y + math.cos(a) * 0.3, 0.34 + math.sin(a) * 0.3), 0.004, 'galv', verts=4)
+        cyl(0, y, 0.34, 0.035, 0.08, 'galv', verts=8, ry=math.pi / 2)
+    bb = (0, 0.02, 0.36); seat = (0, 0.18, 0.88); head = (0, -0.38, 0.86)
+    rod(bb, seat, 0.022, 'frame'); rod(bb, head, 0.026, 'frame'); rod(seat if not bixi else (0, 0.1, 0.62), head, 0.022, 'frame')
+    rod(bb, (0, 0.52, 0.34), 0.014, 'frame'); rod(seat, (0, 0.52, 0.34), 0.012, 'frame')
+    rod(head, (0, -0.52, 0.34), 0.018, 'frame'); rod(head, (0, -0.4, 1.02), 0.02, 'galv')
+    rod((-0.28, -0.42, 1.02), (0.28, -0.42, 1.02), 0.016, 'black')
+    box(0, 0.16, 0.92, 0.12, 0.26, 0.05, 'black', bevel=0.02)
+    rod(seat, (0, 0.17, 0.92), 0.012, 'galv')
+    cyl(0, 0.02, 0.36, 0.09, 0.02, 'galv', verts=12, ry=math.pi / 2)
+    for sx in (-1, 1): rod((sx * 0.06, 0.02, 0.36), (sx * 0.06, -0.05 if sx < 0 else 0.09, 0.2 if sx < 0 else 0.52), 0.01, 'black', verts=4)
+    if bixi:
+        box(0, -0.62, 0.95, 0.4, 0.3, 0.22, 'frame', bevel=0.03)
+        for y in (-0.52, 0.52): box(0, y, 0.6, 0.1, 0.5, 0.03, 'frame', rx=0.3 if y > 0 else -0.3)
+    finish(name)
+
+
+def bicycles():
+    _bicycle('bicycle', (0.05, 0.45, 0.42))
+    _bicycle('bixi', (0.75, 0.05, 0.08), bixi=True)
+
+
+def _pine(name, snow=False):
+    reset(); common_mats(); prop_mats(); random.seed(31 if snow else 30)
+    mat('bark', (0.24, 0.17, 0.12), rough=0.95); mat('snow', (0.95, 0.97, 1.0), rough=0.6)
+    mat('inner', (0.02, 0.07, 0.04), rough=0.95)
+    leaf_mat('needles', 'leaves_pine.png')
+    cyl(0, 0, 2.5, 0.2, 5.0, 'bark', verts=8, r2=0.06)
+    cyl(0, 0, 3.3, 1.25, 5.4, 'inner', verts=10, r2=0.1)
+    for tier in range(8):
+        z = 1.1 + tier * 0.68; rad = 1.9 * (1 - tier / 8.5)
+        n = max(3, int(7 * rad / 1.9) + 1)
+        for k in range(n):
+            a = k / n * 2 * math.pi + tier * 0.6
+            x, y = math.cos(a) * rad * 0.8, math.sin(a) * rad * 0.8
+            card(x, y, z, 0.9 + rad * 0.55, 'needles')
+            if snow and k % 2 == 0: sph(x, y, z + 0.32, 0.38 * (0.5 + rad / 2), 'snow', sz=0.3, seg=8)
+    if snow: cyl(0, 0, 6.6, 0.35, 0.8, 'snow', verts=8, r2=0.05)
+    finish(name)
+
+
+def pines():
+    _pine('pine'); _pine('pine_snow', snow=True)
+
+
+def planter_box():
+    """Concrete street planter with grasses and flowers."""
+    reset(); common_mats(); prop_mats(); random.seed(12)
+    mat('grass', (0.35, 0.55, 0.2), rough=0.9)
+    box(0, 0, 0.3, 1.8, 0.9, 0.6, 'concrete', bevel=0.05)
+    box(0, 0, 0.58, 1.65, 0.75, 0.04, 'soil')
+    for k in range(26):
+        x, y = random.uniform(-0.75, 0.75), random.uniform(-0.3, 0.3)
+        cyl(x, y, 0.8, 0.05, 0.45, 'grass', verts=4, r2=0.005, rx=random.uniform(-0.3, 0.3), ry=random.uniform(-0.3, 0.3))
+        if random.random() < 0.45: sph(x, y, 1.0, 0.07, random.choice(['flower_r', 'flower_w', 'awning_yellow' if False else 'flower_r']), seg=6)
+    finish('planter_box')
+
+
+
 BUILDERS = {'bldg_victorian': victorian, 'bldg_condo': condo, 'bldg_modern': modern, 'bldg_greystone': greystone,
-            'bus_city': bus_city, 'bus_go': bus_go, 'cn_tower': cn_tower, 'truck': truck, 'truck_wheel': truck_wheel}
+            'bus_city': bus_city, 'bus_go': bus_go, 'cn_tower': cn_tower, 'truck': truck, 'truck_wheel': truck_wheel,
+            'streetcar': streetcar, 'cone': cone, 'water_barrier': water_barrier, 'jersey': jersey, 'chevron_sign': chevron_sign,
+            'barricade': barricade, 'arrow_board': arrow_board, 'fence': fence, 'pothole': pothole, 'bollard': bollard,
+            'street_light': street_light, 'signal_mast': signal_mast, 'ped_signal': ped_signal, 'bench': bench,
+            'recycle_bin': recycle_bin, 'hydrant': hydrant, 'bike_rack': bike_rack, 'parking_sign': parking_sign,
+            'goose': goose, 'raccoon': raccoon, 'raccoon_pizza': raccoon_pizza, 'trees': trees, 'bush': bush, 'planter_box': planter_box, 'flower_basket': flower_basket, 'bicycles': bicycles, 'pines': pines}
 for nm, fn in BUILDERS.items():
     if ONLY and nm not in ONLY:
         continue

@@ -82,7 +82,7 @@ export function roadTexture(theme) {
     g.fillStyle = 'rgba(200,200,205,0.7)'; g.fillRect(x(d + o) - 2, 0, 4, H);
   }
   // bike lanes, painted
-  g.fillStyle = theme === 'snow' ? 'rgba(46,150,110,0.25)' : 'rgba(46,150,110,0.42)';
+  g.fillStyle = theme === 'snow' ? 'rgba(40,130,70,0.3)' : 'rgba(34,128,66,0.78)';
   g.fillRect(x(-11), 0, px * 2.6, H); g.fillRect(x(8.4), 0, px * 2.6, H);
   // paint: worn dashes, double yellow, edge lines
   const paint = (col, xx, y, w, h) => { g.fillStyle = col; g.fillRect(xx, y, w, h); };

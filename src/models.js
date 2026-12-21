@@ -1,5 +1,6 @@
 // Low-poly models built from simple shapes. Everything faces +Z (forward) and sits on y = 0.
 import * as THREE from 'three';
+import { model } from './assets.js';
 import { signTexture, labelTexture, waterfallTexture, riverTexture, dotTexture, flagTexture, adTexture } from './textures.js';
 
 const matCache = new Map();
@@ -333,26 +334,36 @@ export function pedestrian(theme, r) {
   return g;
 }
 
-export function cyclist(shirt = '#3a86ff', bikeColor = '#2bb3a0', courier = null) {
+export function cyclist(shirt = '#3a86ff', bikeColor = '#2bb3a0', courier = null, opts = {}) {
   const g = new THREE.Group();
-  const bike = new THREE.Group(); g.add(bike);
-  cyl(bike, 0.36, 0.06, '#111', 0, 0.36, 0.55, { rz: Math.PI / 2 });
-  cyl(bike, 0.36, 0.06, '#111', 0, 0.36, -0.55, { rz: Math.PI / 2 });
-  box(bike, 0.07, 0.07, 1.1, bikeColor, 0, 0.7, 0);
-  box(bike, 0.07, 0.5, 0.07, bikeColor, 0, 0.6, -0.25);
-  box(bike, 0.5, 0.06, 0.06, '#222', 0, 1.0, 0.5);
-  const rider = new THREE.Group(); rider.position.set(0, 0.55, -0.15); g.add(rider);
-  box(rider, 0.22, 0.6, 0.22, '#222', -0.13, 0.3, 0.15, { rx: -0.9 });
-  box(rider, 0.22, 0.6, 0.22, '#222', 0.13, 0.3, 0.15, { rx: -0.9 });
-  box(rider, 0.56, 0.7, 0.34, shirt, 0, 0.85, 0.15, { rx: 0.45 });
-  sph(rider, 0.21, '#e0ac69', 0, 1.35, 0.45);
-  sph(rider, 0.25, courier ? courier.color : '#ffd23f', 0, 1.42, 0.43, { ry: 0.17 });
+  const bikeGlb = model(opts.bixi ? 'bixi' : 'bicycle');
+  if (bikeGlb) g.add(bikeGlb);
+  else {
+    const bike = new THREE.Group(); g.add(bike);
+    cyl(bike, 0.36, 0.06, '#111', 0, 0.36, 0.55, { rz: Math.PI / 2 });
+    cyl(bike, 0.36, 0.06, '#111', 0, 0.36, -0.55, { rz: Math.PI / 2 });
+    box(bike, 0.07, 0.07, 1.1, bikeColor, 0, 0.7, 0);
+    box(bike, 0.5, 0.06, 0.06, '#222', 0, 1.0, 0.5);
+  }
+  // a real rider on the saddle: leaning forward, hands on the bars, one pedal up
+  const season = opts.season || 'summer';
+  const rider = human(Math.random, { season, top: courier ? courier.color : shirt, hat: season === 'winter' ? 'toque' : undefined });
+  rider.position.set(0, -0.02, -0.24); rider.rotation.x = 0.32; g.add(rider);
+  const [l0, l1] = rider.userData.legs || [];
+  if (l0) { l0.rotation.x = -1.25; l0.userData.shin.rotation.x = 1.35; l1.rotation.x = -0.55; l1.userData.shin.rotation.x = 0.7; }
+  for (const a of rider.userData.arms || []) a.rotation.x = -1.05;
+  rider.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  g.userData.legs = [l0, l1];
+  if (season !== 'winter') { // helmet
+    const h = new THREE.Mesh(new THREE.SphereGeometry(0.15, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), smat(['#111', '#f4f1e6', '#c8102e', '#1a5fb4', '#ffd23f'][(Math.random() * 5) | 0]));
+    h.scale.set(1, 0.9, 1.15); h.position.set(0, 1.77, 0); rider.add(h);
+  }
   if (courier) {
-    const b = new THREE.Group(); b.position.set(0, 1.2, -0.35); rider.add(b);
-    box(b, 0.8, 0.75, 0.7, courier.color, 0, 0, 0);
-    sign(b, [courier.name], courier.color, '#fff', 0.78, 0, 0, -0.36, Math.PI, { w: 256, h: 192 });
-    sign(b, [courier.name], courier.color, '#fff', 0.68, 0.41, 0, 0, Math.PI / 2, { w: 256, h: 192 });
-    sign(b, [courier.name], courier.color, '#fff', 0.68, -0.41, 0, 0, -Math.PI / 2, { w: 256, h: 192 });
+    const b = new THREE.Group(); b.position.set(0, 1.35, -0.32); rider.add(b);
+    box(b, 0.55, 0.55, 0.42, courier.color, 0, 0, 0);
+    sign(b, [courier.name], courier.color, '#fff', 0.52, 0, 0, -0.22, Math.PI, { w: 256, h: 192 });
+    sign(b, [courier.name], courier.color, '#fff', 0.4, 0.28, 0, 0, Math.PI / 2, { w: 256, h: 192 });
+    sign(b, [courier.name], courier.color, '#fff', 0.4, -0.28, 0, 0, -Math.PI / 2, { w: 256, h: 192 });
   }
   return g;
 }
