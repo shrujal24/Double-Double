@@ -591,7 +591,10 @@ function loop(now) {
     if (G.raceTime > 12) hud.hint.style.opacity = 0;
     if ((G.time * 10 | 0) % 2 === 0) drawMinimap();
     drawSpeedo(P.v * 2.35, P.boosting);
-    audio.engine(Math.min(1, P.v / V_BOOST), P.boosting, true);
+    const slip = P.iceT > 0 ? 0.9 : Math.max(0, Math.abs(P.vd) / 10 - 0.55) * (P.v / V_MAX) * 2;
+    audio.engine(Math.min(1, P.v / V_BOOST), P.boosting, true, slip);
+    const fallsS = ZONES[0].start + 480;
+    audio.ambience(z.id, dt, { falls: Math.max(0, 1 - Math.abs(P.s - fallsS) / 600) });
     audio.music(z.id, true);
 
     placeCar(truck, P.s, P.d, P.v, P.vd, dt, Math.sin(G.time * 40) * 0.05 * P.bump);

@@ -1,6 +1,6 @@
 // Low-poly models built from simple shapes. Everything faces +Z (forward) and sits on y = 0.
 import * as THREE from 'three';
-import { signTexture, labelTexture, waterfallTexture, riverTexture, dotTexture } from './textures.js';
+import { signTexture, labelTexture, waterfallTexture, riverTexture, dotTexture, flagTexture, adTexture } from './textures.js';
 
 const matCache = new Map();
 export function mat(color, opts = {}) {
@@ -369,8 +369,16 @@ export function tree(kind, r) {
       blossom: ['#ffafcc', '#ff8fab', '#ffc8dd'],
       prairie: ['#c9a227', '#b08d1f'],
     }[kind] || ['#3f8f3a'];
-    cyl(g, 0.25 * s, 2.6 * s, '#5b3a1e', 0, 1.3 * s, 0);
-    for (let i = 0; i < 3; i++) sph(g, (1.3 + r() * 0.5) * s, cols[(r() * cols.length) | 0], (r() - 0.5) * 1.2 * s, (3.1 + r() * 0.8) * s, (r() - 0.5) * 1.2 * s, { ico: true });
+    cyl(g, 0.22 * s, 2.8 * s, '#5b3a1e', 0, 1.4 * s, 0);
+    for (const a of [0.5, -0.6]) box(g, 0.14 * s, 1.4 * s, 0.14 * s, '#5b3a1e', Math.sin(a) * 0.4 * s, 2.9 * s, Math.cos(a) * 0.2 * s, { rz: -a });
+    // many small leaf clusters: darker inside/below, lighter on top
+    const n = 9;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + r(), rr = (0.5 + r() * 0.9) * s, y = (2.9 + r() * 1.9) * s;
+      const c = new THREE.Color(cols[(r() * cols.length) | 0]).offsetHSL(0, 0, Math.round(((y / s - 3.6) * 0.08 + (r() - 0.5) * 0.06) * 25) / 25);
+      sph(g, (0.7 + r() * 0.45) * s, '#' + c.getHexString(), Math.cos(a) * rr, y, Math.sin(a) * rr, { ico: true });
+    }
+    sph(g, 0.9 * s, cols[0], 0, 4.9 * s, 0, { ico: true });
   }
   return g;
 }
@@ -725,5 +733,158 @@ export function torontoSkyline(r = Math.random) {
   dome.scale.y = 0.45; dome.position.set(110, 26, 30); g.add(dome);
   const base = new THREE.Mesh(new THREE.CylinderGeometry(57, 57, 26, 24), hm('#c9c2b6', 0.15)); base.position.set(110, 13, 30); g.add(base);
   // lakefront: water in front of the skyline
+  return g;
+}
+
+// ---------- Street furniture ----------
+export function hydrant(color = '#d62828') {
+  const g = new THREE.Group();
+  cyl(g, 0.22, 0.75, color, 0, 0.4, 0);
+  sph(g, 0.22, color, 0, 0.8, 0, { ry: 0.14 });
+  cyl(g, 0.09, 0.42, '#d8d8d8', 0, 0.55, 0, { rz: Math.PI / 2 });
+  cyl(g, 0.3, 0.1, '#b0b0b0', 0, 0.05, 0);
+  return g;
+}
+export function bench(wood = '#8a5a35') {
+  const g = new THREE.Group();
+  box(g, 1.8, 0.08, 0.5, wood, 0, 0.48, 0);
+  box(g, 1.8, 0.45, 0.06, wood, 0, 0.8, -0.24, { rx: -0.15 });
+  for (const x of [-0.75, 0.75]) { box(g, 0.08, 0.48, 0.5, '#2d3436', x, 0.24, 0); }
+  return g;
+}
+export function newsBox(color = '#1c3f94', label = 'THE DAILY EH') {
+  const g = new THREE.Group();
+  box(g, 0.55, 1.0, 0.45, color, 0, 0.6, 0);
+  box(g, 0.45, 0.35, 0.02, '#cfe3ee', 0, 0.85, 0.23);
+  sign(g, [label], color, '#fff', 0.5, 0, 0.45, 0.235, 0, { w: 256, h: 96 });
+  for (const x of [-0.2, 0.2]) box(g, 0.05, 0.1, 0.4, '#222', x, 0.05, 0);
+  return g;
+}
+export function mailbox() {
+  const g = new THREE.Group();
+  box(g, 0.6, 1.0, 0.55, '#d52b1e', 0, 0.55, 0);
+  const top = cyl(g, 0.3, 0.6, '#d52b1e', 0, 1.05, 0, { rz: Math.PI / 2 }); top.scale.z = 0.55 / 0.6 * 1.0;
+  box(g, 0.4, 0.06, 0.02, '#222', 0, 0.85, 0.28);
+  sign(g, ['MAIL · POSTE'], '#d52b1e', '#fff', 0.55, 0, 0.55, 0.28, 0, { w: 256, h: 80 });
+  return g;
+}
+export function trashBin(color = '#2b5d3a') {
+  const g = new THREE.Group();
+  cyl(g, 0.3, 0.95, color, 0, 0.5, 0);
+  cyl(g, 0.34, 0.1, '#333', 0, 1.0, 0);
+  return g;
+}
+export function bikeRack(r = Math.random, n = 2) {
+  const g = new THREE.Group();
+  for (let i = 0; i < 3; i++) { const a = new THREE.Mesh(new THREE.TorusGeometry(0.4, 0.04, 4, 10, Math.PI), mat('#9aa0a6')); a.position.set(0, 0.05, -0.8 + i * 0.8); a.rotation.y = Math.PI / 2; g.add(a); }
+  for (let i = 0; i < n; i++) {
+    const b = new THREE.Group(); b.position.set(0.35, 0, -0.8 + i * 0.8); b.rotation.y = Math.PI / 2;
+    const col = ['#c8102e', '#1a5fb4', '#2a9d8f', '#ffbe0b', '#222'][(r() * 5) | 0];
+    cyl(b, 0.34, 0.05, '#111', 0, 0.34, 0.5, { rz: Math.PI / 2 }); cyl(b, 0.34, 0.05, '#111', 0, 0.34, -0.5, { rz: Math.PI / 2 });
+    box(b, 0.06, 0.06, 1.0, col, 0, 0.62, 0); box(b, 0.06, 0.5, 0.06, col, 0, 0.55, -0.2); box(b, 0.45, 0.05, 0.05, '#222', 0, 0.95, 0.48);
+    box(b, 0.2, 0.06, 0.3, '#222', 0, 0.85, -0.22);
+    g.add(b);
+  }
+  return g;
+}
+export function busShelter(ad = ['Timbits', 'Now in Maple!'], adBg = '#b4121b') {
+  const g = new THREE.Group();
+  const glass = new THREE.MeshLambertMaterial({ color: '#cfe8f2', transparent: true, opacity: 0.35 });
+  box(g, 3.6, 0.12, 1.6, '#2d3436', 0, 2.5, 0);
+  for (const x of [-1.75, 1.75]) box(g, 0.08, 2.5, 0.08, '#2d3436', x, 1.25, -0.7);
+  box(g, 3.5, 2.2, 0.05, '', 0, 1.3, -0.75, { material: glass });
+  box(g, 0.05, 2.2, 1.4, '', 1.75, 1.3, 0, { material: glass });
+  const ap = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 2.0), new THREE.MeshBasicMaterial({ map: adTexture(ad, adBg, '#fff'), side: THREE.DoubleSide }));
+  ap.position.set(-1.76, 1.2, 0); ap.rotation.y = Math.PI / 2; g.add(ap);
+  box(g, 2.2, 0.08, 0.4, '#8a5a35', 0.2, 0.5, -0.5);
+  // bus-stop pole
+  box(g, 0.06, 2.6, 0.06, '#666', 2.3, 1.3, 0.6);
+  sign(g, ['BUS STOP'], '#13293d', '#fff', 0.6, 2.3, 2.5, 0.64, 0, { w: 256, h: 128 });
+  return g;
+}
+export function patio(r = Math.random, umbrella = '#c8102e') {
+  const g = new THREE.Group();
+  for (let i = 0; i < 2; i++) {
+    const t = new THREE.Group(); t.position.set(0, 0, -1.3 + i * 2.6); g.add(t);
+    cyl(t, 0.4, 0.05, '#f4f1e6', 0, 0.75, 0); cyl(t, 0.04, 0.75, '#333', 0, 0.38, 0);
+    for (const a of [0, Math.PI]) { const c = new THREE.Group(); c.position.set(Math.sin(a) * 0.65, 0, Math.cos(a) * 0.65); box(c, 0.4, 0.05, 0.4, '#333', 0, 0.45, 0); box(c, 0.4, 0.4, 0.04, '#333', 0, 0.65, 0.18 * Math.cos(a)); t.add(c); }
+    cyl(t, 0.03, 2.2, '#ddd', 0, 1.1, 0);
+    cone(t, 1.3, 0.5, i ? '#f4f1e6' : umbrella, 0, 2.3, 0);
+    if (r() < 0.7) { const p = new THREE.Group(); box(p, 0.4, 0.6, 0.3, ['#e63946', '#457b9d', '#2a9d8f', '#f4a261'][(r() * 4) | 0], 0, 0.75, 0); sph(p, 0.18, '#e0ac69', 0, 1.25, 0); p.position.set(0.65, 0, 0); t.add(p); }
+  }
+  return g;
+}
+export function fruitStand(r = Math.random) {
+  const g = new THREE.Group();
+  box(g, 1.2, 0.8, 3.2, '#8a5a35', 0, 0.4, 0);
+  const fruits = ['#e63946', '#ffbe0b', '#f77f00', '#7cb518', '#ffd166', '#9d0208'];
+  for (let i = 0; i < 4; i++) {
+    const crate = box(g, 1.0, 0.3, 0.7, '#b07d4f', 0, 0.95, -1.15 + i * 0.77, { rx: -0.25 });
+    void crate;
+    const c = fruits[(r() * fruits.length) | 0];
+    for (let k = 0; k < 6; k++) sph(g, 0.11, c, -0.35 + (k % 3) * 0.33, 1.12 + (k > 2 ? 0.08 : 0), -1.3 + i * 0.77 + (k > 2 ? 0.2 : 0), { ico: true });
+  }
+  for (let i = 0; i < 5; i++) box(g, 0.22, 2.2, 3.4 / 5 - 0.02, i % 2 ? '#f4f1e6' : '#2a9d8f', -0.6, 2.6, -1.36 + i * 0.68, { rz: 0.5 });
+  return g;
+}
+export function flagPole(kind = 'canada', h = 7) {
+  const g = new THREE.Group();
+  cyl(g, 0.06, h, '#d8d8d8', 0, h / 2, 0);
+  const geo = new THREE.PlaneGeometry(2.0, 1.0, 10, 1);
+  const flag = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: flagTexture(kind), side: THREE.DoubleSide }));
+  flag.position.set(1.0, h - 0.6, 0); g.add(flag);
+  const base = geo.attributes.position.array.slice();
+  g.userData.update = (t) => {
+    const p = geo.attributes.position;
+    for (let i = 0; i < p.count; i++) { const x = base[i * 3] + 1; p.setZ(i, Math.sin(x * 2.5 - t * 5) * 0.12 * x); }
+    p.needsUpdate = true;
+  };
+  return g;
+}
+export function trafficLight(arm = 5) {
+  const g = new THREE.Group();
+  cyl(g, 0.12, 6.5, '#2d3436', 0, 3.25, 0);
+  box(g, arm, 0.14, 0.14, '#2d3436', arm / 2, 6.3, 0);
+  const head = new THREE.Group(); head.position.set(arm - 0.6, 5.6, 0); g.add(head);
+  box(head, 0.45, 1.3, 0.35, '#1c1c1c', 0, 0, 0);
+  const em = (c) => new THREE.MeshBasicMaterial({ color: c });
+  const lights = [['#ff3b30', 0.4], ['#ffcc00', 0], ['#34c759', -0.4]].map(([c, y]) => { const m = new THREE.Mesh(GEO.SPH, em('#333')); m.scale.setScalar(0.24); m.position.set(0, y, -0.19); head.add(m); return [m, c]; });
+  head.rotation.y = Math.PI;
+  g.userData.update = (t) => { const k = Math.floor(t / 4) % 3; lights.forEach(([m, c], i) => m.material.color.set(i === (k === 0 ? 2 : k === 1 ? 1 : 0) ? c : '#333')); };
+  // pedestrian signal
+  box(g, 0.35, 0.35, 0.3, '#1c1c1c', 0.25, 2.6, 0);
+  return g;
+}
+export function treeGrate() {
+  const g = new THREE.Group();
+  box(g, 1.4, 0.04, 1.4, '#3a3a3a', 0, 0.19, 0);
+  return g;
+}
+export function overheadWire(len = 60) {
+  const g = new THREE.Group();
+  for (const x of [-2.2, 2.2]) box(g, 0.04, 0.04, len, '#222', x, 6.2, 0);
+  return g;
+}
+export function streetPerson(r, theme) {
+  // a pedestrian with swinging legs/arms, optional dog or coffee
+  const g = new THREE.Group();
+  const shirts = ['#e63946', '#457b9d', '#2a9d8f', '#f4a261', '#8338ec', '#ffbe0b', '#3a5a40', '#6d597a', '#f1faee', '#264653'];
+  const skins = ['#f1c27d', '#e0ac69', '#c68642', '#8d5524', '#ffdbac'];
+  const shirt = shirts[(r() * shirts.length) | 0], pants = ['#2b3a55', '#3d405b', '#6b705c', '#1d3557', '#5e503f'][(r() * 5) | 0];
+  const legs = [], arms = [];
+  for (const x of [-0.13, 0.13]) { const l = new THREE.Group(); l.position.set(x, 0.88, 0); box(l, 0.2, 0.86, 0.22, pants, 0, -0.43, 0); box(l, 0.22, 0.1, 0.32, '#222', 0, -0.86, 0.05); g.add(l); legs.push(l); }
+  box(g, 0.56, 0.72, 0.32, shirt, 0, 1.24, 0);
+  sph(g, 0.2, skins[(r() * skins.length) | 0], 0, 1.8, 0);
+  const hair = ['#2b2b2b', '#6b4226', '#d9b26f', '#a0522d', '#111'][(r() * 5) | 0];
+  sph(g, 0.21, hair, 0, 1.87, -0.03, { ry: 0.15 });
+  for (const x of [-0.36, 0.36]) { const a = new THREE.Group(); a.position.set(x, 1.55, 0); box(a, 0.15, 0.66, 0.18, shirt, 0, -0.33, 0); g.add(a); arms.push(a); }
+  if (theme === 'winter') { sph(g, 0.23, shirts[(r() * 10) | 0], 0, 1.95, 0, { ry: 0.16 }); sph(g, 0.07, '#fff', 0, 2.14, 0); box(g, 0.5, 0.12, 0.3, '#c8102e', 0, 1.6, 0); }
+  if (theme === 'cowboy') { cyl(g, 0.4, 0.05, '#7a4a21', 0, 2.0, 0); cyl(g, 0.18, 0.25, '#7a4a21', 0, 2.12, 0); }
+  if (theme === 'rain' && r() < 0.6) { const u = new THREE.Group(); u.position.set(0.36, 1.3, 0.15); cyl(u, 0.02, 1.2, '#333', 0, 0.6, 0); cone(u, 0.75, 0.35, shirts[(r() * 10) | 0], 0, 1.25, 0); g.add(u); }
+  if (theme === 'fall' && r() < 0.4) box(g, 0.08, 0.1, 0.5, '#c8a26a', 0.2, 1.25, 0.2); // baguette
+  if (r() < 0.25) { const c = cyl(g, 0.06, 0.16, '#b4121b', 0.36, 0.95, 0.15); void c; } // coffee
+  let dog = null;
+  if (r() < 0.15) { dog = new THREE.Group(); box(dog, 0.25, 0.25, 0.6, ['#c68642', '#222', '#f4f1e6'][(r() * 3) | 0], 0, 0.35, 0); sph(dog, 0.14, '#8d5524', 0, 0.55, 0.33); for (const x of [-0.08, 0.08]) for (const z of [-0.22, 0.22]) box(dog, 0.06, 0.25, 0.06, '#5b3a1e', x, 0.12, z); dog.position.set(0.7, 0, 0.8); g.add(dog); }
+  g.userData.legs = legs; g.userData.arms = arms;
   return g;
 }

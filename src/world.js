@@ -1,24 +1,25 @@
 // Scenery: road, sidewalks, buildings, shops, trees, landmarks, sky, weather.
 import * as THREE from 'three';
-import { ZONES, zoneAt, frame, toWorld, rng, ROAD_HALF, START_S, FINISH_S, TOTAL } from './track.js';
-import { riverTexture, chevronTexture, roadTexture, curbTexture, sidewalkTexture, facadeTexture, signTexture, checkerTexture, dotTexture, leafSpriteTexture } from './textures.js';
+import { ZONES, zoneAt, frame, toWorld, rng, ROAD_HALF, START_S, FINISH_S, TOTAL, LANES } from './track.js';
+import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
+import { crosswalkTexture, manholeTexture, riverTexture, chevronTexture, roadTexture, curbTexture, sidewalkTexture, facadeTexture, signTexture, checkerTexture, dotTexture, leafSpriteTexture } from './textures.js';
 import * as M from './models.js';
 
 // ---------- Themes ----------
 export const THEMES = {
-  niagara:   { sky: '#4fb0ea', horizon: '#fde9c6', fog: '#d6ebf3', ground: '#7fbf55', light: 1.3, tree: 'summer', walk: '#d9cdb8', curb: ['#c8102e', '#f4f1e6'], road: 'summer', weather: null, park: true,
+  niagara:   { sky: '#4fb0ea', horizon: '#fde9c6', fog: '#d6ebf3', ground: '#7fbf55', light: 1.3, tree: 'summer', walk: '#c99a7a', walkStyle: 'brick', curb: ['#c8102e', '#f4f1e6'], road: 'summer', weather: null, park: true,
                walls: ['#e9e2d0', '#8ca7b8', '#cfd8dc'], wins: ['#2d5b73', '#30475e'], people: 'summer' },
   qew:       { sky: '#56b3e9', horizon: '#fde9c6', fog: '#d4e8ef', ground: '#86bb5c', light: 1.25, tree: 'summer', road: 'summer', weather: null, highway: true },
-  toronto:   { sky: '#5fb7ec', horizon: '#fde7c0', fog: '#cfe6f0', ground: '#8dbb5f', light: 1.25, tree: 'summer', walk: '#cdbba7', curb: ['#d62828', '#f4f1e6'], road: 'summer', weather: null,
+  toronto:   { sky: '#5fb7ec', horizon: '#fde7c0', fog: '#cfe6f0', ground: '#8dbb5f', light: 1.25, tree: 'summer', walk: '#c9c2b6', curb: ['#d62828', '#f4f1e6'], road: 'tracks', weather: null,
                walls: ['#c96f4a', '#e3c9a8', '#8ca7b8', '#d9a441', '#6b7b8c', '#b85c38', '#e9e2d0'], wins: ['#30475e', '#2d4059'], people: 'summer' },
   hwy401:    { sky: '#6dbde8', horizon: '#fbe9c8', fog: '#d4e8ee', ground: '#8dbb5f', light: 1.2, tree: 'summer', road: 'summer', weather: null, highway: true },
-  montreal:  { sky: '#7fb2d6', horizon: '#f6d7b0', fog: '#ead8c0', ground: '#a27a3a', light: 1.1, tree: 'fall', walk: '#bfb2a3', curb: ['#1a5fb4', '#f4f1e6'], road: 'summer', weather: 'leaves',
+  montreal:  { sky: '#7fb2d6', horizon: '#f6d7b0', fog: '#ead8c0', ground: '#a27a3a', light: 1.1, tree: 'fall', walk: '#a85c45', walkStyle: 'brick', curb: ['#1a5fb4', '#f4f1e6'], road: 'fall', weather: 'leaves',
                walls: ['#9c4f3a', '#7a8b99', '#c2a27c', '#5b6f7c', '#a85a3f', '#e0d2bc', '#6f4e37'], wins: ['#2b3a4a', '#3b2f2f'], people: 'fall' },
-  prairies:  { sky: '#6fc0ee', horizon: '#fff1c9', fog: '#efe3c4', ground: '#cfa94a', light: 1.2, tree: 'prairie', road: 'summer', weather: 'leaves', highway: true },
+  prairies:  { sky: '#6fc0ee', horizon: '#fff1c9', fog: '#efe3c4', ground: '#cfa94a', light: 1.2, tree: 'prairie', road: 'fall', weather: 'leaves', highway: true },
   calgary:   { sky: '#9fb7cf', horizon: '#eef2f6', fog: '#e3e9ef', ground: '#f3f6fa', light: 1.05, tree: 'snowpine', walk: '#e6ebf0', curb: ['#c8102e', '#ffd23f'], road: 'snow', weather: 'snow',
                walls: ['#8d99ae', '#b0a08a', '#6c7a89', '#c9b79c', '#4f5d75', '#d6d0c4'], wins: ['#203040', '#2c3e50'], people: 'winter' },
   rockies:   { sky: '#8fb8d8', horizon: '#eef4f8', fog: '#dde8ef', ground: '#dfe9ef', light: 1.1, tree: 'snowpine', road: 'snow', weather: 'snow', highway: true },
-  vancouver: { sky: '#8a9eab', horizon: '#c9d3d9', fog: '#a7b6bf', ground: '#4f8a4b', light: 0.95, tree: 'blossom', walk: '#b8bcc0', curb: ['#2a9d8f', '#f4f1e6'], road: 'summer', weather: 'rain',
+  vancouver: { sky: '#8a9eab', horizon: '#c9d3d9', fog: '#a7b6bf', ground: '#4f8a4b', light: 0.95, tree: 'blossom', walk: '#a9aeb3', curb: ['#2a9d8f', '#f4f1e6'], road: 'rain', weather: 'rain',
                walls: ['#9aa5ab', '#5e7c8a', '#c7d0d4', '#3d5a6c', '#8a9a8f', '#d5dbdd'], wins: ['#1f3b4d', '#26485a'], people: 'rain' },
 };
 
@@ -192,7 +193,7 @@ export class World {
     const city = !!zone.city;
 
     // Road ribbon
-    g.add(this.ribbon(s0, s1, -ROAD_HALF, ROAD_HALF, 0.02, this.getRoadMat(th.road), 22));
+    g.add(this.ribbon(s0, s1, -ROAD_HALF, ROAD_HALF, 0.02, this.getRoadMat(th.road), 1, false, 44));
     // curbs
     const cm = this.getMat('curb' + (th.curb || ['#d8d8d8', '#888']).join(), () => new THREE.MeshLambertMaterial({ map: curbTexture(...(th.curb || ['#e8e8e8', '#9a9a9a'])) }));
     g.add(this.ribbon(s0, s1, -ROAD_HALF - 0.8, -ROAD_HALF, 0.28, cm, 1, true));
@@ -213,9 +214,9 @@ export class World {
       }
     }
     if (city && !th.park) {
-      const wm = this.getMat('walk' + th.walk, () => new THREE.MeshLambertMaterial({ map: sidewalkTexture(th.walk) }));
-      g.add(this.ribbon(s0, s1, -ROAD_HALF - 6, -ROAD_HALF - 0.6, 0.16, wm, 6, false, 6));
-      g.add(this.ribbon(s0, s1, ROAD_HALF + 0.6, ROAD_HALF + 6, 0.16, wm, 6, false, 6));
+      const wm = this.getMat('walk' + th.walk, () => new THREE.MeshLambertMaterial({ map: sidewalkTexture(th.walk, th.walkStyle) }));
+      g.add(this.ribbon(s0, s1, -ROAD_HALF - 6, -ROAD_HALF - 0.6, 0.16, wm, 6, false, th.walkStyle === 'brick' ? 3 : 6));
+      g.add(this.ribbon(s0, s1, ROAD_HALF + 0.6, ROAD_HALF + 6, 0.16, wm, 6, false, th.walkStyle === 'brick' ? 3 : 6));
     } else {
       const sm = this.getMat('shoulder' + zone.id, () => new THREE.MeshLambertMaterial({ color: th.road === 'snow' ? '#e4ebf1' : '#8e8a7e' }));
       g.add(this.ribbon(s0, s1, -ROAD_HALF - 3, -ROAD_HALF - 0.6, 0.05, sm, 1));
@@ -259,9 +260,9 @@ export class World {
         this.place(b, s0 + 15 + i * 30, ROAD_HALF + 110 + r() * 60, -Math.PI / 2); g.add(b);
       }
       // the sidewalk on the right
-      const wk = this.getMat('walk' + th.walk, () => new THREE.MeshLambertMaterial({ map: sidewalkTexture(th.walk) }));
-      g.add(this.ribbon(s0, s1, ROAD_HALF + 0.8, ROAD_HALF + 4, 0.16, wk, 6, false, 6));
-      g.add(this.ribbon(s0, s1, -ROAD_HALF - 7.2, -ROAD_HALF - 0.8, 0.16, wk, 6, false, 6));
+      const wk = this.getMat('walk' + th.walk, () => new THREE.MeshLambertMaterial({ map: sidewalkTexture(th.walk, th.walkStyle) }));
+      g.add(this.ribbon(s0, s1, ROAD_HALF + 0.8, ROAD_HALF + 4, 0.16, wk, 6, false, 3));
+      g.add(this.ribbon(s0, s1, -ROAD_HALF - 7.2, -ROAD_HALF - 0.8, 0.16, wk, 6, false, 3));
     }
     // Buildings & shops
     if (city && !th.park) {
@@ -320,20 +321,82 @@ export class World {
           s += w + 0.5 + r() * 2;
         }
       }
-      // street furniture
+      // ---- Street life ----
+      const face = (side) => (side > 0 ? Math.PI / 2 : -Math.PI / 2);
+      const curbD = ROAD_HALF + 1.3, treeD = ROAD_HALF + 3.0, shopD = ROAD_HALF + 5.4;
+      const anim = (o) => { (g.userData.anim ||= []).push(o); o.userData.keep = true; return o; };
       for (let s = s0 + 8; s < s1; s += 20) for (const side of [-1, 1]) {
-        const l = M.lampPost(); this.place(l, s, side * (ROAD_HALF + 1.2), side > 0 ? Math.PI / 2 : -Math.PI / 2); g.add(l);
+        const l = M.lampPost(zone.id === 'montreal' ? '#1d3b2a' : '#2d3436'); this.place(l, s, side * (ROAD_HALF + 1.0), face(side)); g.add(l);
+        if (zone.id !== 'calgary' && r() < 0.6) { const bk = M.sph(g, 0.45, ['#ff5d8f', '#ffbe0b', '#e63946'][(r() * 3) | 0], 0, 0, 0, { ico: true }); this.place(bk, s, side * (ROAD_HALF + 1.0), 0); bk.position.y = 4.2; }
       }
-      for (let s = s0 + 4 + r() * 6; s < s1; s += 11 + r() * 8) for (const side of [-1, 1]) {
-        if (r() < 0.8) { const t = M.tree(th.tree, r); t.scale.setScalar(1.25 + r() * 0.4); this.place(t, s, side * (ROAD_HALF + 4.2), r() * 6); g.add(t); }
-        else if (zone.id !== 'calgary') { const pl = M.planter(r, zone.id); this.place(pl, s, side * (ROAD_HALF + 4.2), 0); g.add(pl); }
+      for (let s = s0 + 4 + r() * 6; s < s1; s += 9 + r() * 6) for (const side of [-1, 1]) {
+        if (r() < 0.85) {
+          const t = M.tree(th.tree, r); t.scale.setScalar(1.2 + r() * 0.5); this.place(t, s, side * treeD, r() * 6); g.add(t);
+          const gr = M.treeGrate(); this.place(gr, s, side * treeD, 0); g.add(gr);
+        } else if (zone.id !== 'calgary') { const pl = M.planter(r, zone.id); this.place(pl, s, side * treeD, 0); g.add(pl); }
+      }
+      // curb-side bits: hydrants, mailboxes, newspaper boxes, bins, bike racks, bus shelters
+      for (const side of [-1, 1]) {
+        let s = s0 + 3 + r() * 6;
+        while (s < s1 - 3) {
+          const k = r();
+          let o, len = 3;
+          if (k < 0.16) o = M.hydrant(zone.id === 'montreal' ? '#ffd23f' : '#d62828');
+          else if (k < 0.27) o = M.mailbox();
+          else if (k < 0.4) o = M.newsBox(['#1c3f94', '#c8102e', '#2a9d8f'][(r() * 3) | 0], ['THE DAILY EH', 'LA PRESSE-ISH', 'METRO NEWS', 'THE STAR-ISH'][(r() * 4) | 0]);
+          else if (k < 0.55) o = M.trashBin(zone.id === 'montreal' ? '#1d3b2a' : '#2b5d3a');
+          else if (k < 0.72) { o = M.bikeRack(r, 1 + ((r() * 3) | 0)); len = 3; }
+          else if (k < 0.8) { const ads = { toronto: [['Timbits', 'Now in Maple!'], '#b4121b'], montreal: [['Poutine', 'Festival'], '#1a5fb4'], calgary: [['Stampede', 'July 2026'], '#7a4a21'], vancouver: [['Rain?', 'What rain?'], '#2a9d8f'] }[zone.id] || [['Canada', 'Eh!'], '#c8102e'];
+            o = M.busShelter(ads[0], ads[1]); len = 5; }
+          else if (k < 0.86) { o = anim(M.flagPole(zone.id === 'montreal' && r() < 0.5 ? 'quebec' : 'canada')); }
+          if (o) {
+            const rotFace = k < 0.72 && k >= 0.55 ? 0 : face(side);
+            this.place(o, s, side * curbD, rotFace);
+            if (k >= 0.72 && k < 0.8) this.place(o, s, side * (ROAD_HALF + 2.6), face(side));
+            g.add(o);
+          }
+          s += len + 3 + r() * 6;
+        }
+        // storefront zone: patios, fruit stands, benches
+        let t = s0 + 5 + r() * 10;
+        while (t < s1 - 5) {
+          const k = r();
+          let o = null;
+          if ((zone.id === 'montreal' || zone.id === 'toronto' || zone.id === 'vancouver') && k < 0.35) o = M.patio(r, ['#c8102e', '#1a5fb4', '#2a9d8f', '#ffbe0b'][(r() * 4) | 0]);
+          else if (k < 0.55 && zone.id !== 'calgary') { o = M.fruitStand(r); }
+          else if (k < 0.8) o = M.bench();
+          if (o) { this.place(o, t, side * shopD, k < 0.55 ? (side > 0 ? 0 : Math.PI) : face(side)); g.add(o); }
+          t += 8 + r() * 10;
+        }
+      }
+      // intersections with crosswalks and traffic lights
+      if (ci % 3 === 1) {
+        const sx = s0 + 30;
+        for (const off of [-3, 3]) {
+          const cw = new THREE.Mesh(new THREE.PlaneGeometry(2 * ROAD_HALF - 0.5, 3.2), this.getMat('xwalk', () => new THREE.MeshLambertMaterial({ map: crosswalkTexture(), transparent: true, depthWrite: false })));
+          const f = frame(sx + off); cw.rotation.set(-Math.PI / 2, f.h, 0, 'YXZ'); cw.position.set(f.x, 0.04, f.z); cw.userData.keep = true; g.add(cw);
+        }
+        for (const side of [-1, 1]) { const tl = anim(M.trafficLight(6)); this.place(tl, sx - side * 6, side * (ROAD_HALF + 1.2), side > 0 ? Math.PI : 0); g.add(tl); }
+      }
+      // manholes
+      for (let i = 0; i < 2; i++) {
+        const mh = new THREE.Mesh(new THREE.CircleGeometry(0.65, 16), this.getMat('manhole', () => new THREE.MeshLambertMaterial({ map: manholeTexture() })));
+        const f = toWorld(s0 + r() * CH, LANES[(r() * 4) | 0] + (r() - 0.5));
+        mh.rotation.set(-Math.PI / 2, f.h, 0, 'YXZ'); mh.position.set(f.x, 0.035, f.z); mh.userData.keep = true; g.add(mh);
+      }
+      // Toronto streetcar wires
+      if (zone.id === 'toronto') {
+        for (let s = s0; s < s1; s += 10) for (const d of [-2.2, 2.2]) { const w = M.box(g, 0.05, 0.05, 10.2, '#1c1c1c', 0, 6.2, 0); this.place(w, s + 5, d, 0); }
+        for (let s = s0 + 10; s < s1; s += 30) { const sp = M.box(g, 2 * ROAD_HALF + 2, 0.04, 0.04, '#1c1c1c', 0, 6.35, 0); this.place(sp, s, 0, 0); for (const side of [-1, 1]) { const po = M.box(g, 0.25, 6.8, 0.25, '#4a4a4a', 0, 3.4, 0); this.place(po, s, side * (ROAD_HALF + 0.8), 0); } }
       }
       // pedestrians
-      const np = (r() * this.q.peds) | 0;
+      const np = 2 + ((r() * this.q.peds) | 0);
       for (let i = 0; i < np; i++) {
-        const p = M.pedestrian(th.people === 'winter' && zone.id === 'calgary' && r() < 0.3 ? 'cowboy' : th.people, r);
+        const theme = zone.id === 'calgary' ? (r() < 0.3 ? 'cowboy' : 'winter') : zone.id === 'vancouver' ? 'rain' : zone.id === 'montreal' ? 'fall' : 'summer';
+        const p = M.streetPerson(r, theme);
         const side = r() < 0.5 ? -1 : 1;
-        const w = { obj: p, s: s0 + r() * CH, d: side * (ROAD_HALF + 2 + r() * 3), v: (r() < 0.5 ? -1 : 1) * (1 + r()), ph: r() * 6 };
+        const w = { obj: p, s: s0 + r() * CH, d: side * (ROAD_HALF + 3.8 + r() * 1.4), v: (r() < 0.5 ? -1 : 1) * (1.1 + r() * 0.6), ph: r() * 6 };
+        p.userData.keep = true;
         g.add(p);
         this.walkers.push(w);
         (g.userData.walkers ||= []).push(w);
@@ -365,8 +428,39 @@ export class World {
     if (FINISH_S >= s0 && FINISH_S < s1) g.add(this.gate(FINISH_S, ['FINISH · VANCOUVER'], '#111', '#fff', true));
     for (const z of ZONES) if (z.city && z.id !== 'niagara' && z.start >= s0 && z.start < s1) g.add(this.gate(z.start + 5, [z.welcome.toUpperCase()], '#c8102e', '#fff', false));
 
+    this.mergeChunk(g);
     this.scene.add(g);
     return g;
+  }
+
+  // Bake every static mesh of a chunk into one mesh per material: far fewer draw calls, so we can afford more detail.
+  mergeChunk(g) {
+    g.updateMatrixWorld(true);
+    const groups = new Map(), remove = [];
+    const visit = (o, skip) => {
+      skip = skip || o.userData.keep;
+      for (const c of o.children) visit(c, skip);
+      if (skip || !o.isMesh || o.userData.noMerge || o.material.transparent || o.material.map && o.material.map.isCanvasTexture && o.material.isMeshBasicMaterial) return;
+      let geo = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+      for (const k of Object.keys(geo.attributes)) if (!['position', 'normal', 'uv'].includes(k)) geo.deleteAttribute(k);
+      if (!geo.attributes.uv) geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count * 2), 2));
+      if (!geo.attributes.normal) geo.computeVertexNormals();
+      geo.applyMatrix4(o.matrixWorld);
+      const key = o.material.uuid;
+      if (!groups.has(key)) groups.set(key, { mat: o.material, geos: [], shadow: false });
+      const e = groups.get(key); e.geos.push(geo); e.shadow ||= o.castShadow || o.geometry.type !== 'BufferGeometry';
+      remove.push(o);
+    };
+    visit(g, false);
+    for (const o of remove) o.parent.remove(o);
+    for (const { mat, geos, shadow } of groups.values()) {
+      const merged = mergeGeometries(geos, false);
+      for (const x of geos) x.dispose();
+      if (!merged) continue;
+      const m = new THREE.Mesh(merged, mat);
+      m.castShadow = shadow; m.receiveShadow = true;
+      g.add(m);
+    }
   }
 
   gate(s, lines, bg, fg, checker) {
@@ -407,7 +501,7 @@ export class World {
       const a = toWorld(s, d0), b = toWorld(s, d1);
       pos.set([a.x, y, a.z, b.x, y, b.z], i * 6);
       const v = vertical ? s / 2 : s / vScale;
-      uv.set([0, v, uRepeat === 6 ? (d1 - d0) / 6 : 1, v], i * 4);
+      uv.set([0, v, uRepeat === 6 ? (d1 - d0) / vScale : 1, v], i * 4);
       if (i) { const k = (i - 1) * 2; idx.push(k, k + 2, k + 1, k + 1, k + 2, k + 3); }
     }
     const geo = new THREE.BufferGeometry();
@@ -479,6 +573,7 @@ export class World {
       const near = l.s > s - l.behind && l.s < s + l.view;
       if (near && !l.obj) {
         l.obj = l.build(rng(l.seed));
+        if (!l.obj.userData.update && !l.obj.userData.beam) this.mergeChunk(l.obj);
         l.obj.scale.setScalar(l.scale);
         l.obj.traverse((o) => { if (o.isMesh) o.receiveShadow = true; });
         this.place(l.obj, l.s, l.d, l.rot);
@@ -495,7 +590,10 @@ export class World {
       const p = toWorld(w.s, w.d);
       w.obj.position.set(p.x, 0.16 + Math.abs(Math.sin(this.time * 6 + w.ph)) * 0.08, p.z);
       w.obj.rotation.y = p.h + (w.v > 0 ? 0 : Math.PI);
+      const L = w.obj.userData.legs;
+      if (L) { const a = Math.sin(this.time * 7 * Math.abs(w.v) + w.ph) * 0.55; L[0].rotation.x = a; L[1].rotation.x = -a; w.obj.userData.arms[0].rotation.x = -a * 0.8; w.obj.userData.arms[1].rotation.x = a * 0.8; w.obj.position.y = 0.16 + Math.abs(Math.cos(this.time * 7 * Math.abs(w.v) + w.ph)) * 0.05; }
     }
+    for (const g of this.chunks.values()) if (g.userData.anim) for (const o of g.userData.anim) o.userData.update(this.time);
 
     // environment blend
     const z = zoneAt(s);
