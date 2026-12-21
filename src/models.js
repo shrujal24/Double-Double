@@ -588,7 +588,7 @@ export function niagaraFalls() {
   box(g, 2 * R + 140, 10, 20, '', 0, H - 4, -R - 8, { material: rock });
   // trees on top of the cliffs
   const r = Math.random;
-  for (let i = 0; i < 22; i++) { const t = tree(i % 3 ? 'summer' : 'pine', r); t.scale.setScalar(2.2); t.position.set((r() < 0.5 ? -1 : 1) * (R + 10 + r() * 70), H + 2, -R * 0.55 + (r() - 0.5) * 60); g.add(t); }
+  for (let i = 0; i < 22; i++) { const t = tree(i % 3 ? 'summer' : 'pine', r); t.scale.setScalar(2.2); t.position.set((r() < 0.5 ? -1 : 1) * (R - 8 + r() * 40), H + 2, -R * 0.95 + (r() - 0.5) * 40); g.add(t); }
   // basin water in front
   const basinTex = riverTexture('#2a7ea3').clone(); basinTex.needsUpdate = true; basinTex.repeat.set(6, 4);
   const basin = new THREE.Mesh(new THREE.PlaneGeometry(300, 180), new THREE.MeshLambertMaterial({ map: basinTex, fog: false }));
