@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { ZONES, zoneAt, frame, toWorld, rng, ROAD_HALF, START_S, FINISH_S, TOTAL, LANES } from './track.js';
 import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
+import { PROPS, makeProp, preloadProps } from './props.js';
 import { crosswalkTexture, manholeTexture, riverTexture, chevronTexture, roadTexture, curbTexture, sidewalkTexture, facadeTexture, signTexture, checkerTexture, dotTexture, leafSpriteTexture } from './textures.js';
 import * as M from './models.js';
 
@@ -26,7 +27,7 @@ export const THEMES = {
 // Shops & signs per city (parody names!)
 const SHOPS = {
   toronto: [
-    [['Tim Hortz', 'Always Fresh-ish'], '#b4121b', '#fff'], [['Dollarorama'], '#00a651', '#ffd200'], [['TB Bank'], '#1a8a3a', '#fff'],
+    [['Dollarorama'], '#00a651', '#ffd200'], [['TB Bank'], '#1a8a3a', '#fff'],
     [['Scotiabonk'], '#ec111a', '#fff'], [['Shoppers Drug Fart'], '#d1001c', '#fff'], [['The 6ix Pizza'], '#111', '#ffd23f'],
     [['Hudsons Bae'], '#1c3f94', '#f4f1e6'], [['Raptorz Fan Shop'], '#6d0f9e', '#fff'], [['Honest Ed-ish', 'Bargains!'], '#ffd23f', '#d62828'],
     [['Swiss Chaletz'], '#c8102e', '#fff'], [['Canadian Tyre'], '#d62828', '#fff', { leaf: '#2e7d32' }], [['Loblaws-ish'], '#f26522', '#fff'],
@@ -34,23 +35,23 @@ const SHOPS = {
   montreal: [
     [['Poulet Rougé'], '#c8102e', '#fff'], [['PFC', 'Poulet Frit Colonel'], '#b4121b', '#fff'], [['St-Bagelteur', 'Bagels'], '#3b2f2f', '#f2c14e'],
     [['Schwartzy\'s', 'Smoked Meat'], '#1b1b1b', '#fff'], [['La Poutine Royale'], '#1a5fb4', '#ffd23f'], [['Dépanneur', 'Bière · Vin'], '#fff', '#c8102e'],
-    [['Parlez-vous', 'français ?'], '#1a5fb4', '#fff'], [['Do you speak French?', 'Non? Désolé!'], '#fff', '#1a5fb4'], [['Tim Hortz'], '#b4121b', '#fff'],
+    [['Parlez-vous', 'français ?'], '#1a5fb4', '#fff'], [['Do you speak French?', 'Non? Désolé!'], '#fff', '#1a5fb4'],
     [['Fromagerie', 'Cheese curds'], '#ffd23f', '#3b2f2f'], [['Allô Pizza'], '#1b8a3a', '#fff'], [['Boulangerie'], '#6f4e37', '#f4f1e6'],
   ],
   calgary: [
     [['Petey\'s Drive-In'], '#c8102e', '#fff'], [['Boston Pizzaa'], '#a0001c', '#fff'], [['Co-opp'], '#00529b', '#fff'],
-    [['Stampede!', 'Yahoo!'], '#ffd23f', '#7a4a21'], [['Cowboyz Boots'], '#7a4a21', '#ffd23f'], [['Tim Hortz'], '#b4121b', '#fff'],
+    [['Stampede!', 'Yahoo!'], '#ffd23f', '#7a4a21'], [['Cowboyz Boots'], '#7a4a21', '#ffd23f'],
     [['Ski Rentals', 'Banff 1hr'], '#1c3f94', '#fff'], [['Oil & Gas Tower'], '#2d3436', '#f4f1e6'], [['Go Flamez Go'], '#c8102e', '#ffd23f'],
   ],
   vancouver: [
     [['JapaDawg'], '#111', '#ffd23f'], [['Lululimon', 'Yoga pants'], '#d7263d', '#fff'], [['Starbux'], '#00704a', '#fff'],
     [['Starbux', 'another one'], '#00704a', '#fff'], [['Sushi 4 Ever'], '#fff', '#d7263d'], [['Rain Jacket Depot'], '#ffd23f', '#1f3b4d'],
-    [['Kombucha Bar'], '#2a9d8f', '#fff'], [['Canucks Fan Shop'], '#00205b', '#fff'], [['Tim Hortz'], '#b4121b', '#fff'],
+    [['Kombucha Bar'], '#2a9d8f', '#fff'], [['Canucks Fan Shop'], '#00205b', '#fff'],
   ],
 };
 const BILLBOARDS = {
   qew: [[['Toronto', '45 km'], '#1b6e3a', '#fff'], [['GO Train', 'Every 15 min-ish'], '#1f8a4c', '#fff'], [['CN Tower', 'Next exit'], '#1c3f94', '#fff'], [['Sorry for the', 'construction!'], '#ff6a00', '#111']],
-  hwy401: [[['Montréal', '120 km'], '#1b6e3a', '#fff'], [['BIENVENUE', 'AU QUÉBEC'], '#1a5fb4', '#fff'], [['Next Tim Hortz', '2 km'], '#b4121b', '#fff'], [['Sorry for the', 'construction!'], '#ff6a00', '#111'], [['401 Traffic', 'Since 1968'], '#ffd23f', '#111']],
+  hwy401: [[['Montréal', '120 km'], '#1b6e3a', '#fff'], [['BIENVENUE', 'AU QUÉBEC'], '#1a5fb4', '#fff'], [['Next Tim Hortons', '2 km'], '#b4121b', '#fff'], [['Sorry for the', 'construction!'], '#ff6a00', '#111'], [['401 Traffic', 'Since 1968'], '#ffd23f', '#111']],
   prairies: [[['Saskatchewan', 'Land of Living Skies'], '#1b6e3a', '#fff'], [['Calgary', 'Still 800 km'], '#1b6e3a', '#fff'], [['It\'s flat, eh?'], '#ffd23f', '#111'], [['Wheat.', 'That\'s it.'], '#d9b24c', '#3b2f2f'], [['Manitobaa', 'Friendly!'], '#1c3f94', '#fff']],
   rockies: [[['Banff', 'National Park'], '#5b3a1e', '#f2c14e'], [['Lake Louise', '10 km'], '#1b6e3a', '#fff'], [['Watch for', 'MOOSE'], '#ffd23f', '#111'], [['Vancouver', '300 km'], '#1b6e3a', '#fff'], [['Chains Required', '(lol)'], '#1a5fb4', '#fff']],
 };
@@ -83,6 +84,7 @@ const STEP = 4;         // road mesh resolution
 export class World {
   constructor(scene, quality) {
     this.scene = scene;
+    preloadProps();
     this.q = quality;
     this.chunks = new Map();
     this.landmarks = LANDMARKS.map(([zid, off, d, build, scale, o = {}], i) => {
@@ -267,10 +269,27 @@ export class World {
     // Buildings & shops
     if (city && !th.park) {
       for (const side of [-1, 1]) {
+        // drop-in picture props (real shop fronts) reserve a slot on this side
+        let resv = null;
+        for (const pr of PROPS) {
+          if (resv || !pr.zones.includes(zone.id) || r() >= pr.chance) continue;
+          const ps = s0 + 8 + r() * Math.max(1, (s1 - s0) - pr.width - 16);
+          resv = [ps - 1, ps + pr.width + 1];
+          const season = th.road === 'snow' ? 'snow' : 'default';
+          const pg = makeProp(pr, season);
+          pg.userData.propS = ps + pr.width / 2;
+          // stand it at the building line and turn its picture side toward the road,
+          // angled a little toward oncoming traffic
+          const mid = ps + pr.width / 2, pos = toWorld(mid, side * (ROAD_HALF + 6.8)), aim = toWorld(mid - 12, 0);
+          pg.position.set(pos.x, 0, pos.z); pg.lookAt(aim.x, 0, aim.z);
+          g.add(pg);
+          if (pg.userData.update) (g.userData.anim ||= []).push(pg);
+        }
         let s = s0 + r() * 4;
         while (s < s1 - 6) {
           const w = [10, 14, 18][(r() * 3) | 0];
           if (s + w > s1) break;
+          if (resv && s + w > resv[0] && s < resv[1]) { s = resv[1] + 0.5; continue; }
           const floors = 2 + ((r() * (zone.id === 'toronto' || zone.id === 'vancouver' ? 9 : 5)) | 0);
           const tall = r() < (zone.id === 'toronto' ? 0.18 : zone.id === 'vancouver' ? 0.14 : 0.07);
           const fl = tall ? floors + 12 : floors;

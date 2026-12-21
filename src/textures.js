@@ -53,41 +53,29 @@ export function roadTexture(theme) {
   if (cache.has(key)) return cache.get(key);
   const W = 1024, H = 2048;
   const [c, g] = canvas(W, H);
-  const base = { snow: '#8b9096', rain: '#5f656c', fall: '#7c7f84', summer: '#7f838a', tracks: '#7f838a' }[theme] || '#7f838a';
+  const base = { snow: '#979ba1', rain: '#7c8289', fall: '#92959b', summer: '#95989e', tracks: '#95989e' }[theme] || '#95989e';
   g.fillStyle = base; g.fillRect(0, 0, W, H);
-  // big soft blotches (light and dark), then medium, then grain
-  overlayNoise(g, W, H, 8, 0.32, 'multiply');
-  overlayNoise(g, W, H, 6, 0.25, 'screen');
-  overlayNoise(g, W, H, 24, 0.22, 'multiply');
-  overlayNoise(g, W, H, 64, 0.18, 'overlay');
-  speckle(g, W, H, 26000, ['rgba(255,255,255,0.12)', 'rgba(0,0,0,0.16)', 'rgba(40,40,45,0.2)', 'rgba(200,190,170,0.12)'], 2.2);
+  // fine, even aggregate grain (tiles seamlessly: no large blotches)
+  speckle(g, W, H, 60000, ['rgba(255,255,255,0.10)', 'rgba(0,0,0,0.10)', 'rgba(60,60,66,0.12)', 'rgba(210,200,185,0.10)'], 1.6);
+  speckle(g, W, H, 14000, ['rgba(0,0,0,0.08)', 'rgba(255,255,255,0.07)'], 3);
   const px = W / 22, x = (d) => W / 2 + d * px;
-  // patched rectangles of newer, darker asphalt
-  for (let i = 0; i < 5; i++) {
-    const pw = 60 + Math.random() * 220, ph = 80 + Math.random() * 360, x0 = Math.random() * (W - pw), y0 = Math.random() * H;
-    g.fillStyle = `rgba(40,42,48,${0.1 + Math.random() * 0.12})`; g.fillRect(x0, y0, pw, ph);
-    g.strokeStyle = 'rgba(20,20,22,0.35)'; g.lineWidth = 3; g.strokeRect(x0, y0, pw, ph);
+  // straight tire-polished wheel tracks in every lane (darker, smoother)
+  for (const d of [-6.6, -2.2, 2.2, 6.6]) for (const o of [-0.85, 0.85]) {
+    const gg = g.createLinearGradient(x(d + o) - 26, 0, x(d + o) + 26, 0);
+    gg.addColorStop(0, 'rgba(40,42,48,0)'); gg.addColorStop(0.5, 'rgba(40,42,48,0.10)'); gg.addColorStop(1, 'rgba(40,42,48,0)');
+    g.fillStyle = gg; g.fillRect(x(d + o) - 26, 0, 52, H);
   }
-  // tar crack seals: wiggly dark lines
-  g.strokeStyle = 'rgba(25,25,28,0.55)';
-  for (let i = 0; i < 26; i++) {
-    g.lineWidth = 1.5 + Math.random() * 3;
-    let cx = Math.random() * W, cy = Math.random() * H;
-    g.beginPath(); g.moveTo(cx, cy);
-    for (let k = 0; k < 8; k++) { cx += (Math.random() - 0.5) * 70; cy += (Math.random() - 0.3) * 60; g.lineTo(cx, cy); }
-    g.stroke();
-  }
-  // oil drips down the middle of each lane
-  for (const d of [-6.6, -2.2, 2.2, 6.6]) {
-    g.fillStyle = 'rgba(25,25,30,0.12)';
-    g.fillRect(x(d) - 22, 0, 44, H);
-    for (let i = 0; i < 25; i++) { g.fillStyle = `rgba(15,15,20,${Math.random() * 0.18})`; g.beginPath(); g.ellipse(x(d) + (Math.random() - 0.5) * 50, Math.random() * H, 6 + Math.random() * 16, 10 + Math.random() * 30, 0, 0, 7); g.fill(); }
-  }
-  // gutters darker near the curbs
-  const gl = g.createLinearGradient(0, 0, 60, 0); gl.addColorStop(0, 'rgba(0,0,0,0.35)'); gl.addColorStop(1, 'rgba(0,0,0,0)');
-  g.fillStyle = gl; g.fillRect(0, 0, 60, H);
-  const gr = g.createLinearGradient(W, 0, W - 60, 0); gr.addColorStop(0, 'rgba(0,0,0,0.35)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
-  g.fillStyle = gr; g.fillRect(W - 60, 0, 60, H);
+  // a couple of neat, lane-aligned repair patches (drawn wrapped so the tile has no seam)
+  const wrapRect = (x0, y0, w, h, fill, stroke) => { for (const oy of [0, -H]) { g.fillStyle = fill; g.fillRect(x0, y0 + oy, w, h); if (stroke) { g.strokeStyle = stroke; g.lineWidth = 2; g.strokeRect(x0, y0 + oy, w, h); } } };
+  wrapRect(x(2.2) - px * 1.6, H * 0.18, px * 3.2, H * 0.22, 'rgba(70,72,80,0.10)', 'rgba(40,40,44,0.25)');
+  wrapRect(x(-6.6) - px * 1.5, H * 0.72, px * 3.0, H * 0.4, 'rgba(70,72,80,0.08)', 'rgba(40,40,44,0.22)');
+  // thin straight joint seams along lane edges
+  g.fillStyle = 'rgba(30,30,34,0.18)'; for (const d of [-4.4, 4.4]) g.fillRect(x(d) + 9, 0, 2, H);
+  // gutters slightly darker near the curbs
+  const gl = g.createLinearGradient(0, 0, 50, 0); gl.addColorStop(0, 'rgba(0,0,0,0.22)'); gl.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = gl; g.fillRect(0, 0, 50, H);
+  const gr = g.createLinearGradient(W, 0, W - 50, 0); gr.addColorStop(0, 'rgba(0,0,0,0.22)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = gr; g.fillRect(W - 50, 0, 50, H);
   // streetcar rails (Toronto)
   if (theme === 'tracks') for (const d of [-2.2, 2.2]) for (const o of [-0.72, 0.72]) {
     g.fillStyle = 'rgba(35,35,38,0.9)'; g.fillRect(x(d + o) - 6, 0, 12, H);
@@ -96,7 +84,6 @@ export function roadTexture(theme) {
   // bike lanes, painted
   g.fillStyle = theme === 'snow' ? 'rgba(46,150,110,0.25)' : 'rgba(46,150,110,0.42)';
   g.fillRect(x(-11), 0, px * 2.6, H); g.fillRect(x(8.4), 0, px * 2.6, H);
-  overlayNoise(g, W, H, 30, 0.2, 'multiply');
   // paint: worn dashes, double yellow, edge lines
   const paint = (col, xx, y, w, h) => { g.fillStyle = col; g.fillRect(xx, y, w, h); };
   for (const d of [-4.4, 4.4]) for (let y = 0; y < H; y += 512) paint('rgba(240,236,224,0.88)', x(d) - 5, y, 10, 150);
@@ -111,11 +98,11 @@ export function roadTexture(theme) {
   }
   // wear the paint with grime specks
   g.save();
-  speckle(g, W, H, 9000, ['rgba(90,92,98,0.6)', 'rgba(70,72,78,0.5)'], 3);
+  speckle(g, W, H, 4000, ['rgba(120,122,128,0.45)', 'rgba(90,92,98,0.35)'], 2);
   g.restore();
   // seasonal debris on top
-  if (theme === 'summer' || theme === 'tracks') for (let i = 0; i < 900; i++) petal(g, Math.random() * W, Math.random() * H, 2 + Math.random() * 4, ['#ffd1dc', '#ffffff', '#f7a8c4', '#ffe9a8', '#c9f0d0'][(Math.random() * 5) | 0], Math.random() * 6);
-  if (theme === 'fall') for (let i = 0; i < 1300; i++) { const edge = Math.random() < 0.6; const xx = edge ? (Math.random() < 0.5 ? Math.random() * 160 : W - Math.random() * 160) : Math.random() * W; leafShape(g, xx, Math.random() * H, 4 + Math.random() * 7, ['#d9480f', '#f08c00', '#c92a2a', '#e8b000', '#8c3b0c'][(Math.random() * 5) | 0], Math.random() * 6); }
+  if (theme === 'summer' || theme === 'tracks') for (let i = 0; i < 320; i++) petal(g, Math.random() * W, Math.random() * H, 2 + Math.random() * 4, ['#ffd1dc', '#ffffff', '#f7a8c4', '#ffe9a8', '#c9f0d0'][(Math.random() * 5) | 0], Math.random() * 6);
+  if (theme === 'fall') for (let i = 0; i < 700; i++) { const edge = Math.random() < 0.8; const xx = edge ? (Math.random() < 0.5 ? Math.random() * 160 : W - Math.random() * 160) : Math.random() * W; leafShape(g, xx, Math.random() * H, 4 + Math.random() * 7, ['#d9480f', '#f08c00', '#c92a2a', '#e8b000', '#8c3b0c'][(Math.random() * 5) | 0], Math.random() * 6); }
   if (theme === 'snow') {
     for (const side of [0, 1]) { const gg = g.createLinearGradient(side ? W : 0, 0, side ? W - 140 : 140, 0); gg.addColorStop(0, 'rgba(250,252,255,0.95)'); gg.addColorStop(1, 'rgba(250,252,255,0)'); g.fillStyle = gg; g.fillRect(side ? W - 140 : 0, 0, 140, H); }
     g.strokeStyle = 'rgba(245,248,252,0.5)'; for (let i = 0; i < 300; i++) { g.lineWidth = 2 + Math.random() * 6; const xx = Math.random() * W, yy = Math.random() * H; g.beginPath(); g.moveTo(xx, yy); g.lineTo(xx + (Math.random() - 0.5) * 10, yy + 30 + Math.random() * 90); g.stroke(); }

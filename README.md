@@ -90,3 +90,9 @@ src/firebase-config.js  paste your Firebase config here
 firestore.rules       security rules for the leaderboard
 vendor/               Three.js (MIT licence)
 ```
+
+## Adding your own props (shop fronts, etc.)
+
+1. Make a picture of the prop: 3/4 front view, plain light background, roughly 16:9.
+2. Cut the background out (transparent PNG) and save it in `assets/props/`.
+3. Add an entry to `PROPS` in `src/props.js` (file per season, width in metres, zones, how often it appears).

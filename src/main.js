@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { ZONES, zoneAt, frame, toWorld, sampleRoute, ROAD_HALF, START_S, FINISH_S, TOTAL, LANES } from './track.js';
 import { World } from './world.js';
 import { Entities } from './entities.js';
-import { pickupTruck } from './models.js';
+import { pickupTruck, flagPole } from './models.js';
+import { flagTexture } from './textures.js';
 import { Audio } from './audio.js';
 import { Leaderboard } from './leaderboard.js';
 
@@ -109,9 +110,20 @@ const audio = new Audio();
 const lb = new Leaderboard();
 const truck = pickupTruck('#c8102e');
 truck.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+// a Canadian flag on a short mast at the back of the bed, streaming behind the truck
+const truckFlag = flagPole('canada', 2.4);
+truckFlag.scale.setScalar(0.85);
+truckFlag.rotation.y = Math.PI / 2 - 0.75;
+truckFlag.position.set(-0.85, 1.45, -2.3);
+(truck.userData.body || truck).add(truckFlag);
+{ // Canadian flag decal across the tailgate
+  const tg = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.45), new THREE.MeshLambertMaterial({ map: flagTexture('canada') }));
+  tg.position.set(0, 1.18, -2.58); tg.rotation.y = Math.PI; (truck.userData.body || truck).add(tg);
+}
+truck.scale.setScalar(1.18);
 scene.add(truck);
 
-const P = { s: START_S - 8, d: LANES[0], v: 0, vd: 0, len: 5, wid: 2.1, boost: 0.6, boosting: false, grip: 1, iceT: 0, hitCooldown: 0, shake: 0, bump: 0 };
+const P = { s: START_S - 8, d: LANES[0], v: 0, vd: 0, len: 5.9, wid: 2.5, boost: 0.6, boosting: false, grip: 1, iceT: 0, hitCooldown: 0, shake: 0, bump: 0 };
 const G = { state: 'menu', time: 0, raceTime: 0, countdown: 0, knocks: 0, knockPts: 0, pickupPts: 0, combo: 0, comboT: 0, bestCombo: 0, zone: null, finished: false, finishTime: 0, place: 1, results: null, autoGas: isTouch };
 
 // ---------- Input ----------
@@ -598,6 +610,7 @@ function loop(now) {
     audio.music(z.id, true);
 
     placeCar(truck, P.s, P.d, P.v, P.vd, dt, Math.sin(G.time * 40) * 0.05 * P.bump);
+    truckFlag.userData.update(G.time * (1 + P.v / 30));
     if (P.iceT > 0) truck.rotation.y += Math.sin(G.time * 9) * 0.12;
 
     cameraTarget(_cp, _cl);
@@ -613,6 +626,7 @@ function loop(now) {
     audio.engine(0, false, false);
     attractT += dt;
     placeCar(truck, P.s, P.d, 0, 0, dt);
+    truckFlag.userData.update(G.time);
     for (const r of ents.rivals) placeCar(r.obj, r.s, r.d, 0, 0, dt);
     toWorld(P.s, P.d, _w);
     const a = attractT * 0.15 + 2.2;
