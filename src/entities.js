@@ -34,6 +34,7 @@ const KINDS = {
   couch: { len: 1.0, wid: 2.2, light: true, pts: 250, label: 'MOVING DAY!' },
   moose: { len: 3.0, wid: 1.4, heavy: true, label: 'MOOSE WINS' },
   streetcar: { len: 30, wid: 2.6, heavy: true, label: 'SORRY!' },
+  ctrain: { len: 30, wid: 2.6, heavy: true, label: 'SORRY!' },
   pizzacoon: { len: 0.9, wid: 0.7, light: true, pts: 250, label: 'PIZZA PANDA!' },
   arrowboard: { len: 2.6, wid: 2.6, heavy: true, label: 'ROAD WORK!' },
   jersey: { len: 3.8, wid: 0.7, heavy: true, label: 'BONK!' },
@@ -138,6 +139,7 @@ export class Entities {
           else if (roll < 0.86) add('pothole', s, lane);
           else add(r() < 0.6 ? 'coffee' : 'timbits', s, lane);
         } else if (z.id === 'calgary') {
+          if (r() < 0.12) add('ctrain', s, LANES[3], { vs: 13 + r() * 3 });
           if (roll < 0.15) add('cyclist', s, side * BIKE_LANE_D, { vs: 4 + r() * 2, color: '#ffd23f' });
           else if (roll < 0.3) add('hay', s, lane);
           else if (roll < 0.42) add('ice', s, lane);
@@ -191,6 +193,7 @@ export class Entities {
       case 'hay': o = M.hayBale(); break;
       case 'couch': o = M.couch(); break;
       case 'moose': o = M.moose(); break;
+      case 'ctrain': o = model('ctrain') || M.streetcar(); break;
       case 'streetcar': o = model('streetcar') || M.streetcar(); break;
       case 'bus': o = (e.go ? model('bus_go') : e.brand !== 'TTC' ? model('bus_city') : null) || M.bus(e.color, e.label, e.go, e.brand); break;
       case 'plow': o = M.snowplow(); break;

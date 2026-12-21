@@ -97,3 +97,6 @@ im = Image.new('RGB', (256, 512), '#1d4f8f'); d = ImageDraw.Draw(im)
 d.polygon([(10, 330), (90, 190), (130, 250), (170, 160), (246, 330)], fill='#e8f0f6')
 d.polygon([(10, 330), (90, 190), (110, 230), (60, 330)], fill='#9fb8cc')
 d.rectangle([0, 330, 255, 420], fill='#2a9d8f'); d.rectangle([0, 420, 255, 511], fill='#163d6e'); save(im, 'banner_van.jpg')
+
+im = Image.new('RGB', (512, 96), '#0b0b0b'); d = ImageDraw.Draw(im)
+d.text((256, 48), '202 CITY CTR', font=font(50), fill='#ffb21a', anchor='mm'); save(im, 'dest_ctrain.jpg')

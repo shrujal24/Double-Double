@@ -739,13 +739,13 @@ def prop_mats():
 
 
 # ---------------------------------------------------------------- Toronto Flexity-style streetcar
-def streetcar():
+def streetcar(name='streetcar', red=(0.78, 0.04, 0.05), band=(0.02, 0.02, 0.025), dest='dest_504.jpg'):
     """30 m five-module low-floor streetcar: red body, black window band, sloped nose, pantograph."""
     reset(); common_mats(); prop_mats(); random.seed(101)
-    mat('tc_red', (0.78, 0.04, 0.05), rough=0.3, metal=0.1)
-    mat('tc_black', (0.02, 0.02, 0.025), rough=0.15, metal=0.3)
+    mat('tc_red', red, rough=0.3, metal=0.1)
+    mat('tc_black', band, rough=0.15, metal=0.3)
     mat('tc_grey', (0.55, 0.57, 0.6), rough=0.5, metal=0.4)
-    mat('dest', tex='dest_504.jpg', tile=-1, emit='tex', emit_s=2.0)
+    mat('dest', tex=dest, tile=-1, emit='tex', emit_s=2.0)
     mat('head', (1, 1, 1), emit=(1, 0.97, 0.9), emit_s=3)
     mat('tail', (0.8, 0.05, 0.05), emit=(1, 0.1, 0.05), emit_s=2)
     L, Wd = 30.0, 2.54
@@ -756,6 +756,7 @@ def streetcar():
         box(0, y, 1.95, Wd - 0.04, ln, 1.4, 'tc_black', bevel=0.05)          # window band
         box(0, y, 3.0, Wd, ln, 0.7, 'tc_red', bevel=0.12)                    # roof edge
         box(0, y, 3.42, Wd - 0.5, ln - 0.6, 0.25, 'tc_grey', bevel=0.06)     # roof equipment
+        if name == 'ctrain': box(0, y, 1.12, Wd + 0.02, ln - 0.1, 0.16, 'white')   # C-Train white stripe
         for sx in (-1, 1):  # window mullions + doors
             for k in range(int(ln // 1.6)):
                 yy = y - ln / 2 + 0.8 + k * 1.6
@@ -785,7 +786,12 @@ def streetcar():
     box(0, -0.3, 5.1, 1.4, 0.12, 0.05, 'galv')
     for y in (-11, -5, 5, 11):
         box(0, y, 3.62, 1.2, 1.6, 0.18, 'tc_grey', bevel=0.04)               # HVAC pods
-    finish('streetcar')
+    finish(name)
+
+
+def ctrain():
+    """Calgary-style LRT car: red and white with a dark window band."""
+    streetcar('ctrain', red=(0.72, 0.05, 0.07), band=(0.05, 0.06, 0.07), dest='dest_ctrain.jpg')
 
 
 # ---------------------------------------------------------------- construction set
@@ -1250,7 +1256,7 @@ def planter_box():
 
 BUILDERS = {'bldg_victorian': victorian, 'bldg_condo': condo, 'bldg_modern': modern, 'bldg_greystone': greystone,
             'bus_city': bus_city, 'bus_go': bus_go, 'cn_tower': cn_tower, 'truck': truck, 'truck_wheel': truck_wheel,
-            'streetcar': streetcar, 'cone': cone, 'water_barrier': water_barrier, 'jersey': jersey, 'chevron_sign': chevron_sign,
+            'streetcar': streetcar, 'ctrain': ctrain, 'cone': cone, 'water_barrier': water_barrier, 'jersey': jersey, 'chevron_sign': chevron_sign,
             'barricade': barricade, 'arrow_board': arrow_board, 'fence': fence, 'pothole': pothole, 'bollard': bollard,
             'street_light': street_light, 'signal_mast': signal_mast, 'ped_signal': ped_signal, 'bench': bench,
             'recycle_bin': recycle_bin, 'hydrant': hydrant, 'bike_rack': bike_rack, 'parking_sign': parking_sign,
