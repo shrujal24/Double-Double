@@ -112,7 +112,7 @@ const truck = pickupTruck('#c8102e');
 truck.traverse((o) => { if (o.isMesh) o.castShadow = true; });
 // a Canadian flag on a short mast at the back of the bed, streaming behind the truck
 const truckFlag = flagPole('canada', 2.4);
-truckFlag.scale.setScalar(0.62);
+truckFlag.scale.setScalar(0.5);
 truckFlag.rotation.y = Math.PI / 2 - 0.75;
 truckFlag.position.set(-0.85, 1.45, -2.3);
 (truck.userData.body || truck).add(truckFlag);
@@ -543,10 +543,11 @@ const camPos = new THREE.Vector3(), camLook = new THREE.Vector3();
 function cameraTarget(out, look) {
   toWorld(P.s, P.d, _w);
   const fx = Math.sin(_w.h), fz = Math.cos(_w.h);
-  const back = 9.5 + P.v * 0.035, up = 4.1 + P.v * 0.01;
+  // close chase cam: stays tight behind the truck even at top speed
+  const back = 8.4 + P.v * 0.015, up = 3.9 + P.v * 0.006;
   out.set(_w.x - fx * back, up, _w.z - fz * back);
-  const ahead = toWorld(P.s + 14, P.d * 0.6);
-  look.set(ahead.x, 1.6, ahead.z);
+  const ahead = toWorld(P.s + 12, P.d * 0.7);
+  look.set(ahead.x, 1.5, ahead.z);
 }
 const _cp = new THREE.Vector3(), _cl = new THREE.Vector3();
 function snapCamera() { cameraTarget(camPos, camLook); camera.position.copy(camPos); camera.lookAt(camLook); }
@@ -614,12 +615,12 @@ function loop(now) {
     if (P.iceT > 0) truck.rotation.y += Math.sin(G.time * 9) * 0.12;
 
     cameraTarget(_cp, _cl);
-    camPos.lerp(_cp, Math.min(1, dt * 6));
-    camLook.lerp(_cl, Math.min(1, dt * 8));
+    camPos.lerp(_cp, Math.min(1, dt * 14));
+    camLook.lerp(_cl, Math.min(1, dt * 14));
     camera.position.copy(camPos);
     if (P.shake > 0) camera.position.add(new THREE.Vector3((Math.random() - 0.5) * P.shake, (Math.random() - 0.5) * P.shake, (Math.random() - 0.5) * P.shake));
     camera.lookAt(camLook);
-    const fov = 62 + (P.boosting ? 12 : 0) + (P.v / V_BOOST) * 6;
+    const fov = 60 + (P.boosting ? 6 : 0) + (P.v / V_BOOST) * 3;
     camera.fov += (fov - camera.fov) * Math.min(1, dt * 4); camera.updateProjectionMatrix();
   } else {
     // menu attract mode: slow orbit around the truck at the start line under the CN Tower
