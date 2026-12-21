@@ -192,6 +192,16 @@ export function curbTexture(a = '#d62828', b = '#f4f1e6') {
 export function facadeTexture(wall, win, floors, cols, style = 0) {
   const key = `fac${wall}${win}${floors}${cols}${style}`;
   if (cache.has(key)) return cache.get(key);
+  if (style >= 2) {
+    // one 8-floor canvas per look, shared; each building gets a repeat to match its height
+    const bk = `mod${wall}${win}${cols}${style}`;
+    if (!cache.has(bk)) cache.set(bk, modernFacade(wall, win, 8, cols, style));
+    const t = cache.get(bk).clone();
+    t.repeat.set(1, Math.max(1, floors) / 8);
+    t.needsUpdate = true;
+    cache.set(key, t);
+    return t;
+  }
   const [c, g] = canvas(256, 256);
   g.fillStyle = wall; g.fillRect(0, 0, 256, 256);
   const fh = 256 / floors, cw = 256 / cols;
@@ -210,6 +220,59 @@ export function facadeTexture(wall, win, floors, cols, style = 0) {
   const t = tex(c);
   cache.set(key, t);
   return t;
+}
+
+// Modern facades. style 2: glass curtain-wall tower; style 3: condo with slab edges and glass balconies.
+function modernFacade(wall, win, floors, cols, style) {
+  const W = 512, H = 1024;
+  const [c, g] = canvas(W, H);
+  const fh = H / floors, cw = W / cols;
+  if (style === 2) {
+    const sky = g.createLinearGradient(0, 0, W * 0.3, H);
+    sky.addColorStop(0, '#bfe3f2'); sky.addColorStop(0.45, win === '#30475e' ? '#5d8fa8' : '#6fa3b8'); sky.addColorStop(1, '#2f5d73');
+    g.fillStyle = sky; g.fillRect(0, 0, W, H);
+    // reflected clouds and neighbouring towers
+    for (let i = 0; i < 14; i++) { g.fillStyle = `rgba(255,255,255,${0.05 + Math.random() * 0.12})`; g.beginPath(); g.ellipse(Math.random() * W, Math.random() * H * 0.6, 40 + Math.random() * 120, 14 + Math.random() * 30, 0, 0, 7); g.fill(); }
+    for (let i = 0; i < 5; i++) { g.fillStyle = `rgba(30,50,65,${0.12 + Math.random() * 0.15})`; const x = Math.random() * W, w = 30 + Math.random() * 90; g.fillRect(x, H * (0.35 + Math.random() * 0.4), w, H); }
+    // diagonal sheen
+    g.save(); g.globalCompositeOperation = 'screen';
+    for (let i = 0; i < 3; i++) { const x = Math.random() * W; const gr = g.createLinearGradient(x, 0, x + 140, 0); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.5, 'rgba(255,255,255,0.22)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.setTransform(1, 0, -0.35, 1, 0, 0); g.fillRect(x, 0, 140, H); g.setTransform(1, 0, 0, 1, 0, 0); }
+    g.restore();
+    // some interior blinds / lit offices
+    for (let f = 0; f < floors; f++) for (let k = 0; k < cols; k++) { const q = Math.random(); if (q < 0.18) { g.fillStyle = 'rgba(255,236,190,0.35)'; g.fillRect(k * cw + 3, f * fh + 3, cw - 6, fh - 6); } else if (q < 0.3) { g.fillStyle = 'rgba(230,230,225,0.3)'; g.fillRect(k * cw + 3, f * fh + 3, cw - 6, fh * 0.35); } }
+    // mullions and spandrels
+    g.fillStyle = shadePct(wall, -0.1); for (let k = 0; k <= cols; k++) g.fillRect(k * cw - 2, 0, 4, H);
+    g.fillStyle = 'rgba(20,35,45,0.55)'; for (let f = 0; f <= floors; f++) g.fillRect(0, f * fh - 3, W, 6);
+    g.fillStyle = 'rgba(255,255,255,0.25)'; for (let f = 0; f <= floors; f++) g.fillRect(0, f * fh + 3, W, 1);
+  } else {
+    g.fillStyle = wall; g.fillRect(0, 0, W, H);
+    for (let f = 0; f < floors; f++) {
+      const y = f * fh;
+      // floor-to-ceiling glass
+      const gl = g.createLinearGradient(0, y, 0, y + fh);
+      gl.addColorStop(0, '#9cc4d4'); gl.addColorStop(1, win);
+      g.fillStyle = gl; g.fillRect(8, y + fh * 0.12, W - 16, fh * 0.8);
+      for (let k = 0; k < cols; k++) {
+        const q = Math.random();
+        if (q < 0.25) { g.fillStyle = 'rgba(255,232,180,0.5)'; g.fillRect(k * cw + 10, y + fh * 0.16, cw - 20, fh * 0.7); }
+        else if (q < 0.45) { g.fillStyle = 'rgba(240,240,235,0.55)'; g.fillRect(k * cw + 10, y + fh * 0.16, cw - 20, fh * 0.3); } // blinds
+        if (Math.random() < 0.3) { g.fillStyle = ['#3a5a40', '#e76f51', '#f4a261'][(Math.random() * 3) | 0]; g.fillRect(k * cw + cw * 0.3, y + fh * 0.62, cw * 0.15, fh * 0.28); } // plants / chairs
+      }
+      g.fillStyle = 'rgba(30,40,50,0.6)'; for (let k = 0; k <= cols; k++) g.fillRect(k * cw - 2, y + fh * 0.12, 4, fh * 0.8);
+      // slab edge and glass balcony rail
+      g.fillStyle = '#f4f4f2'; g.fillRect(0, y + fh * 0.9, W, fh * 0.14);
+      g.fillStyle = 'rgba(200,230,240,0.45)'; g.fillRect(0, y + fh * 0.62, W, fh * 0.28);
+      g.fillStyle = 'rgba(255,255,255,0.7)'; g.fillRect(0, y + fh * 0.62, W, 2);
+    }
+  }
+  const t = tex(c, true);
+  t.anisotropy = 4;
+  return t;
+}
+function shadePct(hex, amt) {
+  const n = parseInt(hex.slice(1), 16); let r = n >> 16, gg = (n >> 8) & 255, b = n & 255;
+  const f = (v) => Math.max(0, Math.min(255, Math.round(amt < 0 ? v * (1 + amt) : v + (255 - v) * amt)));
+  return '#' + ((1 << 24) + (f(r) << 16) + (f(gg) << 8) + f(b)).toString(16).slice(1);
 }
 
 // Shop sign / billboard. lines: array of strings. Returns texture and aspect ratio.

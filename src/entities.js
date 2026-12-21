@@ -63,8 +63,9 @@ export class Entities {
     RIVALS.forEach((cfg, i) => {
       const obj = M.rivalCar(cfg.color, cfg.roof, this.q.labels ? cfg.name : '');
       this.scene.add(obj);
-      const row = Math.floor((i + 1) / 4), col = (i + 1) % 4;
-      this.rivals.push({ ...cfg, obj, s: START_S - 8 - row * 9, d: LANES[col], v: 0, lane: col, targetD: LANES[col], bump: 0, done: false, finishTime: 0 });
+      // nobody lines up beside you: the pack is already spread out down the road ahead
+      const col = [1, 3, 0, 2, 1, 3, 2][i % 7];
+      this.rivals.push({ ...cfg, obj, s: START_S + 45 + i * 55, d: LANES[col], v: 0, lane: col, targetD: LANES[col], bump: 0, done: false, finishTime: 0 });
     });
   }
 

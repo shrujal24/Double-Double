@@ -112,7 +112,7 @@ const truck = pickupTruck('#c8102e');
 truck.traverse((o) => { if (o.isMesh) o.castShadow = true; });
 // a Canadian flag on a short mast at the back of the bed, streaming behind the truck
 const truckFlag = flagPole('canada', 2.4);
-truckFlag.scale.setScalar(0.85);
+truckFlag.scale.setScalar(0.62);
 truckFlag.rotation.y = Math.PI / 2 - 0.75;
 truckFlag.position.set(-0.85, 1.45, -2.3);
 (truck.userData.body || truck).add(truckFlag);
@@ -665,4 +665,4 @@ setTimeout(() => { $('loading').style.opacity = 0; setTimeout(() => $('loading')
 syncToggles();
 
 // debugging / testing hook
-window.__ddd = { G, P, ents, world, startRace, finishRace, Q };
+window.__ddd = { G, P, ents, world, startRace, finishRace, Q, camera, truck };

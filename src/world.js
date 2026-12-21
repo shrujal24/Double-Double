@@ -7,6 +7,9 @@ import { crosswalkTexture, manholeTexture, riverTexture, chevronTexture, roadTex
 import * as M from './models.js';
 
 // ---------- Themes ----------
+// Toronto bus terminal span (metres after the start of the Toronto zone)
+const TERM0 = 720, TERM1 = 1020, BAY_GAP = 10;
+
 export const THEMES = {
   niagara:   { sky: '#4fb0ea', horizon: '#fde9c6', fog: '#d6ebf3', ground: '#7fbf55', light: 1.3, tree: 'summer', walk: '#c99a7a', walkStyle: 'brick', curb: ['#c8102e', '#f4f1e6'], road: 'summer', weather: null, park: true,
                walls: ['#e9e2d0', '#8ca7b8', '#cfd8dc'], wins: ['#2d5b73', '#30475e'], people: 'summer' },
@@ -193,6 +196,7 @@ export class World {
     const g = new THREE.Group();
     const r = rng(1000 + ci * 7);
     const city = !!zone.city;
+    const terminal = zone.id === 'toronto' && s0 >= zone.start + TERM0 && s1 <= zone.start + TERM1;
 
     // Road ribbon
     g.add(this.ribbon(s0, s1, -ROAD_HALF, ROAD_HALF, 0.02, this.getRoadMat(th.road), 1, false, 44));
@@ -266,8 +270,10 @@ export class World {
       g.add(this.ribbon(s0, s1, ROAD_HALF + 0.8, ROAD_HALF + 4, 0.16, wk, 6, false, 3));
       g.add(this.ribbon(s0, s1, -ROAD_HALF - 7.2, -ROAD_HALF - 0.8, 0.16, wk, 6, false, 3));
     }
+    // Toronto bus terminal (replaces the street for a few blocks)
+    if (terminal) this.busTerminal(g, s0, s1, r, zone);
     // Buildings & shops
-    if (city && !th.park) {
+    else if (city && !th.park) {
       for (const side of [-1, 1]) {
         // drop-in picture props (real shop fronts) reserve a slot on this side
         let resv = null;
@@ -291,13 +297,15 @@ export class World {
           if (s + w > s1) break;
           if (resv && s + w > resv[0] && s < resv[1]) { s = resv[1] + 0.5; continue; }
           const floors = 2 + ((r() * (zone.id === 'toronto' || zone.id === 'vancouver' ? 9 : 5)) | 0);
-          const tall = r() < (zone.id === 'toronto' ? 0.18 : zone.id === 'vancouver' ? 0.14 : 0.07);
+          const tall = r() < (zone.id === 'toronto' ? 0.3 : zone.id === 'vancouver' ? 0.25 : zone.id === 'calgary' ? 0.15 : 0.08);
           const fl = tall ? floors + 12 : floors;
           const h = fl * 3.4;
           const depth = 12 + r() * 6;
           const wall = th.walls[(r() * th.walls.length) | 0];
-          const style = tall ? 1 : 0;
-          const ftex = facadeTexture(wall, th.wins[(r() * 2) | 0], Math.min(fl, 24), Math.max(2, Math.round(w / 3.5)), style);
+          // modern city: glass towers and condos, with some older low-rise mixed in
+          const modernP = { toronto: 0.75, vancouver: 0.8, calgary: 0.65, montreal: 0.4, niagara: 0.5 }[zone.id] ?? 0.5;
+          const style = tall ? (r() < 0.6 ? 2 : 3) : (r() < modernP ? (fl >= 5 ? 3 : 2) : (r() < 0.5 ? 1 : 0));
+          const ftex = facadeTexture(style === 2 ? '#c9d3d8' : style === 3 ? ['#e9e9e6', '#cfd4d6', '#3a3f44', '#b9b2a6'][(r() * 4) | 0] : wall, th.wins[(r() * 2) | 0], Math.min(fl, 24), Math.max(2, Math.round(w / 3.5)), style);
           const bm = this.getMat('b' + wall + fl + w + style + ftex.uuid, () => new THREE.MeshLambertMaterial({ map: ftex }));
           const b = new THREE.Mesh(M.GEO.BOX, bm);
           b.scale.set(w, h, depth);
@@ -445,6 +453,7 @@ export class World {
     // Start / finish / welcome gates
     if (START_S >= s0 && START_S < s1) g.add(this.gate(START_S, ['START · NIAGARA FALLS'], '#c8102e', '#fff', true));
     if (FINISH_S >= s0 && FINISH_S < s1) g.add(this.gate(FINISH_S, ['FINISH · VANCOUVER'], '#111', '#fff', true));
+    { const tz = ZONES.find((z) => z.id === 'toronto'), ts = tz.start + TERM0 + 4; if (ts >= s0 && ts < s1) g.add(this.gate(ts, ['UNION STATION BUS TERMINAL'], '#1b7a3e', '#fff', false)); }
     for (const z of ZONES) if (z.city && z.id !== 'niagara' && z.start >= s0 && z.start < s1) g.add(this.gate(z.start + 5, [z.welcome.toUpperCase()], '#c8102e', '#fff', false));
 
     this.mergeChunk(g);
@@ -503,6 +512,91 @@ export class World {
       g.add(c);
     }
     return g;
+  }
+
+  // A big city bus terminal: angled bus bays under long canopies on both sides,
+  // numbered bay signs, railings, waiting passengers with luggage, glass concourse behind.
+  busTerminal(g, s0, s1, r, zone) {
+    const H = 6.2, D0 = ROAD_HALF + 2.6, D1 = ROAD_HALF + 21;
+    const concrete = this.getMat('termwalk', () => new THREE.MeshLambertMaterial({ map: sidewalkTexture('#cfcac0', 'slab') }));
+    const asphalt = this.getMat('termasph', () => new THREE.MeshLambertMaterial({ color: '#8f9297' }));
+    const roofM = this.getMat('termroof', () => new THREE.MeshLambertMaterial({ color: '#eef1f2', side: THREE.DoubleSide }));
+    const roofUnder = this.getMat('termroofu', () => new THREE.MeshLambertMaterial({ color: '#2f5d8a', side: THREE.DoubleSide }));
+    const glass = facadeTexture('#c9d3d8', '#2d5b73', 3, 6, 2);
+    const concM = this.getMat('termglass' + glass.uuid, () => new THREE.MeshLambertMaterial({ map: glass }));
+    const firstBay = Math.round((s0 - (zone.start + TERM0)) / BAY_GAP);
+    for (const side of [-1, 1]) {
+      const sd = (a, b) => (side > 0 ? [a, b] : [-b, -a]);
+      // island between the road and the bays, bay asphalt, rear platform
+      g.add(this.ribbon(s0, s1, ...sd(ROAD_HALF + 0.6, D0), 0.16, concrete, 2, false, 6));
+      g.add(this.ribbon(s0, s1, ...sd(D0, D1 - 3), 0.04, asphalt, 1, false, 44));
+      g.add(this.ribbon(s0, s1, ...sd(D1 - 3, D1 + 8), 0.16, concrete, 4, false, 6));
+      // canopy: white roof, blue underside, thick fascia, columns
+      g.add(this.ribbon(s0, s1, ...sd(ROAD_HALF + 1.2, D1 + 4), H + 0.35, roofM, 1));
+      g.add(this.ribbon(s0, s1, ...sd(ROAD_HALF + 1.2, D1 + 4), H, roofUnder, 1));
+      for (let s = s0; s < s1; s += 10) {
+        const f = M.box(g, 0.6, 0.9, 10.05, '#1b7a3e', 0, H + 0.2, 0); this.place(f, s + 5, side * (ROAD_HALF + 1.2), 0);
+        const st = M.box(g, 0.2, 0.25, 10.05, '#f4f4f0', 0, H + 0.75, 0); this.place(st, s + 5, side * (ROAD_HALF + 1.2), 0);
+      }
+      for (let s = s0 + 6; s < s1; s += 12) for (const dd of [D0 + 0.6, D1 - 1.5]) {
+        const c = M.box(g, 0.45, H, 0.45, '#d9dde0', 0, H / 2, 0); this.place(c, s, side * dd, 0);
+        const b = M.box(g, 0.7, 0.4, 0.7, '#9aa3a8', 0, 0.2, 0); this.place(b, s, side * dd, 0);
+      }
+      // concourse: glass building behind the platform
+      const cb = new THREE.Mesh(M.GEO.BOX, concM); cb.scale.set(s1 - s0, 11, 10); cb.position.y = 5.5; cb.castShadow = true;
+      cb.scale.set(10, 11, s1 - s0 + 0.2); this.place(cb, (s0 + s1) / 2, side * (D1 + 9), 0); g.add(cb);
+      const roofline = M.box(g, 10.6, 0.6, s1 - s0 + 0.2, '#1b7a3e', 0, 11.2, 0); this.place(roofline, (s0 + s1) / 2, side * (D1 + 9), 0);
+      // bays
+      let n = 0;
+      for (let s = s0 + BAY_GAP / 2; s < s1; s += BAY_GAP, n++) {
+        const bayNo = firstBay + n + 1 + (side > 0 ? 0 : 40);
+        // bay sign hanging at the road edge of the canopy
+        const sgn = new THREE.Group();
+        M.box(sgn, 0.08, 0.8, 0.08, '#333', 0, H - 0.4, 0);
+        M.sign(sgn, [String(bayNo)], '#1b7a3e', '#fff', 1.3, 0, H - 1.25, 0.06, 0, { w: 128, h: 128 });
+        M.sign(sgn, [String(bayNo)], '#1b7a3e', '#fff', 1.3, 0, H - 1.25, -0.06, Math.PI, { w: 128, h: 128 });
+        this.place(sgn, s, side * (D0 + 0.2), 0); sgn.rotation.y += Math.PI / 2; g.add(sgn);
+        // painted bay lines
+        const ln = M.box(g, 0.15, 0.02, 14, '#f2f0e6', 0, 0.06, 0); this.place(ln, s - BAY_GAP / 2, side * (D0 + 8), side > 0 ? Math.PI / 2 - 0.6 + Math.PI : -Math.PI / 2 + 0.6 + Math.PI);
+        // parked bus, angled toward the road
+        if (r() < 0.85) {
+          const kind = r();
+          const bus = kind < 0.6 ? M.bus('#1b7a3e', ['GO 12', 'GO 16', 'GO 40', 'GO 48', 'GO 96'][(r() * 5) | 0], true)
+            : kind < 0.8 ? M.bus('#da291c', ['TTC 97', 'TTC 6', 'TTC 72'][(r() * 3) | 0], false, 'TTC')
+            : M.bus(['#00539b', '#f4a300', '#5a2d82'][(r() * 3) | 0], ['EXPRESS', 'OTTAWA', 'NIAGARA'][(r() * 3) | 0], false, ['COACH', 'MEGA', 'FLIX'][(r() * 3) | 0]);
+          this.place(bus, s, side * (D0 + 8.5), side > 0 ? Math.PI / 2 - 0.6 : -Math.PI / 2 + 0.6);
+          g.add(bus);
+        }
+        // railing segment on the island, with a gap for boarding
+        const rl = new THREE.Group();
+        M.box(rl, 0.06, 0.06, BAY_GAP - 3, '#222', 0, 1.0, 0); M.box(rl, 0.06, 0.06, BAY_GAP - 3, '#222', 0, 0.55, 0);
+        for (let z = -(BAY_GAP - 3) / 2; z <= (BAY_GAP - 3) / 2; z += 1.1) M.box(rl, 0.06, 1.0, 0.06, '#222', 0, 0.6, z);
+        this.place(rl, s + 1.5, side * (ROAD_HALF + 1.4), 0); g.add(rl);
+        // passengers waiting on the rear platform, facing the buses
+        const np = 1 + ((r() * 3) | 0);
+        for (let i = 0; i < np; i++) {
+          const p = M.human(r, { season: 'summer' });
+          const pd = side * (D1 - 2 + r() * 2.5);
+          this.place(p, s + (r() - 0.5) * 6, pd, side > 0 ? -Math.PI / 2 + (r() - 0.5) * 0.8 : Math.PI / 2 + (r() - 0.5) * 0.8);
+          p.position.y = 0.16; g.add(p);
+          if (r() < 0.4) { const lug = new THREE.Group(); M.box(lug, 0.4, 0.6, 0.25, ['#1d3557', '#c8102e', '#333', '#e9c46a'][(r() * 4) | 0], 0, 0.45, 0); M.box(lug, 0.04, 0.4, 0.04, '#999', 0, 0.95, 0); this.place(lug, 0, 0, 0); lug.position.copy(p.position); lug.position.x += 0.45; lug.position.y = 0.16; g.add(lug); }
+        }
+        // bench + departures screen
+        if (n % 2 === 0) {
+          const b = M.bench(); this.place(b, s + 3, side * (D1 + 1.5), side > 0 ? -Math.PI / 2 : Math.PI / 2); g.add(b);
+          const sc = new THREE.Group(); M.box(sc, 0.12, 2.4, 0.12, '#333', 0, 1.2, 0);
+          M.sign(sc, ['DEPARTURES', 'Bay ' + bayNo + ' · On time'], '#111', '#ffb000', 1.8, 0, 2.6, 0.08, 0, { w: 512, h: 256 });
+          this.place(sc, s - 2, side * (D1 + 0.5), side > 0 ? -Math.PI / 2 : Math.PI / 2); g.add(sc);
+        }
+      }
+    }
+    // a few people crossing on the island
+    for (let i = 0; i < 2; i++) {
+      const side = r() < 0.5 ? -1 : 1;
+      const p = M.streetPerson(r, 'summer');
+      const w = { obj: p, s: s0 + r() * CH, d: side * (ROAD_HALF + 1.9), v: (r() < 0.5 ? -1 : 1) * (1.0 + r() * 0.5), ph: r() * 6 };
+      p.userData.keep = true; g.add(p); this.walkers.push(w); (g.userData.walkers ||= []).push(w);
+    }
   }
 
   place(obj, s, d, rot = 0) {
@@ -610,7 +704,7 @@ export class World {
       w.obj.position.set(p.x, 0.16 + Math.abs(Math.sin(this.time * 6 + w.ph)) * 0.08, p.z);
       w.obj.rotation.y = p.h + (w.v > 0 ? 0 : Math.PI);
       const L = w.obj.userData.legs;
-      if (L) { const a = Math.sin(this.time * 7 * Math.abs(w.v) + w.ph) * 0.55; L[0].rotation.x = a; L[1].rotation.x = -a; w.obj.userData.arms[0].rotation.x = -a * 0.8; w.obj.userData.arms[1].rotation.x = a * 0.8; w.obj.position.y = 0.16 + Math.abs(Math.cos(this.time * 7 * Math.abs(w.v) + w.ph)) * 0.05; }
+      if (L) { const a = Math.sin(this.time * 7 * Math.abs(w.v) + w.ph) * 0.55; L[0].rotation.x = a; L[1].rotation.x = -a; if (L[0].userData.shin) { L[0].userData.shin.rotation.x = Math.max(0, -a) * 0.9; L[1].userData.shin.rotation.x = Math.max(0, a) * 0.9; } w.obj.userData.arms[0].rotation.x = -a * 0.8; w.obj.userData.arms[1].rotation.x = a * 0.8; w.obj.position.y = 0.16 + Math.abs(Math.cos(this.time * 7 * Math.abs(w.v) + w.ph)) * 0.05; }
     }
     for (const g of this.chunks.values()) if (g.userData.anim) for (const o of g.userData.anim) o.userData.update(this.time);
 

@@ -210,18 +210,114 @@ export function snowplow() {
 }
 
 // ---------- People & animals ----------
+
+// ---------- Realistic-ish humans: rounded, smooth-shaded bodies with faces and hair ----------
+const smatCache = new Map();
+function smat(color) {
+  if (!smatCache.has(color)) smatCache.set(color, new THREE.MeshLambertMaterial({ color }));
+  return smatCache.get(color);
+}
+const capCache = new Map();
+function capGeo(r, len) {
+  const k = r.toFixed(3) + '/' + len.toFixed(3);
+  if (!capCache.has(k)) capCache.set(k, new THREE.CapsuleGeometry(r, len, 4, 10));
+  return capCache.get(k);
+}
+const HSPH = new THREE.SphereGeometry(1, 16, 12);
+const HAIRCAP = new THREE.SphereGeometry(1, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.58);
+const TORSO = new THREE.CylinderGeometry(1, 0.82, 1, 14);
+function cap(parent, r, len, color, x, y, z, rx = 0, rz = 0) {
+  const m = new THREE.Mesh(capGeo(r, len), smat(color));
+  m.position.set(x, y, z); m.rotation.set(rx, 0, rz); parent.add(m); return m;
+}
+function ball(parent, sx, sy, sz, color, x, y, z, geo = HSPH) {
+  const m = new THREE.Mesh(geo, smat(color));
+  m.scale.set(sx, sy, sz); m.position.set(x, y, z); parent.add(m); return m;
+}
+const SKINS = ['#f3d2b3', '#e8b98f', '#d19a6a', '#a8714a', '#7a4b2e', '#5a3620'];
+const HAIRS = ['#1b1b1b', '#2e1f14', '#5a3a22', '#8a5a2b', '#c9a15a', '#d8d0c4', '#7a2e1a'];
+const TOPS = ['#c8102e', '#1d3557', '#2a9d8f', '#e9c46a', '#f4a261', '#6d597a', '#264653', '#f1faee', '#3a5a40', '#9b2226', '#8ecae6', '#ffb4a2'];
+const BOTTOMS = ['#22304a', '#2b2d42', '#4a4e69', '#6b705c', '#1d3557', '#3d2b1f', '#8d99ae', '#111111'];
+// opts: { season: 'summer'|'fall'|'winter'|'rain', top, bottom, skin, hat }
+export function human(r = Math.random, opts = {}) {
+  const pick = (a) => a[(r() * a.length) | 0];
+  const g = new THREE.Group();
+  const season = opts.season || 'summer';
+  const skin = opts.skin || pick(SKINS), hair = pick(HAIRS);
+  const top = opts.top || pick(TOPS), bottom = opts.bottom || pick(BOTTOMS);
+  const fem = r() < 0.5;
+  const coat = season === 'winter' || (season === 'fall' && r() < 0.6) || (season === 'rain' && r() < 0.7);
+  const tall = 0.92 + r() * 0.14;
+  g.scale.setScalar(tall);
+  const shoe = pick(['#f1f1f1', '#1b1b1b', '#6b4226', '#3a3a3a']);
+  // legs (hip pivots), with knees and shoes
+  const legs = [];
+  for (const x of [-0.1, 0.1]) {
+    const L = new THREE.Group(); L.position.set(x, 0.93, 0); g.add(L);
+    cap(L, fem && !coat ? 0.075 : 0.085, 0.34, bottom, 0, -0.22, 0);
+    const shin = new THREE.Group(); shin.position.set(0, -0.44, 0); L.add(shin);
+    cap(shin, 0.07, 0.32, season === 'summer' && fem && r() < 0.4 ? skin : bottom, 0, -0.2, 0);
+    ball(shin, 0.075, 0.055, 0.14, season === 'winter' ? '#3b2a20' : shoe, 0, -0.43, 0.04);
+    L.userData.shin = shin; legs.push(L);
+  }
+  // hips and torso
+  ball(g, 0.19, 0.12, 0.13, bottom, 0, 0.95, 0);
+  const torso = new THREE.Mesh(TORSO, smat(coat ? pick(['#1d1d1d', '#2b3a55', '#7a1f1f', '#3a5a40', '#c2a477', '#5b5b5b', '#b23a48']) : top));
+  const puff = season === 'winter' ? 1.18 : coat ? 1.06 : 1;
+  torso.scale.set(0.2 * puff, 0.55, 0.13 * puff); torso.position.y = 1.27; g.add(torso);
+  { const sh = ball(g, 0.2 * puff, 0.09, 0.13 * puff, top, 0, 1.53, 0); sh.material = torso.material; } // shoulders
+  if (coat) { // open front showing the shirt, plus a zip line
+    ball(g, 0.07, 0.22, 0.02, top, 0, 1.32, 0.12 * puff);
+    if (season === 'winter') ball(g, 0.15, 0.06, 0.15, pick(['#c8102e', '#f4f1e6', '#2a9d8f', '#e9c46a']), 0, 1.58, 0); // scarf
+  }
+  // neck and head
+  cap(g, 0.045, 0.06, skin, 0, 1.6, 0);
+  const head = new THREE.Group(); head.position.set(0, 1.74, 0); g.add(head);
+  ball(head, 0.105, 0.125, 0.115, skin, 0, 0, 0);
+  ball(head, 0.022, 0.03, 0.03, skin, 0, -0.01, 0.112); // nose
+  for (const x of [-0.04, 0.04]) { ball(head, 0.014, 0.016, 0.01, '#1b1b1b', x, 0.02, 0.1); ball(head, 0.02, 0.028, 0.02, skin, x * 2.6, 0, 0); }
+  ball(head, 0.03, 0.008, 0.01, '#8a4a3a', 0, -0.06, 0.1); // mouth
+  const hatOn = opts.hat || (season === 'winter' ? 'toque' : null);
+  if (!hatOn || hatOn === 'cowboy') {
+    const hc = ball(head, 0.114, 0.12, 0.122, hair, 0, 0.02, -0.008, HAIRCAP); hc.rotation.x = -0.35;
+    if (fem && r() < 0.75) cap(head, 0.075, 0.18, hair, 0, -0.12, -0.08, 0.15); // long hair / ponytail
+    else if (!fem && r() < 0.3) ball(head, 0.095, 0.06, 0.08, hair, 0, -0.08, 0.04); // beard
+  }
+  if (hatOn === 'toque') { const t = ball(head, 0.118, 0.11, 0.124, pick(['#c8102e', '#1d3557', '#e9c46a', '#2a9d8f', '#f4f1e6']), 0, 0.04, 0, HAIRCAP); t.rotation.x = -0.2; ball(head, 0.04, 0.04, 0.04, '#ffffff', 0, 0.16, -0.01); }
+  if (hatOn === 'cowboy') { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.02, 18), smat('#7a4a21')); b.position.y = 0.1; head.add(b); const c = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 0.12, 14), smat('#7a4a21')); c.position.y = 0.16; head.add(c); }
+  if (hatOn === 'cap') { ball(head, 0.115, 0.08, 0.12, pick(TOPS), 0, 0.06, 0, HAIRCAP); ball(head, 0.09, 0.01, 0.07, '#222', 0, 0.06, 0.12); }
+  if (r() < 0.12 && hatOn !== 'toque') { ball(head, 0.012, 0.06, 0.06, '#111', -0.11, 0.02, 0); ball(head, 0.012, 0.06, 0.06, '#111', 0.11, 0.02, 0); ball(head, 0.11, 0.015, 0.02, '#111', 0, 0.13, 0); } // headphones
+  // arms (shoulder pivots) with elbows and hands
+  const arms = [];
+  const sleeve = coat ? torso.material.color.getStyle() : (season === 'summer' && r() < 0.6 ? skin : top);
+  for (const sx of [-1, 1]) {
+    const A = new THREE.Group(); A.position.set(sx * 0.23 * puff, 1.5, 0); A.rotation.z = sx * 0.08; g.add(A);
+    cap(A, 0.055 * (coat ? 1.15 : 1), 0.22, coat ? sleeve : top, 0, -0.15, 0);
+    const fore = new THREE.Group(); fore.position.set(0, -0.3, 0); fore.rotation.x = -0.25; A.add(fore);
+    cap(fore, 0.045 * (coat ? 1.2 : 1), 0.2, sleeve, 0, -0.13, 0);
+    ball(fore, 0.045, 0.055, 0.03, skin, 0, -0.29, 0);
+    arms.push(A);
+  }
+  // accessories
+  const acc = r();
+  if (acc < 0.22) { const bp = ball(g, 0.15, 0.2, 0.08, pick(['#1d1d1d', '#c8102e', '#2a9d8f', '#e9c46a']), 0, 1.28, -0.17); void bp; }
+  else if (acc < 0.4) { const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.032, 0.12, 10), smat('#b4121b')); cup.position.set(0, -0.32, 0.05); arms[1].children[1].add(cup); arms[1].children[1].rotation.x = -1.1; }
+  else if (acc < 0.52) { ball(g, 0.11, 0.13, 0.04, pick(['#c2a477', '#1d1d1d', '#b23a48']), 0.26, 1.0, 0.02); }
+  else if (acc < 0.6) { const ph = new THREE.Mesh(BOX, smat('#111')); ph.scale.set(0.07, 0.13, 0.01); ph.position.set(0, -0.3, 0.06); arms[0].children[1].add(ph); arms[0].children[1].rotation.x = -1.3; }
+  if ((season === 'rain' && r() < 0.6) || opts.hat === 'umbrella') {
+    const u = new THREE.Group(); u.position.set(0.24, 1.25, 0.12); g.add(u);
+    cap(u, 0.012, 1.0, '#333', 0, 0.5, 0);
+    const can = new THREE.Mesh(new THREE.ConeGeometry(0.62, 0.28, 10, 1, true), new THREE.MeshLambertMaterial({ color: pick(['#c8102e', '#1d3557', '#2a9d8f', '#e9c46a', '#111']), side: THREE.DoubleSide }));
+    can.position.y = 1.08; u.add(can);
+  }
+  g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  g.userData.legs = legs; g.userData.arms = arms;
+  return g;
+}
+
 function person(g, shirt, skin = '#e0ac69', o = {}) {
-  const p = new THREE.Group();
-  box(p, 0.22, 0.85, 0.24, o.pants || '#2b3a55', -0.14, 0.43, 0);
-  box(p, 0.22, 0.85, 0.24, o.pants || '#2b3a55', 0.14, 0.43, 0);
-  box(p, 0.62, 0.75, 0.36, shirt, 0, 1.25, 0);
-  sph(p, 0.22, skin, 0, 1.85, 0);
-  if (o.hat === 'cowboy') { cyl(p, 0.42, 0.06, '#7a4a21', 0, 2.02, 0); cyl(p, 0.2, 0.25, '#7a4a21', 0, 2.15, 0); }
-  else if (o.hat === 'toque') { sph(p, 0.24, o.hatColor || '#c8102e', 0, 2.0, 0, { ry: 0.17 }); sph(p, 0.08, '#fff', 0, 2.2, 0); }
-  else if (o.hat === 'helmet') sph(p, 0.26, o.hatColor || '#ffd23f', 0, 1.95, 0, { ry: 0.18 });
-  else if (o.hat === 'umbrella') { cyl(p, 0.03, 1.2, '#333', 0.3, 2.0, 0); cone(p, 0.8, 0.4, o.hatColor || '#3a86ff', 0.3, 2.6, 0); }
-  box(p, 0.18, 0.7, 0.2, shirt, -0.42, 1.25, 0, { rz: 0.15 });
-  box(p, 0.18, 0.7, 0.2, shirt, 0.42, 1.25, 0, { rz: -0.15 });
+  const seasons = { toque: 'winter', umbrella: 'rain' };
+  const p = human(Math.random, { top: shirt, skin, bottom: o.pants, hat: o.hat === 'helmet' ? 'cap' : o.hat, season: seasons[o.hat] || 'summer' });
   g.add(p);
   return p;
 }
@@ -866,25 +962,15 @@ export function overheadWire(len = 60) {
   return g;
 }
 export function streetPerson(r, theme) {
-  // a pedestrian with swinging legs/arms, optional dog or coffee
-  const g = new THREE.Group();
-  const shirts = ['#e63946', '#457b9d', '#2a9d8f', '#f4a261', '#8338ec', '#ffbe0b', '#3a5a40', '#6d597a', '#f1faee', '#264653'];
-  const skins = ['#f1c27d', '#e0ac69', '#c68642', '#8d5524', '#ffdbac'];
-  const shirt = shirts[(r() * shirts.length) | 0], pants = ['#2b3a55', '#3d405b', '#6b705c', '#1d3557', '#5e503f'][(r() * 5) | 0];
-  const legs = [], arms = [];
-  for (const x of [-0.13, 0.13]) { const l = new THREE.Group(); l.position.set(x, 0.88, 0); box(l, 0.2, 0.86, 0.22, pants, 0, -0.43, 0); box(l, 0.22, 0.1, 0.32, '#222', 0, -0.86, 0.05); g.add(l); legs.push(l); }
-  box(g, 0.56, 0.72, 0.32, shirt, 0, 1.24, 0);
-  sph(g, 0.2, skins[(r() * skins.length) | 0], 0, 1.8, 0);
-  const hair = ['#2b2b2b', '#6b4226', '#d9b26f', '#a0522d', '#111'][(r() * 5) | 0];
-  sph(g, 0.21, hair, 0, 1.87, -0.03, { ry: 0.15 });
-  for (const x of [-0.36, 0.36]) { const a = new THREE.Group(); a.position.set(x, 1.55, 0); box(a, 0.15, 0.66, 0.18, shirt, 0, -0.33, 0); g.add(a); arms.push(a); }
-  if (theme === 'winter') { sph(g, 0.23, shirts[(r() * 10) | 0], 0, 1.95, 0, { ry: 0.16 }); sph(g, 0.07, '#fff', 0, 2.14, 0); box(g, 0.5, 0.12, 0.3, '#c8102e', 0, 1.6, 0); }
-  if (theme === 'cowboy') { cyl(g, 0.4, 0.05, '#7a4a21', 0, 2.0, 0); cyl(g, 0.18, 0.25, '#7a4a21', 0, 2.12, 0); }
-  if (theme === 'rain' && r() < 0.6) { const u = new THREE.Group(); u.position.set(0.36, 1.3, 0.15); cyl(u, 0.02, 1.2, '#333', 0, 0.6, 0); cone(u, 0.75, 0.35, shirts[(r() * 10) | 0], 0, 1.25, 0); g.add(u); }
-  if (theme === 'fall' && r() < 0.4) box(g, 0.08, 0.1, 0.5, '#c8a26a', 0.2, 1.25, 0.2); // baguette
-  if (r() < 0.25) { const c = cyl(g, 0.06, 0.16, '#b4121b', 0.36, 0.95, 0.15); void c; } // coffee
-  let dog = null;
-  if (r() < 0.15) { dog = new THREE.Group(); box(dog, 0.25, 0.25, 0.6, ['#c68642', '#222', '#f4f1e6'][(r() * 3) | 0], 0, 0.35, 0); sph(dog, 0.14, '#8d5524', 0, 0.55, 0.33); for (const x of [-0.08, 0.08]) for (const z of [-0.22, 0.22]) box(dog, 0.06, 0.25, 0.06, '#5b3a1e', x, 0.12, z); dog.position.set(0.7, 0, 0.8); g.add(dog); }
-  g.userData.legs = legs; g.userData.arms = arms;
+  // a pedestrian with swinging legs/arms, sometimes walking a dog
+  const season = { winter: 'winter', cowboy: 'winter', rain: 'rain', fall: 'fall' }[theme] || 'summer';
+  const g = human(r, { season, hat: theme === 'cowboy' && r() < 0.6 ? 'cowboy' : undefined });
+  if (r() < 0.12) {
+    const dog = new THREE.Group(); const fur = ['#c68642', '#222', '#f4f1e6', '#8a5a2b'][(r() * 4) | 0];
+    ball(dog, 0.12, 0.12, 0.28, fur, 0, 0.36, 0); ball(dog, 0.09, 0.09, 0.11, fur, 0, 0.5, 0.3); ball(dog, 0.04, 0.04, 0.06, '#222', 0, 0.48, 0.41);
+    for (const x of [-0.07, 0.07]) for (const z of [-0.18, 0.18]) cap(dog, 0.03, 0.2, fur, x, 0.15, z);
+    cap(dog, 0.02, 0.2, fur, 0, 0.45, -0.3, -0.8);
+    dog.position.set(0.6, 0, 0.7); g.add(dog);
+  }
   return g;
 }
