@@ -1,0 +1,25 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Asset preview</title>
+<style>html,body{margin:0;background:#cfd6dc}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"../../vendor/three.module.js"}}</script></head><body>
+<script type="module">
+// Preview a GLB from assets/models: ?m=bldg_victorian&d=30&h=8&yaw=0.6
+import * as THREE from 'three';
+import { GLTFLoader } from '../../vendor/GLTFLoader.js';
+import { HDRLoader } from '../../vendor/HDRLoader.js';
+const q = new URLSearchParams(location.search);
+const r = new THREE.WebGLRenderer({ antialias: true }); r.setSize(innerWidth, innerHeight); r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.1;
+r.shadowMap.enabled = true; document.body.appendChild(r.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color('#cfd6dc');
+const cam = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.5, 5000);
+const sun = new THREE.DirectionalLight('#fff4e0', 2.2); sun.position.set(-30, 60, -40); sun.castShadow = true; Object.assign(sun.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, far: 300 }); sun.shadow.mapSize.set(2048, 2048); scene.add(sun);
+scene.add(new THREE.HemisphereLight('#dfefff', '#8a7a68', 0.6));
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshStandardMaterial({ color: '#b9b4ab', roughness: 0.9 })); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+const pm = new THREE.PMREMGenerator(r);
+new HDRLoader().load('../../assets/hdri/kloofendal_48d_partly_cloudy_puresky_1k.hdr', (t) => { t.mapping = THREE.EquirectangularReflectionMapping; scene.environment = pm.fromEquirectangular(t).texture; scene.environmentIntensity = 0.7; });
+new GLTFLoader().load(`../../assets/models/${q.get('m')}.glb`, (g) => {
+  const o = g.scene; o.traverse((m) => { if (m.isMesh) { m.castShadow = m.receiveShadow = true; } }); scene.add(o);
+  const d = +(q.get('d') || 30), h = +(q.get('h') || 8), yaw = +(q.get('yaw') || 0.6), ty = +(q.get('ty') || h * 0.6);
+  cam.position.set(Math.sin(yaw) * d, h, Math.cos(yaw) * d); cam.lookAt(0, ty, 0);
+  setTimeout(() => { r.render(scene, cam); window.__ready = true; }, 1500);
+});
+</script></body></html>

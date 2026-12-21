@@ -6,6 +6,7 @@ import { pickupTruck, flagPole } from './models.js';
 import { flagTexture } from './textures.js';
 import { Audio } from './audio.js';
 import { Leaderboard } from './leaderboard.js';
+import { loadAssets } from './assets.js';
 
 // ---------- Quality ----------
 const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
@@ -104,6 +105,7 @@ function render(boostAmt) {
 }
 
 // ---------- Game objects ----------
+loadAssets(renderer, scene, Q);
 const world = new World(scene, Q);
 const ents = new Entities(scene, Q);
 const audio = new Audio();

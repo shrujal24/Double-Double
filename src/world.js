@@ -3,10 +3,24 @@ import * as THREE from 'three';
 import { ZONES, zoneAt, frame, toWorld, rng, ROAD_HALF, START_S, FINISH_S, TOTAL, LANES } from './track.js';
 import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
 import { PROPS, makeProp, preloadProps } from './props.js';
+import { hasModel, model, modelSize } from './assets.js';
 import { crosswalkTexture, manholeTexture, riverTexture, chevronTexture, roadTexture, curbTexture, sidewalkTexture, facadeTexture, signTexture, checkerTexture, dotTexture, leafSpriteTexture } from './textures.js';
 import * as M from './models.js';
 
 // ---------- Themes ----------
+function cnTowerAny(r) {
+  if (!hasModel('cn_tower')) return M.cnTower(r);
+  const g = new THREE.Group(); const t = model('cn_tower'); t.scale.setScalar(0.5); g.add(t); return g;
+}
+
+// Blender-built street buildings used per city (front row)
+const GLB_SETS = {
+  toronto: ['bldg_victorian', 'bldg_condo', 'bldg_modern', 'bldg_condo'],
+  montreal: ['bldg_greystone', 'bldg_greystone', 'bldg_victorian', 'bldg_condo'],
+  calgary: ['bldg_modern', 'bldg_condo', 'bldg_victorian'],
+  vancouver: ['bldg_modern', 'bldg_condo', 'bldg_modern'],
+};
+
 // Toronto bus terminal span (metres after the start of the Toronto zone)
 const TERM0 = 720, TERM1 = 1020, BAY_GAP = 10;
 
@@ -70,7 +84,7 @@ const LANDMARKS = [
   ['niagara', 880, 34, () => M.bigSign(['Honeymoon Capital', 'of the World!'], '#e63946', '#fff', 15), 1, { rot: -2.2 }],
   ['qew', 100, 260, M.torontoSkyline, 1, { view: 4200, behind: 300, rot: Math.PI }],
   ['toronto', 520, 150, M.domeStadium, 1], ['toronto', 1300, -260, M.rollerCoaster, 1.3],
-  ['toronto', 2000, 140, M.cnTower, 0.75],
+  ['toronto', 2000, 140, cnTowerAny, 0.75],
   ['montreal', 250, -220, M.mountRoyal, 1], ['montreal', 1250, 200, M.olympicTower, 1], ['montreal', 1900, -110, M.basilica, 1.2], ['montreal', 2600, 240, M.mountRoyal, 0.9],
   ['prairies', 250, 90, M.grainElevator, 1.3], ['prairies', 650, -110, () => M.grainElevator('MANITOBAA'), 1.3],
   ['calgary', 500, 140, M.calgaryTower, 1], ['calgary', 1400, -160, M.saddledome, 1],
@@ -296,6 +310,22 @@ export class World {
           const w = [10, 14, 18][(r() * 3) | 0];
           if (s + w > s1) break;
           if (resv && s + w > resv[0] && s < resv[1]) { s = resv[1] + 0.5; continue; }
+          // detailed Blender-built building for most of the front row
+          const set = GLB_SETS[zone.id];
+          if (set && r() < 0.7) {
+            const name = set[(r() * set.length) | 0];
+            if (hasModel(name)) {
+              const sz = modelSize(name), bw = sz.x, bd = Math.min(sz.z, 16);
+              if (s + bw > s1) break;
+              if (resv && s + bw > resv[0] && s < resv[1]) { s = resv[1] + 0.5; continue; }
+              const o = model(name), mid = s + bw / 2;
+              const pos = toWorld(mid, side * (ROAD_HALF + 6.6 + bd / 2)), aim = toWorld(mid, 0);
+              o.position.set(pos.x, 0, pos.z); o.lookAt(aim.x, 0, aim.z);
+              g.add(o);
+              s += bw + 0.4 + r() * 1.2;
+              continue;
+            }
+          }
           const floors = 2 + ((r() * (zone.id === 'toronto' || zone.id === 'vancouver' ? 9 : 5)) | 0);
           const tall = r() < (zone.id === 'toronto' ? 0.3 : zone.id === 'vancouver' ? 0.25 : zone.id === 'calgary' ? 0.15 : 0.08);
           const fl = tall ? floors + 12 : floors;
@@ -347,6 +377,18 @@ export class World {
           }
           s += w + 0.5 + r() * 2;
         }
+      }
+      // ---- Far skyline: a second, taller row behind the street for depth ----
+      const farH = { toronto: [35, 130], vancouver: [30, 110], calgary: [25, 95], montreal: [14, 40] }[zone.id] || [15, 40];
+      for (const side of [-1, 1]) for (let s = s0 + r() * 10; s < s1; s += 16 + r() * 18) {
+        const h = farH[0] + r() * r() * (farH[1] - farH[0]), w = 14 + r() * 16, dep = 14 + r() * 10;
+        const st = r() < 0.6 ? 2 : 3;
+        const ftex = facadeTexture(st === 2 ? '#c9d3d8' : ['#e9e9e6', '#cfd4d6', '#3a3f44', '#b9b2a6'][(r() * 4) | 0], th.wins[(r() * 2) | 0], Math.max(3, Math.round(h / 3.6)), Math.max(3, Math.round(w / 3)), st);
+        const b = new THREE.Mesh(M.GEO.BOX, this.getMat('far' + ftex.uuid, () => new THREE.MeshLambertMaterial({ map: ftex })));
+        b.scale.set(w, h, dep); b.position.y = h / 2;
+        this.place(b, s, side * (ROAD_HALF + 34 + dep / 2 + r() * 30), 0);
+        g.add(b);
+        if (h > 60 && r() < 0.5) { const cap = M.box(g, w * 0.6, 4, dep * 0.6, '#9aa3a8', 0, h + 2, 0); cap.position.x = b.position.x; cap.position.z = b.position.z; cap.rotation.y = b.rotation.y; }
       }
       // ---- Street life ----
       const face = (side) => (side > 0 ? Math.PI / 2 : -Math.PI / 2);
@@ -561,7 +603,7 @@ export class World {
         // parked bus, angled toward the road
         if (r() < 0.85) {
           const kind = r();
-          const bus = kind < 0.6 ? M.bus('#1b7a3e', ['GO 12', 'GO 16', 'GO 40', 'GO 48', 'GO 96'][(r() * 5) | 0], true)
+          const bus = kind < 0.6 && hasModel('bus_go') ? model('bus_go') : kind >= 0.8 && hasModel('bus_city') ? model('bus_city') : kind < 0.6 ? M.bus('#1b7a3e', ['GO 12', 'GO 16', 'GO 40', 'GO 48', 'GO 96'][(r() * 5) | 0], true)
             : kind < 0.8 ? M.bus('#da291c', ['TTC 97', 'TTC 6', 'TTC 72'][(r() * 3) | 0], false, 'TTC')
             : M.bus(['#00539b', '#f4a300', '#5a2d82'][(r() * 3) | 0], ['EXPRESS', 'OTTAWA', 'NIAGARA'][(r() * 3) | 0], false, ['COACH', 'MEGA', 'FLIX'][(r() * 3) | 0]);
           this.place(bus, s, side * (D0 + 8.5), side > 0 ? Math.PI / 2 - 0.6 : -Math.PI / 2 + 0.6);

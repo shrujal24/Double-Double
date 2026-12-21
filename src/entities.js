@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { ZONES, zoneAt, toWorld, rng, ROAD_HALF, BIKE_LANE_D, LANES, START_S, FINISH_S } from './track.js';
 import * as M from './models.js';
+import { model } from './assets.js';
 
 export const RIVALS = [
   { name: 'Poutine Pierre', color: '#1a5fb4', roof: 'hockey', skill: 0.95 },
@@ -156,7 +157,7 @@ export class Entities {
       case 'couch': o = M.couch(); break;
       case 'moose': o = M.moose(); break;
       case 'streetcar': o = M.streetcar(); break;
-      case 'bus': o = M.bus(e.color, e.label, e.go, e.brand); break;
+      case 'bus': o = (e.go ? model('bus_go') : e.brand !== 'TTC' ? model('bus_city') : null) || M.bus(e.color, e.label, e.go, e.brand); break;
       case 'plow': o = M.snowplow(); break;
       case 'coffee': o = M.coffeeCup(); break;
       case 'timbits': o = M.timbits(); break;
