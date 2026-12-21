@@ -1,4 +1,4 @@
-# Double Double Dash — game ideas
+# Double Double — game ideas
 
 A cross-Canada arcade race. You drive a little red hatchback with a canoe strapped to the roof
 from Toronto to Vancouver, racing 7 rivals. The road changes city *and* season as you go.

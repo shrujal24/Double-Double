@@ -8,7 +8,9 @@ export const LANES = [-6.6, -2.2, 2.2, 6.6];
 
 // Zones, in order. `city` zones get a welcome banner.
 export const ZONES = [
-  { id: 'toronto',   city: 'Toronto',   welcome: 'Welcome to Toronto',      sub: 'The 6ix · Summer',          len: 3000 },
+  { id: 'niagara',   city: 'Niagara Falls', welcome: 'Welcome to Niagara Falls', sub: 'Ontario · Summer',        len: 1100 },
+  { id: 'qew',       road: 'QEW to Toronto',                                                                        len: 500 },
+  { id: 'toronto',   city: 'Toronto',   welcome: 'Welcome to Toronto',      sub: 'The 6ix · Summer',          len: 2800 },
   { id: 'hwy401',    road: 'Highway 401 East',                                                                     len: 800 },
   { id: 'montreal',  city: 'Montréal',  welcome: 'Bienvenue à Montréal',     sub: 'Welcome to Montreal · Fall', len: 3000 },
   { id: 'prairies',  road: 'Trans-Canada Highway · The Prairies',                                                  len: 1000 },
@@ -46,7 +48,7 @@ const X = new Float32Array(N), Z = new Float32Array(N), H = new Float32Array(N),
 (function build() {
   const r = rng(2026);
   const bends = [];
-  let s = 260;
+  let s = 1150;
   while (s < TOTAL - 300) {
     const z = zoneAt(s);
     const highway = !z.city;
@@ -57,6 +59,8 @@ const X = new Float32Array(N), Z = new Float32Array(N), H = new Float32Array(N),
     bends.push({ s0: s, s1: s + len, k });
     s += len + (highway ? 200 + r() * 300 : 80 + r() * 220);
   }
+  // a slow right-hand sweep along the Niagara Parkway so the falls slide across the view
+  bends.unshift({ s0: 380, s1: 980, k: -1 / 900 });
   let x = 0, zz = 0, h = 0;
   for (let i = 0; i < N; i++) {
     const si = i * STEP;

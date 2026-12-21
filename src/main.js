@@ -264,7 +264,7 @@ addEventListener('blur', () => pause());
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 
 function computeScore() {
-  const timeBonus = Math.max(0, Math.round((420 - G.finishTime) * 120));
+  const timeBonus = Math.max(0, Math.round((470 - G.finishTime) * 120));
   const placeBonus = [6000, 4000, 3000, 2200, 1500, 1000, 600, 300][G.place - 1] || 0;
   const total = G.knockPts + G.pickupPts + timeBonus + placeBonus;
   return { timeBonus, placeBonus, total };
@@ -373,7 +373,7 @@ $('resLbBtn').onclick = () => openLeaderboard();
 $('resMenuBtn').onclick = toMenu;
 $('shareBtn').onclick = async () => {
   if (!lastRun) return;
-  const text = `I drove Toronto → Vancouver in ${fmt(lastRun.time)}, finished ${ordinal(lastRun.place)} and knocked over ${lastRun.knocks} things in Double Double Dash! 🍁 Score: ${lastRun.score.toLocaleString()}`;
+  const text = `I drove Niagara Falls → Vancouver in ${fmt(lastRun.time)}, finished ${ordinal(lastRun.place)} and knocked over ${lastRun.knocks} things in Double Double! 🍁 Score: ${lastRun.score.toLocaleString()}`;
   try { if (navigator.share) await navigator.share({ text, url: location.href }); else { await navigator.clipboard.writeText(text + ' ' + location.href); popup('Copied to clipboard!', 'good'); } } catch { /* cancelled */ }
 };
 function syncToggles() {

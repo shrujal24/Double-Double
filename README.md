@@ -1,6 +1,6 @@
-# 🍁 Double Double Dash
+# 🍁 Double Double
 
-A cross-Canada arcade racer. Drive a **moose-antlered pickup truck** from **Toronto** (summer) through
+A cross-Canada arcade racer. Drive a **moose-antlered pickup truck** from **Niagara Falls** past the **Toronto** skyline (summer), through
 **Montréal** (fall) and **Calgary** (winter) to **Vancouver** (rainy spring), racing 7 rivals.
 
 - Knock over cones, cyclists, delivery riders, geese and raccoons for combo points.
@@ -16,7 +16,7 @@ All brand names in the game are parodies. Game ideas and future features are in 
 No build step and no installs. It's plain HTML + JavaScript with Three.js included in `vendor/`.
 
 ```bash
-cd double-double-dash
+cd double-double
 python3 -m http.server 8000
 # open http://localhost:8000
 ```
@@ -41,13 +41,13 @@ Any static host works. The easiest options are:
 
 - **Netlify Drop**: drag the folder onto https://app.netlify.com/drop.
 - **Firebase Hosting**: you need Firebase for the leaderboard anyway (see below). Run `npm i -g firebase-tools`, then `firebase init hosting` (public directory = `.`), then `firebase deploy`.
-- **GitHub Pages**: make the repo public, then Settings → Pages → Deploy from branch `main` / root. Pages on a private repo needs a paid GitHub plan.
+- **GitHub Pages**: repo Settings → Pages → Source "Deploy from a branch" → `main` / `(root)` → Save. The game appears at `https://shrujal24.github.io/double-double/` after a minute.
 
 ## Set up the online leaderboard (Google + X sign-in)
 
 Until you do this, the game keeps a leaderboard on each player's own device.
 
-1. Go to https://console.firebase.google.com and create a project (e.g. `double-double-dash`).
+1. Go to https://console.firebase.google.com and create a project (e.g. `double-double`).
 2. **Build → Authentication → Get started.** Under *Sign-in method*:
    - Enable **Google**.
    - Enable **Twitter**. It asks for an API key and secret. Create an app at https://developer.x.com, turn on
@@ -79,7 +79,7 @@ Everything is drawn in code, so the game runs with zero image files. To add your
 index.html            UI screens and HUD
 style.css             all styling (responsive)
 src/main.js           game loop, physics, camera, HUD, menus, post-processing
-src/track.js          the route (Toronto → Vancouver) and road maths
+src/track.js          the route (Niagara Falls → Vancouver) and road maths
 src/world.js          scenery, cities, seasons, landmarks, weather
 src/entities.js       rivals, traffic, cyclists, hazards, pickups
 src/models.js         low-poly 3D models (truck, buses, moose, CN Tower…)

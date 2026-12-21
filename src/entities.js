@@ -78,7 +78,20 @@ export class Entities {
         const roll = r();
         const side = r() < 0.5 ? -1 : 1;
         const lane = LANES[(r() * 4) | 0];
-        if (z.id === 'toronto') {
+        if (z.id === 'niagara') {
+          if (roll < 0.25) add('cyclist', s, side * BIKE_LANE_D, { vs: 4 + r() * 3, color: pick(r, ['#e63946', '#3a86ff', '#ffbe0b', '#2ec4b6']) });
+          else if (roll < 0.38) for (let i = 0; i < 5; i++) add('goose', s + i * 1.4, lane + (i % 2) * 1.2 - 0.6, { vd: 0.6 * side, honk: true });
+          else if (roll < 0.46) add('bus', s, LANES[(r() * 4) | 0], { vs: 11, color: '#c8102e', label: 'FALLS TOUR', brand: 'WEGO-ISH' });
+          else if (roll < 0.66) add(r() < 0.6 ? 'coffee' : 'timbits', s, lane);
+          else if (roll < 0.78) for (let i = 0; i < 4; i++) add('cone', s + i * 3, lane);
+          else if (roll < 0.86) add('courier', s, side * BIKE_LANE_D, { vs: 7, courier: pick(r, COURIERS) });
+        } else if (z.id === 'qew') {
+          if (roll < 0.3) add('bus', s, LANES[(r() * 4) | 0], { vs: 16, color: '#1f8a4c', label: 'GO 12', go: true });
+          else if (roll < 0.45) for (let i = 0; i < 5; i++) add('cone', s + i * 3, lane);
+          else if (roll < 0.6) add(r() < 0.6 ? 'coffee' : 'timbits', s, lane);
+          else if (roll < 0.7) for (let i = 0; i < 5; i++) add('goose', s + i * 1.4, lane + (i % 2) * 1.2 - 0.6, { vd: 0.6 * side, honk: true });
+          s += 15;
+        } else if (z.id === 'toronto') {
           if (roll < 0.25) add('cyclist', s, side * BIKE_LANE_D, { vs: 5 + r() * 3, color: pick(r, ['#e63946', '#3a86ff', '#ffbe0b']) });
           else if (roll < 0.45) add('courier', s, side * BIKE_LANE_D, { vs: 7 + r() * 3, courier: pick(r, COURIERS) });
           else if (roll < 0.53) add('raccoon', s, -side * 12.5, { vd: side * (5 + r() * 2), trigger: 45 });

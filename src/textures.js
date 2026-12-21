@@ -204,3 +204,36 @@ export function labelTexture(text, color = '#fff', bg = 'rgba(0,0,0,0.55)') {
   cache.set(key, t);
   return t;
 }
+
+// Falling water: bright vertical streaks, scrolls downward
+export function waterfallTexture() {
+  if (cache.has('falls')) return cache.get('falls');
+  const [c, g] = canvas(256, 256);
+  const gr = g.createLinearGradient(0, 0, 0, 256);
+  gr.addColorStop(0, '#e6fbf2'); gr.addColorStop(0.5, '#b9e8dc'); gr.addColorStop(1, '#d6f4ff');
+  g.fillStyle = gr; g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 260; i++) {
+    const x = Math.random() * 256, w = 1 + Math.random() * 4, y = Math.random() * 256, h = 30 + Math.random() * 120;
+    g.fillStyle = Math.random() < 0.6 ? `rgba(255,255,255,${0.45 + Math.random() * 0.5})` : `rgba(40,140,130,${0.3 + Math.random() * 0.35})`;
+    g.fillRect(x, y, w, h); g.fillRect(x, y - 256, w, h);
+  }
+  const t = tex(c, true);
+  cache.set('falls', t);
+  return t;
+}
+// River surface: deep teal-blue with drifting foam ripples
+export function riverTexture(base = '#2a7ea3', foam = 'rgba(255,255,255,0.35)') {
+  const key = 'river' + base;
+  if (cache.has(key)) return cache.get(key);
+  const [c, g] = canvas(256, 256);
+  g.fillStyle = base; g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 90; i++) {
+    g.strokeStyle = Math.random() < 0.7 ? foam : 'rgba(10,60,90,0.25)';
+    g.lineWidth = 1 + Math.random() * 2.5;
+    const x = Math.random() * 256, y = Math.random() * 256, l = 10 + Math.random() * 40;
+    g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + l / 2, y - 4, x + l, y); g.stroke();
+  }
+  const t = tex(c, true);
+  cache.set(key, t);
+  return t;
+}

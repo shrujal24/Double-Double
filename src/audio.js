@@ -81,6 +81,8 @@ export class Audio {
     if (!this.ctx || !playing) return;
     const c = this.ctx;
     const songs = {
+      niagara: { bpm: 128, root: 0, scale: [0, 4, 7, 12, 11, 7, 4, 2] },
+      qew: { bpm: 130, root: 2, scale: [0, 4, 7, 9, 12, 9, 7, 4] },
       toronto: { bpm: 132, root: 0, scale: [0, 4, 7, 9, 12, 9, 7, 4] },
       hwy401: { bpm: 126, root: 2, scale: [0, 4, 7, 12, 7, 4, 2, 4] },
       montreal: { bpm: 124, root: 5, scale: [0, 3, 7, 10, 12, 10, 7, 3] },

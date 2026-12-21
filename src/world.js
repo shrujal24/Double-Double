@@ -1,11 +1,14 @@
 // Scenery: road, sidewalks, buildings, shops, trees, landmarks, sky, weather.
 import * as THREE from 'three';
 import { ZONES, zoneAt, frame, toWorld, rng, ROAD_HALF, START_S, FINISH_S, TOTAL } from './track.js';
-import { chevronTexture, roadTexture, curbTexture, sidewalkTexture, facadeTexture, signTexture, checkerTexture, dotTexture, leafSpriteTexture } from './textures.js';
+import { riverTexture, chevronTexture, roadTexture, curbTexture, sidewalkTexture, facadeTexture, signTexture, checkerTexture, dotTexture, leafSpriteTexture } from './textures.js';
 import * as M from './models.js';
 
 // ---------- Themes ----------
 export const THEMES = {
+  niagara:   { sky: '#4fb0ea', horizon: '#fde9c6', fog: '#d6ebf3', ground: '#7fbf55', light: 1.3, tree: 'summer', walk: '#d9cdb8', curb: ['#c8102e', '#f4f1e6'], road: 'summer', weather: null, park: true,
+               walls: ['#e9e2d0', '#8ca7b8', '#cfd8dc'], wins: ['#2d5b73', '#30475e'], people: 'summer' },
+  qew:       { sky: '#56b3e9', horizon: '#fde9c6', fog: '#d4e8ef', ground: '#86bb5c', light: 1.25, tree: 'summer', road: 'summer', weather: null, highway: true },
   toronto:   { sky: '#5fb7ec', horizon: '#fde7c0', fog: '#cfe6f0', ground: '#8dbb5f', light: 1.25, tree: 'summer', walk: '#cdbba7', curb: ['#d62828', '#f4f1e6'], road: 'summer', weather: null,
                walls: ['#c96f4a', '#e3c9a8', '#8ca7b8', '#d9a441', '#6b7b8c', '#b85c38', '#e9e2d0'], wins: ['#30475e', '#2d4059'], people: 'summer' },
   hwy401:    { sky: '#6dbde8', horizon: '#fbe9c8', fog: '#d4e8ee', ground: '#8dbb5f', light: 1.2, tree: 'summer', road: 'summer', weather: null, highway: true },
@@ -45,6 +48,7 @@ const SHOPS = {
   ],
 };
 const BILLBOARDS = {
+  qew: [[['Toronto', '45 km'], '#1b6e3a', '#fff'], [['GO Train', 'Every 15 min-ish'], '#1f8a4c', '#fff'], [['CN Tower', 'Next exit'], '#1c3f94', '#fff'], [['Sorry for the', 'construction!'], '#ff6a00', '#111']],
   hwy401: [[['Montréal', '120 km'], '#1b6e3a', '#fff'], [['BIENVENUE', 'AU QUÉBEC'], '#1a5fb4', '#fff'], [['Next Tim Hortz', '2 km'], '#b4121b', '#fff'], [['Sorry for the', 'construction!'], '#ff6a00', '#111'], [['401 Traffic', 'Since 1968'], '#ffd23f', '#111']],
   prairies: [[['Saskatchewan', 'Land of Living Skies'], '#1b6e3a', '#fff'], [['Calgary', 'Still 800 km'], '#1b6e3a', '#fff'], [['It\'s flat, eh?'], '#ffd23f', '#111'], [['Wheat.', 'That\'s it.'], '#d9b24c', '#3b2f2f'], [['Manitobaa', 'Friendly!'], '#1c3f94', '#fff']],
   rockies: [[['Banff', 'National Park'], '#5b3a1e', '#f2c14e'], [['Lake Louise', '10 km'], '#1b6e3a', '#fff'], [['Watch for', 'MOOSE'], '#ffd23f', '#111'], [['Vancouver', '300 km'], '#1b6e3a', '#fff'], [['Chains Required', '(lol)'], '#1a5fb4', '#fff']],
@@ -52,10 +56,22 @@ const BILLBOARDS = {
 
 // Landmarks: [zone, offset s into zone, side d, builder, scale]
 const LANDMARKS = [
-  ['toronto', 180, -120, M.cnTower, 1], ['toronto', 520, 150, M.domeStadium, 1], ['toronto', 1300, -260, M.rollerCoaster, 1.3],
-  ['toronto', 2350, 170, M.waterfall, 1], ['toronto', 2900, -140, M.cnTower, 0.6],
+  // [zone, metres into zone, side offset d, builder, scale, {rot, view, behind}]
+  ['niagara', 480, -175, M.niagaraFalls, 1.3, { faceS: 60, view: 1800, behind: 900 }],
+  ['niagara', 300, 70, M.ferrisWheel, 1, { rot: -Math.PI / 2 }],
+  ['niagara', 700, 150, M.skylonTower, 1.1, { view: 2200 }],
+  ['niagara', 150, 32, () => M.bigSign(['Clifton Hilarious', 'Wax Museum · Fudge · Arcade'], '#8338ec', '#ffd23f', 16), 1, { rot: -2.2 }],
+  ['niagara', 560, 32, () => M.bigSign(['Niagara Parkway', 'Toronto 130 km'], '#1b6e3a', '#fff', 14), 1, { rot: -2.2 }],
+  ['niagara', 880, 34, () => M.bigSign(['Honeymoon Capital', 'of the World!'], '#e63946', '#fff', 15), 1, { rot: -2.2 }],
+  ['qew', 100, 260, M.torontoSkyline, 1, { view: 4200, behind: 300, rot: Math.PI }],
+  ['toronto', 520, 150, M.domeStadium, 1], ['toronto', 1300, -260, M.rollerCoaster, 1.3],
+  ['toronto', 2000, 140, M.cnTower, 0.75],
   ['montreal', 250, -220, M.mountRoyal, 1], ['montreal', 1250, 200, M.olympicTower, 1], ['montreal', 1900, -110, M.basilica, 1.2], ['montreal', 2600, 240, M.mountRoyal, 0.9],
   ['prairies', 250, 90, M.grainElevator, 1.3], ['prairies', 650, -110, () => M.grainElevator('MANITOBAA'), 1.3],
+  ['calgary', 500, 140, M.calgaryTower, 1], ['calgary', 1400, -160, M.saddledome, 1],
+  ['calgary', 1900, 110, M.pumpjack, 1.5], ['calgary', 1980, 130, M.pumpjack, 1.5],
+  ['rockies', 600, 130, () => M.lake('#2ec4b6', 220, 140), 1],
+  ['vancouver', 700, 180, M.geoDome, 1], ['vancouver', 1300, -260, M.suspensionBridge, 1.1],
   ['vancouver', 1500, -60, (r) => M.cherryPark(r), 1], ['vancouver', 2000, 32, M.steamClock, 1.2], ['vancouver', 2600, 170, M.sailsPier, 1.2],
   ['vancouver', 2700, 300, () => M.lake('#2f6f8f', 600, 400), 1],
 ];
@@ -68,9 +84,9 @@ export class World {
     this.scene = scene;
     this.q = quality;
     this.chunks = new Map();
-    this.landmarks = LANDMARKS.map(([zid, off, d, build, scale], i) => {
+    this.landmarks = LANDMARKS.map(([zid, off, d, build, scale, o = {}], i) => {
       const z = ZONES.find((zz) => zz.id === zid);
-      return { s: z.start + off, d, build, scale, seed: 77 + i, obj: null };
+      return { s: z.start + off, d, build, scale, seed: 77 + i, obj: null, rot: o.rot ?? Math.PI, view: o.view ?? 1500, behind: o.behind ?? 500, faceS: o.faceS };
     });
     this.walkers = [];
     this.roadMat = new Map();
@@ -106,6 +122,12 @@ export class World {
       this.clouds.add(c);
     }
     this.scene.add(this.clouds);
+    // sun disc with a soft glow
+    const glow = new THREE.SpriteMaterial({ map: dotTexture(), color: '#fff2c4', transparent: true, opacity: 0.9, depthWrite: false, fog: false, blending: THREE.AdditiveBlending });
+    this.sun = new THREE.Sprite(glow); this.sun.scale.set(420, 420, 1);
+    this.sunCore = new THREE.Sprite(new THREE.SpriteMaterial({ map: dotTexture(), color: '#ffffff', depthWrite: false, fog: false }));
+    this.sunCore.scale.set(90, 90, 1);
+    this.scene.add(this.sun, this.sunCore);
   }
 
   // Distant mountain range on the horizon. It follows the camera like the sky, so it never gets close.
@@ -190,7 +212,7 @@ export class World {
         g.add(ch);
       }
     }
-    if (city) {
+    if (city && !th.park) {
       const wm = this.getMat('walk' + th.walk, () => new THREE.MeshLambertMaterial({ map: sidewalkTexture(th.walk) }));
       g.add(this.ribbon(s0, s1, -ROAD_HALF - 6, -ROAD_HALF - 0.6, 0.16, wm, 6, false, 6));
       g.add(this.ribbon(s0, s1, ROAD_HALF + 0.6, ROAD_HALF + 6, 0.16, wm, 6, false, 6));
@@ -207,8 +229,42 @@ export class World {
       }
     }
 
+    // Niagara Parkway: river and stone wall on the left, parkland, flowers and hotels on the right
+    if (th.park) {
+      const rm = this.getMat('river', () => {
+        const t = riverTexture('#2a7ea3').clone(); t.needsUpdate = true; t.repeat.set(1, 1);
+        this.riverTex = t;
+        return new THREE.MeshLambertMaterial({ map: t });
+      });
+      g.add(this.ribbon(s0, s1, -420, -ROAD_HALF - 7, -0.08, rm, 1, false, 40));
+      const wm = this.getMat('stonewall', () => new THREE.MeshLambertMaterial({ color: '#cbbf9f', flatShading: true }));
+      for (let s = s0; s < s1; s += 6) {
+        const w = M.box(g, 0.9, 1.1, 6.05, '', 0, 0.55, 0, { material: wm }); this.place(w, s + 3, -ROAD_HALF - 6.6, 0);
+        const cap = M.box(g, 1.2, 0.2, 6.05, '#e8dfc8', 0, 1.15, 0); this.place(cap, s + 3, -ROAD_HALF - 6.6, 0);
+      }
+      for (let s = s0 + 5; s < s1; s += 24) {
+        const l = M.lampPost('#1d3b2a'); this.place(l, s, -ROAD_HALF - 5.6, -Math.PI / 2); g.add(l);
+        const bk = M.sph(g, 0.6, '#ff5d8f', 0, 4.2, 0, { ico: true }); this.place(bk, s, -ROAD_HALF - 5.6, 0); bk.position.y = 4.0;
+      }
+      for (let s = s0 + r() * 8; s < s1; s += 9 + r() * 7) {
+        if (r() < 0.55) { const t = M.tree(r() < 0.75 ? 'summer' : 'pine', r); t.scale.setScalar(1.3 + r() * 0.6); this.place(t, s, ROAD_HALF + 8 + r() * 30, r() * 6); g.add(t); }
+        if (r() < 0.5) { const p = M.planter(r, 'toronto'); p.scale.set(1.6, 1, 1.6); this.place(p, s, ROAD_HALF + 4.5, 0); g.add(p); }
+      }
+      // Fallsview hotels and casino towers set back on the right
+      if (ci % 3 === 0 && ci > 4) for (let i = 0; i < 1; i++) {
+        const h = 40 + r() * 70, w = 22 + r() * 14;
+        const ftex = facadeTexture(['#e9e2d0', '#cfd8dc', '#d8c3a5'][(r() * 3) | 0], '#2d5b73', 20, 8, 1);
+        const b = new THREE.Mesh(M.GEO.BOX, this.getMat('hotel' + ftex.uuid, () => new THREE.MeshLambertMaterial({ map: ftex })));
+        b.scale.set(w, h, 20); b.position.y = h / 2; b.castShadow = true;
+        this.place(b, s0 + 15 + i * 30, ROAD_HALF + 110 + r() * 60, -Math.PI / 2); g.add(b);
+      }
+      // the sidewalk on the right
+      const wk = this.getMat('walk' + th.walk, () => new THREE.MeshLambertMaterial({ map: sidewalkTexture(th.walk) }));
+      g.add(this.ribbon(s0, s1, ROAD_HALF + 0.8, ROAD_HALF + 4, 0.16, wk, 6, false, 6));
+      g.add(this.ribbon(s0, s1, -ROAD_HALF - 7.2, -ROAD_HALF - 0.8, 0.16, wk, 6, false, 6));
+    }
     // Buildings & shops
-    if (city) {
+    if (city && !th.park) {
       for (const side of [-1, 1]) {
         let s = s0 + r() * 4;
         while (s < s1 - 6) {
@@ -282,7 +338,7 @@ export class World {
         this.walkers.push(w);
         (g.userData.walkers ||= []).push(w);
       }
-    } else {
+    } else if (!th.park) {
       // Highway: trees, fields, billboards
       for (let s = s0 + r() * 6; s < s1; s += 6 + r() * 10) for (const side of [-1, 1]) {
         if (r() < 0.6) {
@@ -305,9 +361,9 @@ export class World {
     }
 
     // Start / finish / welcome gates
-    if (START_S >= s0 && START_S < s1) g.add(this.gate(START_S, ['START · TORONTO'], '#c8102e', '#fff', true));
+    if (START_S >= s0 && START_S < s1) g.add(this.gate(START_S, ['START · NIAGARA FALLS'], '#c8102e', '#fff', true));
     if (FINISH_S >= s0 && FINISH_S < s1) g.add(this.gate(FINISH_S, ['FINISH · VANCOUVER'], '#111', '#fff', true));
-    for (const z of ZONES) if (z.city && z.id !== 'toronto' && z.start >= s0 && z.start < s1) g.add(this.gate(z.start + 5, [z.welcome.toUpperCase()], '#c8102e', '#fff', false));
+    for (const z of ZONES) if (z.city && z.id !== 'niagara' && z.start >= s0 && z.start < s1) g.add(this.gate(z.start + 5, [z.welcome.toUpperCase()], '#c8102e', '#fff', false));
 
     this.scene.add(g);
     return g;
@@ -420,16 +476,20 @@ export class World {
     for (let ci = c0; ci <= c1 && built < 3; ci++) if (!this.chunks.has(ci) && ci * CH < TOTAL) { this.chunks.set(ci, this.buildChunk(ci)); built++; }
 
     for (const l of this.landmarks) {
-      const near = l.s > s - 500 && l.s < s + 1500;
+      const near = l.s > s - l.behind && l.s < s + l.view;
       if (near && !l.obj) {
         l.obj = l.build(rng(l.seed));
         l.obj.scale.setScalar(l.scale);
-        this.place(l.obj, l.s, l.d, Math.PI);
+        l.obj.traverse((o) => { if (o.isMesh) o.receiveShadow = true; });
+        this.place(l.obj, l.s, l.d, l.rot);
+        if (l.faceS !== undefined) { const t = toWorld(l.faceS, 0); l.obj.rotation.y = Math.atan2(t.x - l.obj.position.x, t.z - l.obj.position.z); }
         this.scene.add(l.obj);
       } else if (!near && l.obj) { this.scene.remove(l.obj); l.obj = null; }
       if (l.obj && l.obj.userData.beam) l.obj.userData.beam.rotation.x = Math.sin(this.time * 1.5) * 0.25;
+      if (l.obj && l.obj.userData.update) l.obj.userData.update(this.time);
     }
 
+    if (this.riverTex) this.riverTex.offset.y = (-this.time * 0.12) % 1;
     for (const w of this.walkers) {
       w.s += w.v * dt;
       const p = toWorld(w.s, w.d);
@@ -462,6 +522,9 @@ export class World {
       this.backdropMats[2].color.copy(this.env.fog).lerp(new THREE.Color('#8a9ab0'), 0.3);
     }
     this.clouds.position.set(camera.position.x, 0, camera.position.z);
+    this.sun.position.set(camera.position.x + 700, 520, camera.position.z + 440);
+    this.sunCore.position.copy(this.sun.position);
+    this.sun.material.opacity = Math.min(1, this.env.light - 0.3);
     this.ground.position.x = camera.position.x; this.ground.position.z = camera.position.z;
 
     // weather

@@ -1,6 +1,6 @@
 // Low-poly models built from simple shapes. Everything faces +Z (forward) and sits on y = 0.
 import * as THREE from 'three';
-import { signTexture, labelTexture } from './textures.js';
+import { signTexture, labelTexture, waterfallTexture, riverTexture, dotTexture } from './textures.js';
 
 const matCache = new Map();
 export function mat(color, opts = {}) {
@@ -552,3 +552,178 @@ export function lake(color = '#2ec4b6', w = 200, d = 120) {
 }
 
 export { ROOF };
+
+// ---------- Niagara Falls set piece ----------
+
+export function niagaraFalls() {
+  const g = new THREE.Group();
+  const H = 58, R = 95;
+  const fallsTex = waterfallTexture();
+  const fallMat = new THREE.MeshBasicMaterial({ map: fallsTex, side: THREE.DoubleSide, fog: false });
+  const nf = (c) => new THREE.MeshLambertMaterial({ color: c, flatShading: true, fog: false });
+  const rock = nf('#8a8070'), rockDark = nf('#6d655a'), grass = nf('#6aaa4c');
+  // Horseshoe curtain (concave side faces the viewer at +z)
+  const arcGeo = new THREE.CylinderGeometry(R, R * 0.94, H, 48, 1, true, Math.PI * 0.56, Math.PI * 0.88);
+  const curtain = new THREE.Mesh(arcGeo, fallMat);
+  curtain.position.y = H / 2;
+  fallsTex.repeat.set(6, 1);
+  g.add(curtain);
+  // white foam lip along the top edge
+  const lipGeo = new THREE.TorusGeometry(R, 1.6, 6, 48, Math.PI * 0.88);
+  lipGeo.rotateZ(Math.PI * 0.06); lipGeo.rotateX(-Math.PI / 2);
+  const lip = new THREE.Mesh(lipGeo, new THREE.MeshBasicMaterial({ color: '#ffffff', fog: true }));
+  lip.position.y = H;
+  g.add(lip);
+  // upper river behind the brink
+  const upTex = riverTexture('#3592b8', 'rgba(255,255,255,0.5)').clone(); upTex.needsUpdate = true; upTex.repeat.set(6, 4);
+  const upper = new THREE.Mesh(new THREE.PlaneGeometry(420, 260), new THREE.MeshLambertMaterial({ map: upTex, fog: false }));
+  upper.rotation.x = -Math.PI / 2; upper.position.set(0, H - 0.5, -R - 125);
+  g.add(upper);
+  // cliffs on both sides of the horseshoe and a rocky rim
+  for (const sx of [-1, 1]) {
+    box(g, 50, H + 2, 50, '', sx * (R + 12), H / 2, -R * 0.95, { material: rock });
+    box(g, 50, 3, 50, '', sx * (R + 12), H + 2, -R * 0.95, { material: grass });
+    for (let i = 0; i < 6; i++) box(g, 8 + i * 2, 6, 8, '', sx * (R - 5 + i * 3), 2 + (i % 3), -R * 0.1 + i * 6, { material: rockDark, ry: i });
+  }
+  box(g, 2 * R + 140, 10, 20, '', 0, H - 4, -R - 8, { material: rock });
+  // trees on top of the cliffs
+  const r = Math.random;
+  for (let i = 0; i < 22; i++) { const t = tree(i % 3 ? 'summer' : 'pine', r); t.scale.setScalar(2.2); t.position.set((r() < 0.5 ? -1 : 1) * (R + 10 + r() * 70), H + 2, -R * 0.55 + (r() - 0.5) * 60); g.add(t); }
+  // basin water in front
+  const basinTex = riverTexture('#2a7ea3').clone(); basinTex.needsUpdate = true; basinTex.repeat.set(6, 4);
+  const basin = new THREE.Mesh(new THREE.PlaneGeometry(300, 180), new THREE.MeshLambertMaterial({ map: basinTex, fog: false }));
+  basin.rotation.x = -Math.PI / 2; basin.position.set(0, -0.12, 10);
+  g.add(basin);
+  // foam where the water hits
+  const foamMat = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.85, fog: false });
+  for (let i = 0; i < 26; i++) { const a = Math.PI * (0.58 + (i / 25) * 0.84); const m = new THREE.Mesh(GEO.SPH, foamMat); m.scale.set(16, 5, 12); m.position.set(Math.sin(a) * (R - 4), 1, Math.cos(a) * (R - 4)); g.add(m); }
+  // mist clouds rising from the base
+  const mistMat = new THREE.SpriteMaterial({ map: dotTexture(), color: '#ffffff', transparent: true, opacity: 0.5, depthWrite: false, fog: false });
+  const mist = [];
+  for (let i = 0; i < 46; i++) {
+    const sp = new THREE.Sprite(mistMat.clone());
+    const a = Math.PI * (0.6 + Math.random() * 0.8);
+    sp.userData = { x: Math.sin(a) * (R - 15), z: Math.cos(a) * (R - 15) + 10, ph: Math.random(), sp: 0.08 + Math.random() * 0.08 };
+    g.add(sp); mist.push(sp);
+  }
+  // rainbow
+  const bows = ['#ff4d4d', '#ff9f1c', '#ffe066', '#7bd389', '#4dabf7', '#7c6cf2'];
+  bows.forEach((c, i) => {
+    const t = new THREE.Mesh(new THREE.TorusGeometry(60 - i * 1.6, 0.8, 4, 40, Math.PI), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.32, depthWrite: false, fog: false }));
+    t.position.set(-10, 4, 40); t.rotation.y = 0.35;
+    g.add(t);
+  });
+  // Mist Maiden tour boat
+  const boat = new THREE.Group();
+  box(boat, 7, 2, 18, '#1f5fa8', 0, 1, 0);
+  box(boat, 6.4, 2.4, 11, '#f4f4f0', 0, 3.2, -1);
+  box(boat, 6.8, 0.4, 13, '#1f5fa8', 0, 4.6, -1);
+  for (let i = 0; i < 10; i++) { const p = new THREE.Group(); box(p, 0.6, 1.1, 0.5, '#3b82f6', 0, 0.55, 0); sph(p, 0.25, '#e0ac69', 0, 1.3, 0); p.position.set(-2.4 + (i % 5) * 1.2, 4.8, -5 + Math.floor(i / 5) * 6); boat.add(p); }
+  sign(boat, ['MIST MAIDEN'], '#1f5fa8', '#fff', 6, 3.42, 2.2, 0, Math.PI / 2);
+  boat.position.set(-30, 0, 30);
+  g.add(boat);
+  // American-side straight falls off to the left
+  const am = new THREE.Group();
+  const amTex = waterfallTexture().clone(); amTex.needsUpdate = true; amTex.repeat.set(4, 1);
+  const amMat = new THREE.MeshBasicMaterial({ map: amTex, side: THREE.DoubleSide, fog: false });
+  const amCurtain = new THREE.Mesh(new THREE.PlaneGeometry(150, 34), amMat); amCurtain.position.y = 17; am.add(amCurtain);
+  box(am, 160, 36, 40, '', 0, 18, -21, { material: rock });
+  box(am, 160, 3, 40, '', 0, 36, -21, { material: grass });
+  for (let i = 0; i < 12; i++) box(am, 10, 5, 8, '', -70 + i * 13, 2.5, 4, { material: rockDark, ry: i });
+  am.position.set(-R - 210, 0, 50); am.rotation.y = 0.5;
+  g.add(am);
+
+  g.userData.update = (t) => {
+    fallsTex.offset.y = (t * 0.55) % 1;
+    amTex.offset.y = (t * 0.5) % 1;
+    upTex.offset.y = (-t * 0.05) % 1;
+    basinTex.offset.y = (t * 0.03) % 1;
+    for (const m of mist) {
+      const u = m.userData; const k = (t * u.sp + u.ph) % 1;
+      m.position.set(u.x + Math.sin(t * 0.3 + u.ph * 6) * 6, 4 + k * 60, u.z + k * 25);
+      const s = 18 + k * 50; m.scale.set(s, s, 1);
+      m.material.opacity = 0.55 * Math.sin(k * Math.PI);
+    }
+    boat.position.x = -30 + Math.sin(t * 0.08) * 40;
+    boat.position.y = Math.sin(t * 1.3) * 0.25;
+    boat.rotation.y = Math.cos(t * 0.08) > 0 ? -0.6 : 2.5;
+  };
+  return g;
+}
+
+export function skylonTower() {
+  const g = new THREE.Group();
+  box(g, 7, 130, 7, '#d8d2c4', 0, 65, 0);
+  for (const sx of [-1, 1]) { box(g, 2.2, 3.5, 2.2, '#ffc93c', sx * 4.6, 40 + sx * 25, 0); box(g, 0.6, 128, 0.6, '#999', sx * 4.6, 64, 0); }
+  cyl(g, 16, 6, '#d8d2c4', 0, 132, 0);
+  cyl(g, 17, 4, '#3d5a73', 0, 137, 0);
+  cyl(g, 14, 4, '#d8d2c4', 0, 141, 0);
+  cone(g, 6, 8, '#d8d2c4', 0, 147, 0);
+  cyl(g, 14, 8, '#cfc8b8', 0, 4, 0);
+  return g;
+}
+export function ferrisWheel() {
+  const g = new THREE.Group();
+  const wheel = new THREE.Group(); wheel.position.y = 30; g.add(wheel);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(26, 0.7, 6, 40), mat('#f4f1e6')); wheel.add(rim);
+  const colors = ['#e63946', '#ffbe0b', '#3a86ff', '#2ec4b6', '#ff6b9d', '#8338ec'];
+  const cars = [];
+  for (let i = 0; i < 18; i++) {
+    const a = (i / 18) * Math.PI * 2;
+    const sp = box(wheel, 0.4, 26, 0.4, '#f4f1e6', Math.cos(a) * 13, Math.sin(a) * 13, 0); sp.rotation.z = a - Math.PI / 2;
+    const c = box(g, 3, 3.4, 3, colors[i % colors.length], 0, 0, 0); cars.push([c, a]);
+  }
+  for (const sx of [-1, 1]) box(g, 1.2, 34, 1.2, '#d8d8d8', 0, 15, sx * 5, { rx: sx * -0.18 });
+  box(g, 12, 3, 16, '#13293d', 0, 1.5, 0);
+  g.userData.update = (t) => {
+    wheel.rotation.z = t * 0.08;
+    for (const [c, a] of cars) { const b = a + t * 0.08; c.position.set(Math.cos(b) * 26, 30 + Math.sin(b) * 26 - 2, 0); }
+  };
+  return g;
+}
+export function bigSign(lines, bg, fg, w = 18) {
+  const g = new THREE.Group();
+  box(g, 0.6, 9, 0.6, '#444', -w * 0.35, 4.5, 0); box(g, 0.6, 9, 0.6, '#444', w * 0.35, 4.5, 0);
+  sign(g, lines, bg, fg, w, 0, 9 + w * 0.12, 0.35, 0, { w: 512, h: 192, border: '#ffffff' });
+  return g;
+}
+
+// Toronto skyline seen across the lake / from the QEW: CN Tower, dome stadium and glass towers.
+// Uses fog-free materials with a little haze mixed in so it reads from kilometres away.
+export function torontoSkyline(r = Math.random) {
+  const g = new THREE.Group();
+  const haze = new THREE.Color('#cfe3ee');
+  const hm = (c, k = 0.3) => new THREE.MeshLambertMaterial({ color: new THREE.Color(c).lerp(haze, k), fog: false, flatShading: true });
+  const glass = ['#4f7f9a', '#3e6f8a', '#6a95ad', '#2f5d78', '#8fb3c6', '#5b7c8a', '#c9c2b2', '#d8d2c4', '#2c4a5e'];
+  const towers = [];
+  for (let i = 0; i < 46; i++) {
+    const x = (r() - 0.5) * 520, z = (r() - 0.5) * 160 - 30;
+    if (Math.abs(x - 40) < 30 && Math.abs(z) < 40) continue; // leave room for the CN Tower
+    const h = 40 + Math.pow(r(), 1.6) * 230, w = 18 + r() * 22, d = 18 + r() * 22;
+    const m = new THREE.Mesh(GEO.BOX, hm(glass[(r() * glass.length) | 0], 0.15 + Math.abs(z) / 600));
+    m.scale.set(w, h, d); m.position.set(x, h / 2, z);
+    g.add(m); towers.push(m);
+    // window bands
+    if (r() < 0.6) { const b = new THREE.Mesh(GEO.BOX, hm('#e9f2f6', 0.2)); b.scale.set(w + 0.4, 1.2, d + 0.4); for (let y = 8; y < h - 4; y += 14) { const c = b.clone(); c.position.set(x, y, z); g.add(c); } }
+    if (r() < 0.3) { const t = new THREE.Mesh(GEO.BOX, hm('#9aa8b2', 0.3)); t.scale.set(w * 0.5, 8, d * 0.5); t.position.set(x, h + 4, z); g.add(t); }
+  }
+  // CN Tower (553 m) in the middle of the skyline
+  const cn = new THREE.Group(); cn.position.set(40, 0, 0); g.add(cn);
+  const concrete = hm('#e2dcd2', 0.12), pod = hm('#c9c2b6', 0.1), glassBand = hm('#4a6b85', 0.1), red = hm('#e63946', 0.05);
+  const C = (rad, h, m, y, seg = 6) => { const c = new THREE.Mesh(new THREE.CylinderGeometry(rad, rad * 1.04, h, seg), m); c.position.y = y; cn.add(c); return c; };
+  for (let i = 0; i < 3; i++) { const leg = new THREE.Mesh(GEO.BOX, concrete); leg.scale.set(4, 330, 7); const a = i * 2.094; leg.position.set(Math.sin(a) * 6, 165, Math.cos(a) * 6); leg.rotation.y = a; cn.add(leg); }
+  C(7, 340, concrete, 170);
+  C(4.2, 110, concrete, 395);
+  const ring = new THREE.Mesh(new THREE.CylinderGeometry(22, 18, 12, 24), pod); ring.position.y = 345; cn.add(ring);
+  const ringG = new THREE.Mesh(new THREE.CylinderGeometry(23, 22, 6, 24), glassBand); ringG.position.y = 342; cn.add(ringG);
+  const top = new THREE.Mesh(new THREE.CylinderGeometry(15, 22, 10, 24), pod); top.position.y = 356; cn.add(top);
+  const sp = new THREE.Mesh(new THREE.CylinderGeometry(7, 7, 8, 16), pod); sp.position.y = 450; cn.add(sp);
+  const ant = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 2.5, 100, 8), concrete); ant.position.y = 503; cn.add(ant);
+  const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.8, 8, 6), red); tip.position.y = 556; cn.add(tip);
+  // Dome stadium beside it
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(55, 24, 10, 0, Math.PI * 2, 0, Math.PI / 2), hm('#ecebe6', 0.15));
+  dome.scale.y = 0.45; dome.position.set(110, 26, 30); g.add(dome);
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(57, 57, 26, 24), hm('#c9c2b6', 0.15)); base.position.set(110, 13, 30); g.add(base);
+  // lakefront: water in front of the skyline
+  return g;
+}
