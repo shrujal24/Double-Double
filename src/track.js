@@ -8,10 +8,10 @@ export const LANES = [-6.6, -2.2, 2.2, 6.6];
 
 // Zones, in order. `city` zones get a welcome banner.
 export const ZONES = [
-  { id: 'niagara',   city: 'Niagara Falls', welcome: 'Welcome to Niagara Falls', sub: 'Ontario · Summer',        len: 1100 },
-  { id: 'qew',       road: 'QEW to Toronto',                                                                        len: 500 },
   { id: 'toronto',   city: 'Toronto',   welcome: 'Welcome to Toronto',      sub: 'The 6ix · Summer',          len: 2800 },
-  { id: 'hwy401',    road: 'Highway 401 East',                                                                     len: 800 },
+  { id: 'qew',       road: 'QEW to Niagara Falls',                                                                  len: 500 },
+  { id: 'niagara',   city: 'Niagara Falls', welcome: 'Welcome to Niagara Falls', sub: 'Ontario · Summer',        len: 1100 },
+  { id: 'hwy401',    road: 'QEW & Highway 401 East to Montréal',                                                    len: 800 },
   { id: 'montreal',  city: 'Montréal',  welcome: 'Bienvenue à Montréal',     sub: 'Welcome to Montreal · Fall', len: 3000 },
   { id: 'prairies',  road: 'Trans-Canada Highway · The Prairies',                                                  len: 1000 },
   { id: 'calgary',   city: 'Calgary',   welcome: 'Welcome to Calgary',       sub: 'Cowtown · Winter',          len: 3000 },
@@ -48,9 +48,11 @@ const X = new Float32Array(N), Z = new Float32Array(N), H = new Float32Array(N),
 (function build() {
   const r = rng(2026);
   const bends = [];
-  let s = 1150;
+  const nz = ZONES.find((z) => z.id === 'niagara');
+  let s = 320; // downtown start: a straight run past the terminal first
   while (s < TOTAL - 300) {
     const z = zoneAt(s);
+    if (s + 600 > nz.start && s < nz.end) { s = nz.end + 20; continue; } // the Parkway gets its own sweep
     const highway = !z.city;
     const len = highway ? 260 + r() * 260 : 120 + r() * 200;
     const sharp = !highway && r() < 0.25;
@@ -60,7 +62,8 @@ const X = new Float32Array(N), Z = new Float32Array(N), H = new Float32Array(N),
     s += len + (highway ? 200 + r() * 300 : 80 + r() * 220);
   }
   // a slow right-hand sweep along the Niagara Parkway so the falls slide across the view
-  bends.unshift({ s0: 380, s1: 980, k: -1 / 900 });
+  bends.push({ s0: nz.start + 300, s1: nz.start + 900, k: -1 / 900 });
+  bends.sort((a, b) => a.s0 - b.s0);
   let x = 0, zz = 0, h = 0;
   for (let i = 0; i < N; i++) {
     const si = i * STEP;

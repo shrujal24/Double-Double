@@ -1240,6 +1240,48 @@ def lanterns():
     _lantern('lantern_van', 'banner_van.jpg')
 
 
+
+def twist_towers():
+    """Two curvy 'Marilyn'-style condo towers: elliptical white balcony slabs twisting floor by floor."""
+    reset(); common_mats(); prop_mats()
+    mat('slab', (0.93, 0.93, 0.9), rough=0.5)
+    mat('tower_glass', (0.25, 0.42, 0.55), rough=0.08, metal=0.6)
+    for (ox, oy, floors, ph) in ((-22, 0, 50, 0.0), (22, 12, 56, 1.2)):
+        H = floors * 3.0
+        cyl(ox, oy, H / 2, 10.5, H, 'tower_glass', verts=24)
+        for f in range(floors):
+            z = 1.5 + f * 3.0
+            tw = ph + 0.9 * math.sin(f / floors * math.pi * 1.6)
+            o = cyl(ox, oy, z, 1.0, 0.35, 'slab', verts=24)
+            o.scale = (14.5, 10.5, 1); o.rotation_euler = (0, 0, tw)
+            if f % 2 == 0:
+                o = cyl(ox, oy, z + 1.5, 1.0, 0.12, 'slab', verts=20); o.scale = (11.2, 11.2, 1)
+    box(0, 6, 3, 70, 40, 6, 'concrete')
+    finish('twist_towers')
+
+
+def mall():
+    """Big suburban mall frontage: stone block, curved glass rotunda entrance with lit atrium, canopy, sign."""
+    reset(); common_mats(); prop_mats()
+    mat('mall_stone', (0.82, 0.78, 0.72), tex='white_sandstone_blocks_02_diff_512.jpg', nor='white_sandstone_blocks_02_nor_512.jpg', tile=4.0, rough=0.8)
+    mat('mall_sign', tex='mall_sign.jpg', tile=-1, emit='tex', emit_s=1.2)
+    mat('atrium', tex='interior_shop.jpg', tile=-1, emit='tex', emit_s=1.4, rough=0.1)
+    mat('alu', (0.75, 0.77, 0.8), rough=0.3, metal=0.9)
+    box(-25, 10, 9, 70, 30, 18, 'mall_stone')
+    box(-25, 10, 18.4, 71, 31, 0.8, 'alu')
+    for k in range(10): plane(-56 + k * 7, -5.02, 3, 5.6, 4.6, 'lit_shop', 'front')     # shop windows
+    plane(-45, -5.03, 13, 24, 4.5, 'mall_sign', 'front')
+    # glass rotunda
+    cyl(18, 0, 10, 14, 20, 'atrium', verts=32)
+    cyl(18, 0, 10, 14.2, 20, 'rail_glass', verts=32)
+    for k in range(16):
+        a = k / 16 * 2 * math.pi; cyl(18 + math.cos(a) * 14.25, math.sin(a) * 14.25, 10, 0.12, 20, 'alu', verts=6)
+    for z in (5, 10, 15): torus(18, 0, z, 14.25, 0.1, 'alu')
+    cyl(18, 0, 20.6, 16.5, 1.2, 'alu', verts=32)
+    cyl(18, 0, 21.8, 10, 1.2, 'alu', verts=32)
+    finish('mall')
+
+
 def planter_box():
     """Concrete street planter with grasses and flowers."""
     reset(); common_mats(); prop_mats(); random.seed(12)
@@ -1260,7 +1302,7 @@ BUILDERS = {'bldg_victorian': victorian, 'bldg_condo': condo, 'bldg_modern': mod
             'barricade': barricade, 'arrow_board': arrow_board, 'fence': fence, 'pothole': pothole, 'bollard': bollard,
             'street_light': street_light, 'signal_mast': signal_mast, 'ped_signal': ped_signal, 'bench': bench,
             'recycle_bin': recycle_bin, 'hydrant': hydrant, 'bike_rack': bike_rack, 'parking_sign': parking_sign,
-            'goose': goose, 'raccoon': raccoon, 'raccoon_pizza': raccoon_pizza, 'trees': trees, 'bush': bush, 'planter_box': planter_box, 'flower_basket': flower_basket, 'bicycles': bicycles, 'pines': pines, 'lanterns': lanterns}
+            'goose': goose, 'raccoon': raccoon, 'raccoon_pizza': raccoon_pizza, 'trees': trees, 'bush': bush, 'planter_box': planter_box, 'flower_basket': flower_basket, 'bicycles': bicycles, 'pines': pines, 'lanterns': lanterns, 'twist_towers': twist_towers, 'mall': mall}
 for nm, fn in BUILDERS.items():
     if ONLY and nm not in ONLY:
         continue

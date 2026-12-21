@@ -6,7 +6,7 @@ import { pickupTruck, flagPole } from './models.js';
 import { flagTexture } from './textures.js';
 import { Audio } from './audio.js';
 import { Leaderboard } from './leaderboard.js';
-import { loadAssets, whenLoaded, model } from './assets.js';
+import { loadAssets, whenLoaded, model, MODELS } from './assets.js';
 
 // ---------- Quality ----------
 const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
@@ -78,7 +78,7 @@ function setupPost() {
           col *= 1.0 - dot(c, c) * 0.55;
           // paper/film grain
           float g = hash(uv * res + fract(time) * 100.0) - 0.5;
-          col += g * 0.028;
+          col += g * 0.07;   // film grain over the whole frame
           gl_FragColor = vec4(pow(clamp(col,0.0,1.0), vec3(1.0/2.2)), 1.0);
         }`,
       depthTest: false, depthWrite: false,
@@ -125,8 +125,10 @@ truckFlag.position.set(-0.85, 1.45, -2.3);
   const tg = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.45), new THREE.MeshLambertMaterial({ map: flagTexture('canada') }));
   tg.position.set(0, 1.18, -2.58); tg.rotation.y = Math.PI; (truck.userData.body || truck).add(tg);
 }
-truck.scale.setScalar(1.18);
+truck.scale.setScalar(1.0);
 // swap in the detailed Blender truck once it has loaded (wheels spin separately)
+// once every Blender model is in, rebuild the street so the first blocks use them too
+whenLoaded(MODELS, () => world.reset());
 whenLoaded(['truck', 'truck_wheel'], () => {
   const body = truck.userData.body;
   for (const c of [...truck.children]) if (c !== body) truck.remove(c);
@@ -144,7 +146,7 @@ whenLoaded(['truck', 'truck_wheel'], () => {
 });
 scene.add(truck);
 
-const P = { s: START_S - 8, d: LANES[0], v: 0, vd: 0, len: 5.9, wid: 2.5, boost: 0.6, boosting: false, grip: 1, iceT: 0, hitCooldown: 0, shake: 0, bump: 0 };
+const P = { s: START_S - 8, d: LANES[0], v: 0, vd: 0, len: 5.2, wid: 2.2, boost: 0.6, boosting: false, grip: 1, iceT: 0, hitCooldown: 0, shake: 0, bump: 0 };
 const G = { state: 'menu', time: 0, raceTime: 0, countdown: 0, knocks: 0, knockPts: 0, pickupPts: 0, combo: 0, comboT: 0, bestCombo: 0, zone: null, finished: false, finishTime: 0, place: 1, results: null, autoGas: isTouch };
 
 // ---------- Input ----------
@@ -565,10 +567,10 @@ function cameraTarget(out, look) {
   toWorld(P.s, P.d, _w);
   const fx = Math.sin(_w.h), fz = Math.cos(_w.h);
   // close chase cam: stays tight behind the truck even at top speed
-  const back = 7.0 + P.v * 0.012, up = 2.75 + P.v * 0.004;
+  const back = 9.6 + P.v * 0.012, up = 4.7 + P.v * 0.004;
   out.set(_w.x - fx * back, up, _w.z - fz * back);
-  const ahead = toWorld(P.s + 22, P.d * 0.75);
-  look.set(ahead.x, 1.9, ahead.z);
+  const ahead = toWorld(P.s + 24, P.d * 0.75);
+  look.set(ahead.x, 0.9, ahead.z);
 }
 const _cp = new THREE.Vector3(), _cl = new THREE.Vector3();
 function snapCamera() { cameraTarget(camPos, camLook); camera.position.copy(camPos); camera.lookAt(camLook); }

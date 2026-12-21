@@ -25,7 +25,7 @@ const GLB_SETS = {
 const TERM0 = 720, TERM1 = 1020, BAY_GAP = 10;
 
 export const THEMES = {
-  niagara:   { sky: '#4fb0ea', horizon: '#fde9c6', fog: '#d6ebf3', ground: '#7fbf55', light: 1.3, tree: 'summer', walk: '#c99a7a', walkStyle: 'brick', curb: ['#c8102e', '#f4f1e6'], road: 'summer', weather: null, park: true,
+  niagara:   { sky: '#2f8fe0', horizon: '#cfe6f5', fog: '#d9e9f2', ground: '#6fae4c', light: 1.3, tree: 'summer', walk: '#c4c0b6', curb: ['#c9c7c1', '#b3b1ab'], road: 'summer', weather: null, park: true,
                walls: ['#e9e2d0', '#8ca7b8', '#cfd8dc'], wins: ['#2d5b73', '#30475e'], people: 'summer' },
   qew:       { sky: '#56b3e9', horizon: '#fde9c6', fog: '#d4e8ef', ground: '#86bb5c', light: 1.25, tree: 'summer', road: 'summer', weather: null, highway: true },
   toronto:   { sky: '#5fb7ec', horizon: '#fde7c0', fog: '#cfe6f0', ground: '#8dbb5f', light: 1.25, tree: 'summer', walk: '#c9c2b6', curb: ['#c9c7c1', '#b3b1ab'], road: 'tracks', weather: null,
@@ -74,15 +74,18 @@ const BILLBOARDS = {
 };
 
 // Landmarks: [zone, offset s into zone, side d, builder, scale]
+const GORGE = 44; // depth of the Niagara gorge below the Parkway
+const glbOr = (name, fb) => { const o = model(name); if (!o) return null; /* not loaded yet: try again next frame */ const g = new THREE.Group(); g.add(o); return g; };
 const LANDMARKS = [
   // [zone, metres into zone, side offset d, builder, scale, {rot, view, behind}]
-  ['niagara', 480, -175, M.niagaraFalls, 1.3, { faceS: 60, view: 1800, behind: 900 }],
+  ['niagara', 980, -190, M.niagaraFalls, 1.1, { faceS: 500, view: 1800, behind: 700, y: -GORGE }],
   ['niagara', 300, 70, M.ferrisWheel, 1, { rot: -Math.PI / 2 }],
   ['niagara', 700, 150, M.skylonTower, 1.1, { view: 2200 }],
   ['niagara', 150, 32, () => M.bigSign(['Clifton Hilarious', 'Wax Museum · Fudge · Arcade'], '#8338ec', '#ffd23f', 16), 1, { rot: -2.2 }],
-  ['niagara', 560, 32, () => M.bigSign(['Niagara Parkway', 'Toronto 130 km'], '#1b6e3a', '#fff', 14), 1, { rot: -2.2 }],
+  ['niagara', 560, 32, () => M.bigSign(['Niagara Parkway', 'Montréal 650 km'], '#1b6e3a', '#fff', 14), 1, { rot: -2.2 }],
   ['niagara', 880, 34, () => M.bigSign(['Honeymoon Capital', 'of the World!'], '#e63946', '#fff', 15), 1, { rot: -2.2 }],
-  ['qew', 100, 260, M.torontoSkyline, 1, { view: 4200, behind: 300, rot: Math.PI }],
+  ['toronto', 230, 46, () => glbOr('mall', M.domeStadium), 1, { rot: -Math.PI / 2 }],
+  ['toronto', 520, -95, () => glbOr('twist_towers', M.domeStadium), 1, { view: 2500, rot: 0.4 }],
   ['toronto', 1300, -260, M.rollerCoaster, 1.3],
   ['toronto', 2000, 46, cnTowerAny, 0.85], ['toronto', 2060, -95, M.domeStadium, 1],
   ['montreal', 250, -220, M.mountRoyal, 1], ['montreal', 1250, 200, M.olympicTower, 1], ['montreal', 1900, -110, M.basilica, 1.2], ['montreal', 2600, 240, M.mountRoyal, 0.9],
@@ -111,7 +114,7 @@ export class World {
     this.chunks = new Map();
     this.landmarks = LANDMARKS.map(([zid, off, d, build, scale, o = {}], i) => {
       const z = ZONES.find((zz) => zz.id === zid);
-      return { s: z.start + off, d, build, scale, seed: 77 + i, obj: null, rot: o.rot ?? Math.PI, view: o.view ?? 1500, behind: o.behind ?? 500, faceS: o.faceS };
+      return { s: z.start + off, d, build, scale, seed: 77 + i, obj: null, rot: o.rot ?? Math.PI, view: o.view ?? 1500, behind: o.behind ?? 500, faceS: o.faceS !== undefined ? z.start + o.faceS : undefined, y: o.y || 0 };
     });
     this.walkers = [];
     this.roadMat = new Map();
@@ -255,40 +258,77 @@ export class World {
       }
     }
 
-    // Niagara Parkway: river and stone wall on the left, parkland, flowers and hotels on the right
+    // Niagara Parkway: a stone-balustrade promenade on the gorge edge (left), the river far below,
+    // the far cliff with trees, and manicured parkland, flowerbeds and Fallsview hotels on the right
     if (th.park) {
       const rm = this.getMat('river', () => {
-        const t = riverTexture('#2a7ea3').clone(); t.needsUpdate = true; t.repeat.set(1, 1);
+        const t = riverTexture('#1f6f73', 'rgba(255,255,255,0.45)').clone(); t.needsUpdate = true; t.repeat.set(1, 1);
         this.riverTex = t;
         return new THREE.MeshLambertMaterial({ map: t });
       });
-      g.add(this.ribbon(s0, s1, -420, -ROAD_HALF - 7, -0.08, rm, 1, false, 40));
-      const wm = this.getMat('stonewall', () => new THREE.MeshLambertMaterial({ color: '#cbbf9f', flatShading: true }));
+      const rockM = this.getMat('gorgeRock', () => new THREE.MeshLambertMaterial({ color: '#8b7f6c', side: THREE.DoubleSide, map: sidewalkTexture('#8b7f6c', 'stone') }));
+      const grassM = this.getMat('parkGrass', () => new THREE.MeshLambertMaterial({ color: '#5f9e45' }));
+      g.add(this.ribbon(s0, s1, -620, -ROAD_HALF - 8, -GORGE + 0.5, rm, 1, false, 40));          // river in the gorge
+      g.add(this.wallStrip(s0, s1, -ROAD_HALF - 7.9, -GORGE, 0, rockM));                            // near gorge wall
+      g.add(this.wallStrip(s0, s1, -330, -GORGE, 6, rockM));                                        // far cliff
+      g.add(this.ribbon(s0, s1, -900, -330, 6, grassM, 1, false, 40));                              // far bank
+      g.add(this.ribbon(s0, s1, ROAD_HALF + 4, ROAD_HALF + 700, -0.22, grassM, 1, false, 40));      // parkland
+      for (let s = s0 + r() * 20; s < s1; s += 14 + r() * 10) { // trees along the far rim
+        const t = treeAny(r() < 0.7 ? 'summer' : 'pine', r); t.scale.setScalar(2 + r()); this.place(t, s, -335 - r() * 40, r() * 6); t.position.y = 6; g.add(t);
+      }
+      // balustrade: stone posts, a capped rail and black iron pickets
+      const wm = this.getMat('baluster', () => new THREE.MeshLambertMaterial({ color: '#d6ccb4' }));
+      const iron = this.getMat('iron', () => new THREE.MeshLambertMaterial({ color: '#1c1f22' }));
       for (let s = s0; s < s1; s += 6) {
-        const w = M.box(g, 0.9, 1.1, 6.05, '', 0, 0.55, 0, { material: wm }); this.place(w, s + 3, -ROAD_HALF - 6.6, 0);
-        const cap = M.box(g, 1.2, 0.2, 6.05, '#e8dfc8', 0, 1.15, 0); this.place(cap, s + 3, -ROAD_HALF - 6.6, 0);
+        const p = M.box(g, 0.7, 1.25, 0.7, '', 0, 0.62, 0, { material: wm }); this.place(p, s, -ROAD_HALF - 7.2, 0);
+        const cap = M.box(g, 0.85, 0.14, 0.85, '', 0, 1.3, 0, { material: wm }); this.place(cap, s, -ROAD_HALF - 7.2, 0);
+        const rail = M.box(g, 0.12, 0.08, 6, '', 0, 1.05, 0, { material: iron }); this.place(rail, s + 3, -ROAD_HALF - 7.2, 0);
+        const rail2 = M.box(g, 0.12, 0.06, 6, '', 0, 0.3, 0, { material: iron }); this.place(rail2, s + 3, -ROAD_HALF - 7.2, 0);
+        for (let k = 1; k < 10; k++) { const pk = M.box(g, 0.04, 0.8, 0.04, '', 0, 0.68, 0, { material: iron }); this.place(pk, s + k * 0.6, -ROAD_HALF - 7.2, 0); }
       }
-      for (let s = s0 + 5; s < s1; s += 24) {
-        const l = gm('street_light', () => M.lampPost('#1d3b2a')); this.place(l, s, -ROAD_HALF - 5.6, -Math.PI / 2); g.add(l);
-        const bk = M.sph(g, 0.6, '#ff5d8f', 0, 4.2, 0, { ico: true }); this.place(bk, s, -ROAD_HALF - 5.6, 0); bk.position.y = 4.0;
+      // lantern posts with hanging baskets on both sides, flower urns on the stone posts
+      for (let s = s0 + 5; s < s1; s += 18) for (const side of [-1, 1]) {
+        const dd = side < 0 ? -ROAD_HALF - 6.2 : ROAD_HALF + 1.0;
+        const l = gm('lantern_maple', () => M.lampPost('#1d3b2a')); this.place(l, s, dd, side < 0 ? Math.PI / 2 : -Math.PI / 2); g.add(l);
+        if (hasModel('flower_basket')) { const fb = model('flower_basket'); this.place(fb, s, dd + side * 0.0, 0); fb.position.y = 3.9; g.add(fb); }
       }
-      for (let s = s0 + r() * 8; s < s1; s += 9 + r() * 7) {
-        if (r() < 0.55) { const t = treeAny(r() < 0.75 ? 'summer' : 'pine', r); t.scale.setScalar(1.3 + r() * 0.6); this.place(t, s, ROAD_HALF + 8 + r() * 30, r() * 6); g.add(t); }
-        if (r() < 0.5) { const p = M.planter(r, 'toronto'); p.scale.set(1.6, 1, 1.6); this.place(p, s, ROAD_HALF + 4.5, 0); g.add(p); }
+      // tourists at the railing, looking at the falls (some taking photos)
+      for (let s = s0 + r() * 8; s < s1; s += 5 + r() * 9) {
+        const p = M.human(r, { season: 'summer' }); this.place(p, s, -ROAD_HALF - 6.1 + r() * 0.6, Math.PI / 2 + (r() - 0.5) * 0.8); g.add(p);
+        if (r() < 0.4) for (const a of p.userData.arms || []) a.rotation.x = -1.4;
+      }
+      // the park: flowerbeds of hydrangeas and roses, trees, planters
+      for (let s = s0 + r() * 8; s < s1; s += 7 + r() * 6) {
+        if (r() < 0.6) { const t = treeAny(r() < 0.8 ? 'summer' : 'pine', r); t.scale.setScalar(1.4 + r() * 0.6); this.place(t, s, ROAD_HALF + 9 + r() * 30, r() * 6); g.add(t); }
+        if (r() < 0.7) {
+          const bed = new THREE.Group();
+          for (let k = 0; k < 6; k++) {
+            const b = gm('bush', () => M.planter(r, 'toronto')); b.position.set((r() - 0.5) * 5, 0, (r() - 0.5) * 2); b.scale.setScalar(0.8 + r() * 0.5); bed.add(b);
+            for (let f = 0; f < 4; f++) M.sph(bed, 0.22, ['#ffffff', '#f6f1ff', '#e63946', '#ff8fab', '#ffd23f'][(r() * 5) | 0], b.position.x + (r() - 0.5) * 1.2, 0.85 + r() * 0.3, b.position.z + (r() - 0.5) * 0.8, { ico: true });
+          }
+          this.place(bed, s, ROAD_HALF + 5.5, 0); g.add(bed);
+        }
       }
       // Fallsview hotels and casino towers set back on the right
       if (ci % 3 === 0 && ci > 4) for (let i = 0; i < 1; i++) {
         const h = 40 + r() * 70, w = 22 + r() * 14;
         const ftex = facadeTexture(['#e9e2d0', '#cfd8dc', '#d8c3a5'][(r() * 3) | 0], '#2d5b73', 20, 8, 1);
         const b = new THREE.Mesh(M.GEO.BOX, this.getMat('hotel' + ftex.uuid, () => new THREE.MeshLambertMaterial({ map: ftex })));
-        b.scale.set(w, h, 20); b.position.y = h / 2; b.castShadow = true;
+        b.scale.set(w, h, 20); b.position.y = h / 2; b.userData.noShadow = true;
         this.place(b, s0 + 15 + i * 30, ROAD_HALF + 110 + r() * 60, -Math.PI / 2); g.add(b);
       }
-      // the sidewalk on the right
+      // promenade paving and the right sidewalk
       const wk = this.getMat('walk' + th.walk, () => new THREE.MeshLambertMaterial({ map: sidewalkTexture(th.walk, th.walkStyle) }));
       g.add(this.ribbon(s0, s1, ROAD_HALF + 0.8, ROAD_HALF + 4, 0.16, wk, 6, false, 3));
-      g.add(this.ribbon(s0, s1, -ROAD_HALF - 7.2, -ROAD_HALF - 0.8, 0.16, wk, 6, false, 3));
+      g.add(this.ribbon(s0, s1, -ROAD_HALF - 7.9, -ROAD_HALF - 0.8, 0.16, wk, 6, false, 3));
     }
+    // next to the Parkway the global ground sinks into the gorge, so neighbouring highway chunks bring their own grass
+    { const nz = ZONES.find((z) => z.id === 'niagara');
+      if (!th.park && s1 > nz.start - 800 && s0 < nz.end + 800) {
+        const gm2 = this.getMat('nearGrass', () => new THREE.MeshLambertMaterial({ color: '#7fb85a' }));
+        g.add(this.ribbon(s0, s1, -700, -ROAD_HALF - 0.8, -0.25, gm2, 1, false, 40));
+        g.add(this.ribbon(s0, s1, ROAD_HALF + 0.8, 700, -0.25, gm2, 1, false, 40));
+      } }
     // Toronto bus terminal (replaces the street for a few blocks)
     if (terminal) this.busTerminal(g, s0, s1, r, zone);
     // Buildings & shops
@@ -506,10 +546,10 @@ export class World {
     }
 
     // Start / finish / welcome gates
-    if (START_S >= s0 && START_S < s1) g.add(this.gate(START_S, ['START · NIAGARA FALLS'], '#c8102e', '#fff', true));
+    if (START_S >= s0 && START_S < s1) g.add(this.gate(START_S, ['START · DOWNTOWN TORONTO'], '#c8102e', '#fff', true));
     if (FINISH_S >= s0 && FINISH_S < s1) g.add(this.gate(FINISH_S, ['FINISH · VANCOUVER'], '#111', '#fff', true));
     { const tz = ZONES.find((z) => z.id === 'toronto'), ts = tz.start + TERM0 + 4; if (ts >= s0 && ts < s1) g.add(this.gate(ts, ['UNION STATION BUS TERMINAL'], '#1b7a3e', '#fff', false)); }
-    for (const z of ZONES) if (z.city && z.id !== 'niagara' && z.start >= s0 && z.start < s1) g.add(this.gate(z.start + 5, [z.welcome.toUpperCase()], '#c8102e', '#fff', false));
+    for (const z of ZONES) if (z.city && z.start > 0 && z.start >= s0 && z.start < s1) g.add(this.gate(z.start + 5, [z.welcome.toUpperCase()], '#c8102e', '#fff', false));
 
     this.mergeChunk(g);
     this.scene.add(g);
@@ -660,6 +700,23 @@ export class World {
     obj.rotation.y = w.h + rot;
   }
 
+  // a vertical strip along the road at offset d, from height y0 to y1 (gorge walls, cliffs)
+  wallStrip(s0, s1, d, y0, y1, material) {
+    const rows = Math.ceil((s1 - s0) / STEP) + 1;
+    const pos = new Float32Array(rows * 6), uv = new Float32Array(rows * 4), idx = [];
+    for (let i = 0; i < rows; i++) {
+      const s = Math.min(s1, s0 + i * STEP), a = toWorld(s, d);
+      pos.set([a.x, y0, a.z, a.x, y1, a.z], i * 6);
+      uv.set([s / 6, 0, s / 6, (y1 - y0) / 6], i * 4);
+      if (i) { const k = (i - 1) * 2; idx.push(k, k + 2, k + 1, k + 1, k + 2, k + 3); }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    geo.setIndex(idx); geo.computeVertexNormals();
+    const m = new THREE.Mesh(geo, material); m.receiveShadow = true;
+    return m;
+  }
+
   ribbon(s0, s1, d0, d1, y, material, uRepeat = 1, vertical = false, vScale = 22) {
     const rows = Math.ceil((s1 - s0) / STEP) + 1;
     const pos = new Float32Array(rows * 2 * 3), uv = new Float32Array(rows * 2 * 2);
@@ -745,10 +802,11 @@ export class World {
       const near = l.s > s - l.behind && l.s < s + l.view;
       if (near && !l.obj) {
         l.obj = l.build(rng(l.seed));
+        if (!l.obj) continue;
         if (!l.obj.userData.update && !l.obj.userData.beam) this.mergeChunk(l.obj);
         l.obj.scale.setScalar(l.scale);
         l.obj.traverse((o) => { if (o.isMesh) o.receiveShadow = true; });
-        this.place(l.obj, l.s, l.d, l.rot);
+        this.place(l.obj, l.s, l.d, l.rot); l.obj.position.y += l.y;
         if (l.faceS !== undefined) { const t = toWorld(l.faceS, 0); l.obj.rotation.y = Math.atan2(t.x - l.obj.position.x, t.z - l.obj.position.z); }
         this.scene.add(l.obj);
       } else if (!near && l.obj) { this.scene.remove(l.obj); l.obj = null; }
@@ -796,6 +854,7 @@ export class World {
     this.sunCore.position.copy(this.sun.position);
     this.sun.material.opacity = Math.min(1, this.env.light - 0.3);
     this.ground.position.x = camera.position.x; this.ground.position.z = camera.position.z;
+    { const z = zoneAt(s); this.ground.position.y = z.id === 'niagara' ? -GORGE - 1 : -0.3; }
 
     // weather
     let wkind = THEMES[z.id].weather;
