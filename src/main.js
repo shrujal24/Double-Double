@@ -6,7 +6,7 @@ import { pickupTruck, flagPole } from './models.js';
 import { flagTexture } from './textures.js';
 import { Audio } from './audio.js';
 import { Leaderboard } from './leaderboard.js';
-import { loadAssets } from './assets.js';
+import { loadAssets, whenLoaded, model } from './assets.js';
 
 // ---------- Quality ----------
 const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
@@ -123,6 +123,22 @@ truckFlag.position.set(-0.85, 1.45, -2.3);
   tg.position.set(0, 1.18, -2.58); tg.rotation.y = Math.PI; (truck.userData.body || truck).add(tg);
 }
 truck.scale.setScalar(1.18);
+// swap in the detailed Blender truck once it has loaded (wheels spin separately)
+whenLoaded(['truck', 'truck_wheel'], () => {
+  const body = truck.userData.body;
+  for (const c of [...truck.children]) if (c !== body) truck.remove(c);
+  for (const c of [...body.children]) if (c !== truckFlag) body.remove(c);
+  body.add(model('truck'));
+  truckFlag.position.set(-0.8, 1.42, 2.3 * -1);
+  const wheels = [];
+  for (const x of [-0.98, 0.98]) for (const z of [1.6, -1.6]) {
+    const w = new THREE.Group(); w.position.set(x, 0.5, z);
+    const m = model('truck_wheel'); if (x < 0) m.rotation.y = Math.PI; w.add(m);
+    truck.add(w); wheels.push(w);
+  }
+  truck.userData.wheels = wheels;
+  truck.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+});
 scene.add(truck);
 
 const P = { s: START_S - 8, d: LANES[0], v: 0, vd: 0, len: 5.9, wid: 2.5, boost: 0.6, boosting: false, grip: 1, iceT: 0, hitCooldown: 0, shake: 0, bump: 0 };

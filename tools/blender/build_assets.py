@@ -565,9 +565,104 @@ def cn_tower():
     cyl(0, -10, 10.4, 44, 0.8, 'pod_white', verts=40)
     finish('cn_tower')
 
+# ---------------------------------------------------------------- hero truck
+def truck_mats():
+    mat('paint', (0.55, 0.02, 0.03), rough=0.25, metal=0.35)
+    mat('chrome', (0.85, 0.86, 0.88), rough=0.15, metal=1.0)
+    mat('rubber', (0.03, 0.03, 0.03), rough=0.95)
+    mat('bedliner', (0.06, 0.06, 0.065), rough=0.9)
+    mat('tint', (0.03, 0.05, 0.07), rough=0.05, metal=0.5)
+    mat('plate', tex='plate_eh2026.jpg', tile=-1, rough=0.5)
+    mat('leafdecal', tex='decal_leaf.jpg', tile=-1, rough=0.3, metal=0.3)
+    mat('cooler', tex='cooler.jpg', tile=-1, rough=0.6)
+    mat('canvas', (0.26, 0.3, 0.14), rough=0.9)
+    mat('antler', (0.72, 0.55, 0.34), rough=0.55)
+    mat('head', (1, 0.97, 0.85), emit=(1, 0.95, 0.8), emit_s=3)
+    mat('tail', (0.8, 0.05, 0.05), emit=(1, 0.08, 0.04), emit_s=2.5)
+
+
+def truck():
+    """The red moose-antler pickup. Wheels are a separate model (truck_wheel) so they can spin."""
+    reset(); common_mats(); truck_mats(); random.seed(88)
+    # lower body and fenders (front is -Y)
+    box(0, 0.05, 0.9, 1.96, 4.9, 0.62, 'paint', bevel=0.12)
+    for y in [-1.6, 1.6]:
+        for x in [-0.93, 0.93]:
+            # flared wheel arch: a rounded lip above the tyre
+            for k in range(7):
+                a = math.pi * (0.12 + 0.76 * k / 6)
+                box(x * 1.03, y + math.cos(a) * 0.66, 0.5 + math.sin(a) * 0.66, 0.26, 0.4, 0.14, 'paint', rx=a + math.pi / 2, bevel=0.03)
+    box(0, -1.75, 1.22, 1.9, 1.55, 0.36, 'paint', bevel=0.14)             # hood
+    box(0, -2.52, 0.95, 1.7, 0.08, 0.5, 'chrome')                        # grille frame
+    for z in [0.82, 0.92, 1.02, 1.12]: box(0, -2.54, z, 1.2, 0.04, 0.03, 'chrome')
+    for x in [-0.66, 0.66]:
+        cyl(x, -2.53, 1.0, 0.16, 0.06, 'chrome', verts=16, rx=math.pi / 2)
+        cyl(x, -2.56, 1.0, 0.12, 0.04, 'head', verts=16, rx=math.pi / 2)
+        box(x * 1.25, -2.5, 0.75, 0.16, 0.05, 0.08, 'tail')                   # amber-ish parking light
+    box(0, -2.62, 0.62, 2.1, 0.22, 0.2, 'chrome', bevel=0.04)            # front bumper
+    # cab
+    box(0, -0.35, 1.72, 1.86, 1.6, 0.98, 'paint', bevel=0.16)
+    plane(0, -1.16, 1.85, 1.6, 0.6, 'tint', 'front')                     # windshield
+    for x, f in [(-0.935, 'left'), (0.935, 'right')]:
+        plane(x, -0.45, 1.86, 1.1, 0.55, 'tint', f)
+        plane(x * 1.002, 0.2, 1.05, 0.7, 0.7, 'leafdecal', f)             # maple leaf on the door
+        box(x * 1.12, -1.05, 1.75, 0.08, 0.22, 0.16, 'chrome')            # mirror
+        box(x * 1.06, -1.05, 1.62, 0.12, 0.05, 0.05, 'chrome')
+        box(x * 1.02, 0.05, 0.56, 0.12, 2.2, 0.06, 'chrome')              # running board
+    plane(0, 0.46, 1.92, 1.4, 0.45, 'tint', 'back')                      # rear window
+    # bed
+    for x in [-0.92, 0.92]:
+        box(x, 1.6, 1.35, 0.12, 1.9, 0.5, 'paint', bevel=0.03)
+        box(x, 1.6, 1.62, 0.16, 1.95, 0.05, 'chrome')
+    box(0, 2.52, 1.2, 1.96, 0.1, 0.62, 'paint', bevel=0.03)              # tailgate
+    box(0, 2.58, 1.22, 1.5, 0.03, 0.4, 'paint', bevel=0.02)              # pressed panel
+    box(0, 1.6, 1.12, 1.72, 1.9, 0.06, 'bedliner')
+    plane(0, 2.62, 0.82, 0.62, 0.31, 'plate', 'back')
+    for x in [-0.86, 0.86]:
+        box(x, 2.56, 1.25, 0.2, 0.06, 0.42, 'tail')
+        box(x, 2.565, 1.02, 0.2, 0.06, 0.08, 'head')                      # reverse light
+    box(0, 2.66, 0.62, 2.1, 0.22, 0.2, 'chrome', bevel=0.04)             # rear bumper
+    box(0, 2.8, 0.55, 0.12, 0.2, 0.08, 'dark')                           # hitch
+    # cargo: cooler and rolled sleeping bag
+    box(-0.35, 1.05, 1.42, 0.75, 0.5, 0.5, 'cooler', bevel=0.04)
+    box(-0.35, 1.05, 1.7, 0.78, 0.53, 0.08, 'trim', bevel=0.02)
+    cyl(0.35, 1.25, 1.42, 0.27, 0.9, 'canvas', verts=14, ry=math.pi / 2)
+    for x in [0.15, 0.55]: cyl(x, 1.25, 1.42, 0.285, 0.05, 'black', verts=14, ry=math.pi / 2)
+    # antler roof mounts and palmate moose antlers
+    for sx in [-1, 1]:
+        box(sx * 0.45, -0.35, 2.24, 0.3, 0.25, 0.12, 'dark')
+        bpy.ops.mesh.primitive_cylinder_add(vertices=10, radius=0.07, depth=0.9, location=(sx * 0.85, -0.35, 2.45), rotation=(0, sx * 1.05, 0))
+        _add(bpy.context.object, 'antler')
+        palm = sph(sx * 1.5, -0.3, 2.75, 0.5, 'antler', sx=1.35, sy=0.2, sz=0.42, seg=16)
+        palm.rotation_euler = (0.1, sx * -0.35, 0)
+        for k in range(5):
+            t = k / 4.0
+            px = sx * (1.05 + t * 1.05); pz = 2.95 + math.sin(t * math.pi) * 0.12 + (t - 0.3) * 0.45 * (1 if t > 0.3 else 0)
+            ln = 0.5 + 0.15 * math.sin(t * math.pi)
+            bpy.ops.mesh.primitive_cone_add(vertices=10, radius1=0.11, radius2=0.03, depth=ln, location=(px, -0.3, pz + ln / 2 - 0.05), rotation=(0, sx * (-0.35 + t * 0.9), 0))
+            _add(bpy.context.object, 'antler')
+        bpy.ops.mesh.primitive_cone_add(vertices=8, radius1=0.08, radius2=0.015, depth=0.5, location=(sx * 1.15, -0.62, 2.6), rotation=(-0.9, 0, 0))
+        _add(bpy.context.object, 'antler')                                  # brow tine forward
+    finish('truck')
+
+
+def truck_wheel():
+    """One off-road wheel, axle along X, centred at the origin (radius 0.5)."""
+    reset(); common_mats(); truck_mats()
+    cyl(0, 0, 0, 0.5, 0.36, 'rubber', verts=24, ry=math.pi / 2)
+    for k in range(18):  # tread blocks
+        a = k * 2 * math.pi / 18
+        box(0, math.cos(a) * 0.5, math.sin(a) * 0.5, 0.34, 0.09, 0.06, 'rubber', rx=a)
+    cyl(0.17, 0, 0, 0.3, 0.04, 'chrome', verts=20, ry=math.pi / 2)
+    cyl(0.19, 0, 0, 0.11, 0.04, 'dark', verts=12, ry=math.pi / 2)
+    for k in range(6):
+        a = k * math.pi / 3
+        cyl(0.2, math.cos(a) * 0.19, math.sin(a) * 0.19, 0.025, 0.03, 'dark', verts=6, ry=math.pi / 2)
+    finish('truck_wheel')
+
 
 BUILDERS = {'bldg_victorian': victorian, 'bldg_condo': condo, 'bldg_modern': modern, 'bldg_greystone': greystone,
-            'bus_city': bus_city, 'bus_go': bus_go, 'cn_tower': cn_tower}
+            'bus_city': bus_city, 'bus_go': bus_go, 'cn_tower': cn_tower, 'truck': truck, 'truck_wheel': truck_wheel}
 for nm, fn in BUILDERS.items():
     if ONLY and nm not in ONLY:
         continue

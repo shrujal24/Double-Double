@@ -5,7 +5,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { HDRLoader } from '../vendor/HDRLoader.js';
 
-const MODELS = ['bldg_victorian', 'bldg_condo', 'bldg_modern', 'bldg_greystone', 'bus_city', 'bus_go', 'cn_tower'];
+const MODELS = ['truck', 'truck_wheel', 'bldg_victorian', 'bldg_condo', 'bldg_modern', 'bldg_greystone', 'bus_city', 'bus_go', 'cn_tower'];
+const waiters = [];
 const loaded = new Map();
 const sizes = new Map();
 
@@ -25,6 +26,7 @@ export function loadAssets(renderer, scene, quality) {
       const box = new THREE.Box3().setFromObject(root);
       sizes.set(name, box.getSize(new THREE.Vector3()));
       loaded.set(name, root);
+      for (const w of waiters.slice()) if (w.names.every((n) => loaded.has(n))) { waiters.splice(waiters.indexOf(w), 1); w.cb(); }
     }, undefined, (e) => console.warn('model failed', name, e));
   }
   // image-based lighting for the PBR models (free CC0 HDRI from Poly Haven)
@@ -43,4 +45,9 @@ export function modelSize(name) { return sizes.get(name); }
 export function model(name) {
   const m = loaded.get(name);
   return m ? m.clone(true) : null;
+}
+
+// Run cb once every named model has loaded (immediately if they already have).
+export function whenLoaded(names, cb) {
+  if (names.every((n) => loaded.has(n))) cb(); else waiters.push({ names, cb });
 }
