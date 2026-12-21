@@ -49,3 +49,56 @@ Sizes are listed by the build script when it runs (`EXPORTED name: tris, KB`).
 
 Concept sheets supplied by the project owner (made with ChatGPT) are used only as visual
 reference; the models are built from scratch.
+
+
+## Models added Dec 2026 (all original, built by `tools/blender/build_assets.py`, licence: same as the game, no third-party geometry)
+
+Decal textures come from `tools/textures/make_props_textures.py` (Pillow, original drawings): dest_504, chevron, arrowboard, stripes, parking_sign, street_blade, ped_signal, bin_front, pizza, leaves_summer/fall/cherry/pine (alpha leaf cards), banner_maple, banner_van. Bark on trees reuses Poly Haven `synthetic_wood` (CC0).
+
+| Model | Size | Notes |
+|---|---|---|
+| arrow_board | 84 KB | |
+| barricade | 21 KB | |
+| bench | 173 KB | |
+| bicycle | 102 KB | |
+| bike_rack | 15 KB | |
+| bixi | 117 KB | |
+| bldg_condo | 665 KB | |
+| bldg_greystone | 675 KB | |
+| bldg_modern | 367 KB | |
+| bldg_victorian | 633 KB | |
+| bollard | 19 KB | |
+| bus_city | 162 KB | |
+| bus_go | 152 KB | |
+| bush | 11 KB | |
+| chevron_sign | 33 KB | |
+| cn_tower | 467 KB | |
+| cone | 26 KB | |
+| fence | 137 KB | |
+| flower_basket | 55 KB | |
+| goose | 24 KB | |
+| hydrant | 28 KB | |
+| jersey | 109 KB | |
+| lantern_maple | 64 KB | |
+| lantern_van | 63 KB | |
+| parking_sign | 23 KB | |
+| ped_signal | 29 KB | |
+| pine | 57 KB | |
+| pine_snow | 143 KB | |
+| planter_box | 171 KB | |
+| pothole | 19 KB | |
+| raccoon | 46 KB | |
+| raccoon_pizza | 80 KB | |
+| recycle_bin | 43 KB | |
+| signal_mast | 211 KB | |
+| street_light | 132 KB | |
+| streetcar | 468 KB | |
+| tree_cherry | 71 KB | |
+| tree_fall | 116 KB | |
+| tree_summer | 116 KB | |
+| tree_winter | 89 KB | |
+| truck | 604 KB | |
+| truck_wheel | 37 KB | |
+| water_barrier | 43 KB | |
+
+Rebuild everything: `python3 tools/textures/make_props_textures.py && blender -b --factory-startup -P tools/blender/build_assets.py -- assets/textures assets/models`

@@ -579,61 +579,76 @@ def truck_mats():
     mat('antler', (0.66, 0.52, 0.34), rough=0.6)
     mat('antler_base', (0.38, 0.27, 0.17), rough=0.7)
     mat('head', (1, 0.97, 0.85), emit=(1, 0.95, 0.8), emit_s=3)
-    mat('tail', (0.8, 0.05, 0.05), emit=(1, 0.08, 0.04), emit_s=2.5)
+    mat('tail', (0.7, 0.01, 0.01), emit=(1, 0.02, 0.02), emit_s=1.6)
+
+
+def soft(o, level=2):
+    """Smooth a bevelled block with a subdivision surface (rounded 1950s sheet metal)."""
+    bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.context.view_layer.objects.active = o
+    md = o.modifiers.new('ss', 'SUBSURF'); md.levels = level; md.render_levels = level
+    bpy.ops.object.modifier_apply(modifier='ss'); bpy.ops.object.shade_smooth()
+    return o
 
 
 def truck():
-    """The red moose-antler pickup. Wheels are a separate model (truck_wheel) so they can spin."""
+    """Classic rounded 1950s pickup in red, with moose antlers on a roof bar. Front is -Y.
+    Wheels are a separate model (truck_wheel) so they can spin: axles at y = +/-1.6, x = +/-0.98, radius 0.5."""
     reset(); common_mats(); truck_mats(); random.seed(88)
-    # lower body and fenders (front is -Y)
-    box(0, 0.05, 0.9, 1.96, 4.9, 0.62, 'paint', bevel=0.12)
-    for y in [-1.6, 1.6]:
-        for x in [-0.93, 0.93]:
-            # flared wheel arch: a rounded lip above the tyre
-            for k in range(7):
-                a = math.pi * (0.12 + 0.76 * k / 6)
-                box(x * 1.03, y + math.cos(a) * 0.66, 0.5 + math.sin(a) * 0.66, 0.26, 0.4, 0.14, 'paint', rx=a + math.pi / 2, bevel=0.03)
-    box(0, -1.75, 1.22, 1.9, 1.55, 0.36, 'paint', bevel=0.14)             # hood
-    box(0, -2.52, 0.95, 1.7, 0.08, 0.5, 'chrome')                        # grille frame
-    for z in [0.82, 0.92, 1.02, 1.12]: box(0, -2.54, z, 1.2, 0.04, 0.03, 'chrome')
-    for x in [-0.66, 0.66]:
-        cyl(x, -2.53, 1.0, 0.16, 0.06, 'chrome', verts=16, rx=math.pi / 2)
-        cyl(x, -2.56, 1.0, 0.12, 0.04, 'head', verts=16, rx=math.pi / 2)
-        box(x * 1.25, -2.5, 0.75, 0.16, 0.05, 0.08, 'tail')                   # amber-ish parking light
-    box(0, -2.62, 0.62, 2.1, 0.22, 0.2, 'chrome', bevel=0.04)            # front bumper
-    # cab
-    box(0, -0.35, 1.72, 1.86, 1.6, 0.98, 'paint', bevel=0.16)
-    plane(0, -1.16, 1.85, 1.6, 0.6, 'tint', 'front')                     # windshield
-    for x, f in [(-0.935, 'left'), (0.935, 'right')]:
-        plane(x, -0.45, 1.86, 1.1, 0.55, 'tint', f)
-        plane(x * 1.002, 0.2, 1.05, 0.7, 0.7, 'leafdecal', f)             # maple leaf on the door
-        box(x * 1.12, -1.05, 1.75, 0.08, 0.22, 0.16, 'chrome')            # mirror
-        box(x * 1.06, -1.05, 1.62, 0.12, 0.05, 0.05, 'chrome')
-        box(x * 1.02, 0.05, 0.56, 0.12, 2.2, 0.06, 'chrome')              # running board
-    plane(0, 0.46, 1.92, 1.4, 0.45, 'tint', 'back')                      # rear window
-    # bed
-    for x in [-0.92, 0.92]:
-        box(x, 1.6, 1.35, 0.12, 1.9, 0.5, 'paint', bevel=0.03)
-        box(x, 1.6, 1.62, 0.16, 1.95, 0.05, 'chrome')
-    box(0, 2.52, 1.2, 1.96, 0.1, 0.62, 'paint', bevel=0.03)              # tailgate
-    box(0, 2.58, 1.22, 1.5, 0.03, 0.4, 'paint', bevel=0.02)              # pressed panel
-    box(0, 1.6, 1.12, 1.72, 1.9, 0.06, 'bedliner')
-    plane(0, 2.62, 0.82, 0.62, 0.31, 'plate', 'back')
-    for x in [-0.86, 0.86]:
-        box(x, 2.56, 1.25, 0.2, 0.06, 0.42, 'tail')
-        box(x, 2.565, 1.02, 0.2, 0.06, 0.08, 'head')                      # reverse light
-    box(0, 2.66, 0.62, 2.1, 0.22, 0.2, 'chrome', bevel=0.04)             # rear bumper
-    box(0, 2.8, 0.55, 0.12, 0.2, 0.08, 'dark')                           # hitch
-    # cargo: cooler and rolled sleeping bag
-    box(-0.35, 1.05, 1.42, 0.75, 0.5, 0.5, 'cooler', bevel=0.04)
-    box(-0.35, 1.05, 1.7, 0.78, 0.53, 0.08, 'trim', bevel=0.02)
-    cyl(0.35, 1.25, 1.42, 0.27, 0.9, 'canvas', verts=14, ry=math.pi / 2)
-    for x in [0.15, 0.55]: cyl(x, 1.25, 1.42, 0.285, 0.05, 'black', verts=14, ry=math.pi / 2)
+    mat('leather', (0.33, 0.18, 0.08), rough=0.7); mat('rope', (0.55, 0.45, 0.3), rough=0.9)
+    mat('cooler_lid', (0.92, 0.92, 0.9), rough=0.4)
+    # chassis / rocker panels
+    soft(box(0, 0.0, 0.75, 1.7, 4.95, 0.46, 'paint', bevel=0.08), 1)
+    # front fenders: long bulbous pontoons flowing back to the cab
+    for sx in (-1, 1):
+        soft(box(sx * 0.8, -1.55, 0.95, 0.42, 1.9, 0.62, 'paint', bevel=0.18), 1)
+        soft(box(sx * 0.85, 1.6, 0.98, 0.36, 1.6, 0.56, 'paint', bevel=0.16), 1)   # rear fender flare
+        box(sx * 0.98, 0.1, 0.5, 0.14, 1.2, 0.05, 'chrome', bevel=0.02)           # running board
+    # hood and nose
+    soft(box(0, -1.6, 1.12, 1.3, 1.7, 0.5, 'paint', bevel=0.2), 1)
+    soft(box(0, -2.4, 0.86, 1.42, 0.3, 0.62, 'paint', bevel=0.12), 1)
+    box(0, -2.55, 0.86, 1.0, 0.06, 0.38, 'chrome', bevel=0.03)                   # grille
+    for z in (0.74, 0.86, 0.98): box(0, -2.585, z, 0.92, 0.03, 0.04, 'dark')
+    for sx in (-1, 1):
+        cyl(sx * 0.8, -2.38, 1.08, 0.14, 0.14, 'chrome', verts=20, rx=math.pi / 2)
+        cyl(sx * 0.8, -2.45, 1.08, 0.11, 0.04, 'head', verts=20, rx=math.pi / 2)
+    soft(box(0, -2.62, 0.6, 1.96, 0.2, 0.2, 'chrome', bevel=0.05), 1)          # front bumper
+    # cab with rounded roof
+    soft(box(0, -0.25, 1.6, 1.66, 1.52, 1.0, 'paint', bevel=0.18), 1)
+    soft(box(0, -0.2, 2.12, 1.56, 1.3, 0.42, 'paint', bevel=0.16), 1)
+    plane(0, -1.035, 1.85, 1.4, 0.55, 'tint', 'front')
+    plane(0, 0.545, 1.88, 1.3, 0.5, 'tint', 'back')
+    for sx, f in ((-1, 'left'), (1, 'right')):
+        plane(sx * 0.855, -0.3, 1.86, 1.05, 0.5, 'tint', f)
+        plane(sx * 0.857, -0.2, 1.35, 0.5, 0.5, 'leafdecal', f)                # maple leaf on the door
+        box(sx * 0.96, -0.95, 1.86, 0.06, 0.16, 0.2, 'chrome', bevel=0.02)        # mirror
+        rod((sx * 0.8, -0.95, 1.75), (sx * 0.95, -0.95, 1.8), 0.015, 'chrome', verts=6)
+    # bed: flush sides, embossed tailgate, round tail lights on the corners
+    for sx in (-1, 1):
+        soft(box(sx * 0.78, 1.55, 1.2, 0.12, 2.05, 0.62, 'paint', bevel=0.05), 1)
+        box(sx * 0.78, 1.55, 1.53, 0.16, 2.05, 0.05, 'chrome')
+        cyl(sx * 0.78, 2.6, 1.08, 0.1, 0.1, 'tail', verts=16, rx=math.pi / 2)
+        cyl(sx * 0.78, 2.56, 1.08, 0.12, 0.06, 'chrome', verts=16, rx=math.pi / 2)
+    box(0, 0.53, 1.2, 1.56, 0.1, 0.62, 'paint')
+    box(0, 2.56, 1.18, 1.5, 0.09, 0.6, 'paint', bevel=0.03)                      # tailgate
+    box(0, 2.61, 1.2, 1.22, 0.03, 0.38, 'paint', bevel=0.04)                      # pressed panel
+    box(0, 1.55, 0.95, 1.46, 2.0, 0.06, 'bedliner')
+    plane(0, 2.62, 0.82, 0.52, 0.26, 'plate', 'back')
+    soft(box(0, 2.68, 0.6, 1.98, 0.2, 0.2, 'chrome', bevel=0.07), 1)           # rear bumper
+    # cargo: red cooler with white lid, green bedroll with leather straps, rope tie-down
+    box(0.32, 1.3, 1.22, 0.7, 0.48, 0.48, 'cooler', bevel=0.04)
+    box(0.32, 1.3, 1.49, 0.74, 0.52, 0.08, 'cooler_lid', bevel=0.03)
+    soft(cyl(-0.32, 1.35, 1.24, 0.3, 0.75, 'canvas', verts=16, ry=math.pi / 2), 1)
+    for y in (1.15, 1.55): torus(-0.32, y, 1.24, 0.31, 0.02, 'leather', rx=math.pi / 2)
+    rod((-0.75, 2.2, 1.55), (0.75, 1.0, 1.55), 0.012, 'rope', verts=4)
+    rod((-0.75, 1.0, 1.55), (0.75, 2.2, 1.55), 0.012, 'rope', verts=4)
+    # roof bar for the antlers, strapped down
+    rod((-0.95, -0.32, 2.33), (0.95, -0.32, 2.33), 0.045, 'antler_base', verts=10)
+    for sx in (-0.35, 0.35): box(sx, -0.32, 2.28, 0.08, 0.3, 0.1, 'leather')
     # antler roof mounts and broad palmate moose antlers (cupped palm, blunt tines along the outer rim)
     import mathutils
     for sx in [-1, 1]:
-        box(sx * 0.45, -0.35, 2.24, 0.34, 0.3, 0.12, 'dark')
-        rod((sx * 0.4, -0.35, 2.3), (sx * 0.95, -0.32, 2.62), 0.085, 'antler_base', verts=10)
+        pass
+        rod((sx * 0.55, -0.32, 2.33), (sx * 0.98, -0.32, 2.6), 0.085, 'antler_base', verts=10)
         tilt = mathutils.Matrix.Rotation(sx * -0.55, 4, 'Y') @ mathutils.Matrix.Rotation(-0.15, 4, 'X')
         c = mathutils.Vector((sx * 1.45, -0.3, 2.78))
         palm = sph(c.x, c.y, c.z, 0.55, 'antler', sx=1.2, sy=0.9, sz=0.3, seg=18)
