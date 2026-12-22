@@ -1139,6 +1139,22 @@ export function moped(brandId, variant = 0) {
   return g;
 }
 
+// a bike and its rider come in one file; every member of the club, and every racer, wears different colours
+function onBike(file, colours) {
+  const g = new THREE.Group(), bike = model(file); if (!bike) return g;
+  bike.traverse((o) => { const c = o.isMesh && colours[o.material.name]; if (c) { o.material = o.material.clone(); o.material.color.set(c); } });
+  g.add(bike); return g;
+}
+const CLUB_LOOKS = [
+  { paint: '#8f0d1c', shirt: '#a5282f', jeans: '#2c3f5c', beard: '#6b4a2c', helmet: '#17181a', skin: '#d3a07c' },
+  { paint: '#14161a', shirt: '#d8d3c6', jeans: '#1d2126', beard: '#b9b4aa', helmet: '#8f0d1c', skin: '#e0b08f' },
+  { paint: '#1c4a3b', shirt: '#3f5e3a', jeans: '#39506f', beard: '#1c1512', helmet: '#e9e2d0', skin: '#8a5a3c' },
+  { paint: '#d8781c', shirt: '#26364f', jeans: '#4a4038', beard: '#a2512a', helmet: '#26282c', skin: '#c98f6b' },
+];
+const RACE_LOOKS = [{ paint: '#d0121f', suit: '#f1ede3' }, { paint: '#f0b60f', suit: '#1a1b1e' }, { paint: '#1560c4', suit: '#16315c' }];
+export const biker = (i) => onBike('cruiser', CLUB_LOOKS[i % CLUB_LOOKS.length]);
+export const racer = (i) => onBike('sportbike', RACE_LOOKS[i % RACE_LOOKS.length]);
+
 // police cruiser: the light bar meshes are shared, so every cruiser flashes together for free
 export const POLICE_LIGHTS = { red: new THREE.MeshBasicMaterial({ color: '#ff1a1a', name: 'flashA' }), blue: new THREE.MeshBasicMaterial({ color: '#1a4dff', name: 'flashB' }) };
 export function copLights() { // the lit halves of the cruiser's light bar

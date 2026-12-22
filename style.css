@@ -389,6 +389,9 @@ body.touch #uniTop small { display: none; } body.touch #uniTop li { grid-templat
 #title.poster.side .crown { color: var(--ink); text-align: center; } #title.poster:not(.side):not(.tall) .crown { display: none; }
 #title.poster.tall .crown { text-align: center; font-size: 0.78em; }
 #ghostChip { position: absolute; top: calc(0.8em + var(--safe-t) + 6.9em); right: calc(0.8em + var(--safe-r)); background: var(--red); color: var(--cream); border: 2px solid var(--cream); border-radius: 0.6em; padding: 0.15em 0.6em; font-size: 0.95em; font-variant-numeric: tabular-nums; max-width: 14em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#bikeChip { position: absolute; top: calc(4.2em + var(--safe-t)); left: 50%; transform: translateX(-50%); background: #17191b; color: var(--cream); border: 2px solid var(--cream); border-radius: 0.6em; padding: 0.15em 0.7em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+body.touch #bikeChip { top: calc(var(--u) * 6.6 + var(--safe-t)); }
+#bikeChip.hidden { display: none; } body.party #bikeChip { display: none; }
 #ghostChip.hidden { display: none; } #ghostChip.ahead { background: #1b6e3a; }
 #uniTop li.hd { display: block; background: none; border: 0; color: var(--cream); font-size: 0.72em; letter-spacing: 0.06em; margin: 0; padding: 0 0.3em; text-shadow: 0 0.1em 0.2em rgba(0,0,0,0.7); }
 #dailyBox, #ghostBox { font-family: system-ui, sans-serif; letter-spacing: 0; margin: 0.45em 0; } #dailyBox:empty, #ghostBox:empty, #saveBox:empty { display: none; }
