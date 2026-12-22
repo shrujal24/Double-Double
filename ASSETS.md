@@ -113,7 +113,7 @@ Rebuild everything: `python3 tools/textures/make_props_textures.py && blender -b
 
 ## Music
 
-The radio's songs are not files in this project. They play in YouTube's own embedded player from the videos listed in `src/radio.js` (artists' and labels' uploads), with the player visible as YouTube's rules ask. The built-in tune is synthesised in `src/audio.js`.
+The six songs in `assets/music/` are original, composed and synthesised for this game by `tools/music/compose.py` (no samples, recordings or outside melodies), so there is nothing to license. Rebuild: `python3 tools/music/compose.py` (numpy, scipy, ffmpeg).
 
 ## Vehicles (modelled)
 

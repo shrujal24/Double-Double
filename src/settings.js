@@ -30,7 +30,7 @@ export function setupSettings({ quality, audio, radio, chase, isTouch }) {
   ];
   const slider = (id, get, set) => { const i = $(id), out = $(id + 'Val'), show = () => { i.value = Math.round(get() * 100); out.textContent = i.value; }; i.oninput = () => { audio.init(); set(i.value / 100); out.textContent = i.value; }; refresh.push(show); show(); };
   slider('volFx', () => audio.fxLevel, (v) => audio.setFxLevel(v));
-  slider('volMusic', () => audio.musicLevel, (v) => { audio.setMusicLevel(v); radio.setLevel(); });
+  slider('volMusic', () => audio.musicLevel, (v) => { audio.setMusicLevel(v); });
   $('volFx').onchange = () => audio.fx.play('coffee', { vol: 0.65 }); // hear the new level
   return () => { for (const f of refresh) f(); };
 }

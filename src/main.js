@@ -81,7 +81,7 @@ addEventListener('keydown', (e) => {
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) e.preventDefault();
   keys[e.code] = true;
   audio.init();
-  if (e.code === 'KeyM') { audio.setMuted(!audio.muted); radio.setMuted(audio.muted); syncToggles(); }
+  if (e.code === 'KeyM') { audio.setMuted(!audio.muted); syncToggles(); }
   if (e.code === 'KeyN' && !e.repeat && G.state === 'race') radio.next();
   if (e.code === 'KeyH' && G.state === 'race') audio.horn();
   if (e.code === 'Escape' && !$('settings').classList.contains('hidden')) { $('settings').classList.add('hidden'); return; }
@@ -388,13 +388,13 @@ $('shareBtn').onclick = async () => {
   const text = `I drove Toronto → Vancouver in ${fmt(lastRun.time)} and knocked over ${lastRun.knocks} things in Double Double! 🍁 Score: ${lastRun.score.toLocaleString()}`;
   try { if (navigator.share) await navigator.share({ text, url: location.href }); else { await navigator.clipboard.writeText(text + ' ' + location.href); popup('Copied to clipboard!', 'good'); } } catch { /* cancelled */ }
 };
-const radio = new Radio(audio, matchMedia('(hover: hover) and (min-width: 900px)').matches); radio.onchange = syncToggles;
+const radio = new Radio(audio); radio.onchange = syncToggles;
 function syncToggles() {
   $('musicToggle').textContent = radio.on ? 'Music on' : 'Music off';
   $('soundToggle').textContent = audio.muted ? 'Sound off' : 'Sound on';
 }
 $('musicToggle').onclick = () => { radio.toggle(); };
-$('soundToggle').onclick = () => { audio.init(); audio.setMuted(!audio.muted); radio.setMuted(audio.muted); syncToggles(); };
+$('soundToggle').onclick = () => { audio.init(); audio.setMuted(!audio.muted); syncToggles(); };
 
 // Title poster: landscape art on wide screens; on phones the tall cover sits at the top (Meter Down style)
 // with the "Double Double" logo on its own layer so it can sway, maple leaves drifting down, and
@@ -443,9 +443,9 @@ function updatePlayer(dt, inp) {
   const f = frame(P.s);
   const vmax = P.boosting ? V_BOOST : V_MAX;
   P.boosting = inp.boost && P.boost > 0.02 && G.state === 'race';
-  if (P.boosting) { P.boost = Math.max(0, P.boost - dt * 0.28); if (!G.wasBoosting) audio.fx.play('boostOn', { vol: 0.75, vary: 0.02 }); }
+  if (P.boosting) { P.boost = Math.max(0, P.boost - dt * 0.28); if (!G.wasBoosting) audio.fx.play('boostOn', { vol: 0.5, vary: 0.02 }); }
   else P.boost = Math.min(1, P.boost + dt * 0.012);
-  if (G.wasBoosting && !P.boosting && G.state === 'race') audio.fx.play(P.boost <= 0.03 ? 'boostEmpty' : 'boostOff', { vol: 0.5 });
+  if (G.wasBoosting && !P.boosting && G.state === 'race') audio.fx.play(P.boost <= 0.03 ? 'boostEmpty' : 'boostOff', { vol: 0.32 });
   G.wasBoosting = P.boosting;
 
   if (G.state !== 'race' || G.finished) { inp = { ...inp, gas: G.finished, brake: false }; }
@@ -825,10 +825,9 @@ function hudFrame(dt) {
   if (bite && !G.wasBraking) audio.fx.play('skid', { vol: 0.2 + bite * 0.35, gap: 0.3 });
   if (!P.braking && G.wasBraking) audio.fx.play('brakeHiss', { vol: 0.22, gap: 0.3 });
   G.wasBraking = P.braking && (bite > 0 || G.wasBraking);
-  audio.fx.level('squealLoop', bite * 0.3, Math.round((0.75 + bite * 0.35) * 20) / 20);
-  audio.fx.level('boostLoop', P.boosting ? 0.32 : 0);
+  audio.fx.level('squealLoop', bite * 0.22, Math.round((0.75 + bite * 0.35) * 20) / 20);
+  audio.fx.level('boostLoop', P.boosting ? 0.2 : 0);
   audio.ambience(z.id, dt, { falls: Math.max(0, 1 - Math.abs(P.s - ZONES.find((q) => q.id === 'niagara').start - 980) / 600) });
-  audio.music(z.id, true);
 }
 
 // ---------- Resize ----------
