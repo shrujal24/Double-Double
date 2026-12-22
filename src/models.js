@@ -199,19 +199,6 @@ export function bus(color = '#1a5fb4', label = 'STM 24', go = false, brand = 'ST
   wheels(g, [-1.2, 1.2], [go ? 4.3 : 3.8, go ? -3.6 : -3.8], 0.55);
   return g;
 }
-export function snowplow() {
-  const g = new THREE.Group();
-  box(g, 2.6, 2.0, 7, '#ff8c1a', 0, 1.6, -0.5, { shadow: true });
-  box(g, 2.4, 1.4, 2.2, '#ff8c1a', 0, 3.0, 1.6);
-  box(g, 2.2, 0.8, 0.06, '#9fd3f0', 0, 3.1, 2.72);
-  const blade = box(g, 3.6, 1.4, 0.3, '#ffd23f', 0, 0.9, 3.5, { ry: 0.25 });
-  for (let i = 0; i < 6; i++) box(g, 0.6, 0.12, 0.05, i % 2 ? '#111' : '#ffd23f', -1.5 + i * 0.6, 1.4, 3.66, { ry: 0.25 });
-  box(g, 0.3, 0.3, 0.3, '#ff3b3b', -0.6, 3.85, 1.6); box(g, 0.3, 0.3, 0.3, '#3a86ff', 0.6, 3.85, 1.6);
-  wheels(g, [-1.2, 1.2], [2.0, -2.6], 0.7, 0.5);
-  void blade;
-  return g;
-}
-
 // ---------- People & animals ----------
 
 // ---------- Realistic-ish humans: rounded, smooth-shaded bodies with faces and hair ----------
@@ -1114,36 +1101,25 @@ export function roofSign(brandId) {
 }
 // a delivery scooter with a seated rider in brand colours and a branded box
 export function moped(brandId, variant = 0) {
-  return fromTemplate(`moped:${brandId}:${variant}`, () => {
-    const b = BRANDS[brandId], g = new THREE.Group();
-    const r = rng(variant * 977 + brandId.length * 31);
-    cyl(g, 0.27, 0.13, '#151515', 0, 0.27, 0.62, { rz: Math.PI / 2 });
-    cyl(g, 0.27, 0.13, '#151515', 0, 0.27, -0.6, { rz: Math.PI / 2 });
-    cyl(g, 0.13, 0.15, '#9aa0a6', 0, 0.27, 0.62, { rz: Math.PI / 2 });
-    cyl(g, 0.13, 0.15, '#9aa0a6', 0, 0.27, -0.6, { rz: Math.PI / 2 });
-    box(g, 0.34, 0.12, 1.0, '#222', 0, 0.36, 0);             // floor
-    box(g, 0.42, 0.5, 0.9, b.bg, 0, 0.62, -0.38);            // rear body
-    box(g, 0.36, 0.1, 0.7, '#1b1b1b', 0, 0.92, -0.32);       // seat
-    box(g, 0.4, 0.75, 0.16, b.bg, 0, 0.78, 0.5, { rx: -0.25 }); // leg shield
-    box(g, 0.08, 0.7, 0.08, '#333', 0, 1.0, 0.62, { rx: -0.3 });
-    box(g, 0.66, 0.06, 0.06, '#222', 0, 1.33, 0.72);          // bars
-    box(g, 0.2, 0.12, 0.06, '#fff6c8', 0, 0.98, 0.62);        // lamp
-    box(g, 0.16, 0.08, 0.05, '#ff2b2b', 0, 0.75, -0.84);
-    const rider = human(r, { top: b.bg, bottom: '#222' });
-    rider.position.set(0, 0.0, -0.3); rider.rotation.x = 0.12; g.add(rider);
-    const [l0, l1] = rider.userData.legs || [];
-    if (l0) for (const L of [l0, l1]) { L.rotation.x = -1.35; L.userData.shin.rotation.x = 1.45; }
-    for (const a of rider.userData.arms || []) a.rotation.x = -1.15;
-    const h = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 8), smat(b.bg)); h.scale.set(1, 1, 1.12); h.position.set(0, 1.72, 0); rider.add(h);
-    box(rider, 0.26, 0.08, 0.04, '#222', 0, 1.7, 0.17);
-    // the delivery box on the back
-    const bx = new THREE.Group(); bx.position.set(0, 1.35, -0.78); g.add(bx);
-    box(bx, 0.62, 0.56, 0.5, b.bg, 0, 0, 0);
-    const st = signTexture([b.name], b.bg, b.fg, { w: 256, h: 192 });
-    const m = new THREE.MeshBasicMaterial({ map: st.tex, fog: true });
-    for (const [x, z, ry, w] of [[0, -0.26, Math.PI, 0.6], [0.32, 0, Math.PI / 2, 0.48], [-0.32, 0, -Math.PI / 2, 0.48]]) { const p = new THREE.Mesh(new THREE.PlaneGeometry(w, w * 0.75), m); p.position.set(x, 0, z); p.rotation.y = ry; bx.add(p); }
-    return g;
-  });
+  const b = BRANDS[brandId], g = new THREE.Group();
+  const r = rng(variant * 977 + brandId.length * 31);
+  const bike = model('scooter') || new THREE.Group();
+  bike.traverse((o) => { if (o.isMesh && o.material.name === 'paint') { o.material = o.material.clone(); o.material.color.set(b.bg === '#111111' ? '#26282c' : b.bg); } });
+  g.add(bike);
+  const rider = human(r, { top: b.bg, bottom: '#222' });
+  rider.position.set(0, -0.03, -0.32); rider.rotation.x = 0.1; g.add(rider);
+  const [l0, l1] = rider.userData.legs || [];
+  if (l0) for (const L of [l0, l1]) { L.rotation.x = -1.35; L.userData.shin.rotation.x = 1.45; }
+  for (const a of rider.userData.arms || []) a.rotation.x = -1.15;
+  const h = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 8), smat(b.bg)); h.scale.set(1, 1, 1.12); h.position.set(0, 1.72, 0); rider.add(h);
+  box(rider, 0.26, 0.08, 0.04, '#222', 0, 1.7, 0.17);
+  // the delivery box on the back
+  const bx = new THREE.Group(); bx.position.set(0, 1.22, -0.86); g.add(bx);
+  box(bx, 0.6, 0.54, 0.5, b.bg, 0, 0, 0); box(bx, 0.63, 0.05, 0.53, '#1c1e21', 0, 0.2, 0);
+  const st = signTexture([b.name], b.bg, b.fg, { w: 256, h: 192 });
+  const m = new THREE.MeshBasicMaterial({ map: st.tex, fog: true });
+  for (const [x, z, ry, w] of [[0, -0.26, Math.PI, 0.6], [0.32, 0, Math.PI / 2, 0.48], [-0.32, 0, -Math.PI / 2, 0.48]]) { const p = new THREE.Mesh(new THREE.PlaneGeometry(w, w * 0.75), m); p.position.set(x, 0, z); p.rotation.y = ry; bx.add(p); }
+  return g;
 }
 
 // police cruiser: the light bar meshes are shared, so every cruiser flashes together for free
