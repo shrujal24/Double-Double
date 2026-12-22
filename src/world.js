@@ -12,7 +12,7 @@ import { mallBlock } from './mall.js';
 import { niagaraGorge, CLIFTON, RIVER_Y, BANK, CLOCK_S, bankHeight } from './niagara.js';
 import { PROPS, makeProp, preloadProps } from './props.js';
 import { hasModel, model } from './assets.js';
-import { bake, defineProto, getProto, InstanceSet, Instancer, makeHandle } from './instancer.js';
+import { bake, defineProto, getProto, InstanceSet, Instancer, makeHandle, TURNS } from './instancer.js';
 import { PEOPLE, walkerKey } from './library.js';
 import { crosswalkTexture, manholeTexture, riverTexture, roadTexture, curbTexture, sidewalkTexture, signTexture, checkerTexture, dotTexture } from './textures.js';
 import * as M from './models.js';
@@ -145,7 +145,7 @@ const _seen = { x: 0, z: 0, sin: 0, cos: 0 };
 function viewFromAbove(camera) {
   const e = camera.matrixWorld.elements, l = Math.hypot(e[8], e[10]), v = Math.tan(camera.fov * Math.PI / 360);
   const far = l - v * Math.abs(e[9]); if (far < 0.3) return null; // looking steeply up or down: everything around may be in view
-  const a = Math.atan(v * camera.aspect / far) + 0.06; if (a > 1.5) return null;
+  const a = Math.atan(v * camera.aspect / far) + 0.1; if (a > 1.5) return null;
   _seen.x = -e[8] / l; _seen.z = -e[10] / l; _seen.sin = Math.sin(a); _seen.cos = Math.cos(a); return _seen;
 }
 
@@ -155,7 +155,7 @@ export class World {
     preloadProps();
     this.chunks = new Map();
     this.statics = new Instancer(scene);   // the street
-    this.lastRefresh = new THREE.Vector3(1e9, 0, 0); this.dirty = true;
+    this.lastSeen = new Array(TURNS).fill(null); this.lastCopy = null; this.turn = 0; this.dirty = true;
     this.frustum = new THREE.Frustum(); this._pm = new THREE.Matrix4(); this._sph = new THREE.Sphere(new THREE.Vector3(), 62);
     this.landmarks = LANDMARKS.map(([zid, off, d, build, scale, o = {}], i) => {
       const z = ZONES.find((zz) => zz.id === zid);
@@ -712,22 +712,24 @@ export class World {
   }
   prebuildLandmarks() { for (const l of this.landmarks) if (!l.ready) this.queueLandmark(l, 60 + l.i); }
 
-  // copy the visible street into the instanced meshes (only when the view has moved enough to matter)
+  // copy the visible street into the instanced meshes, one group of objects a frame, and only when the view has moved
   refresh(camera, q, dyn) {
     camera.updateMatrixWorld(); this._pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); this.frustum.setFromProjectionMatrix(this._pm);
     const cx = camera.position.x, cz = camera.position.z;
     const yaw = Math.atan2(camera.matrixWorld.elements[8], camera.matrixWorld.elements[10]);
-    const moved = this.lastRefresh.distanceToSquared(camera.position) > 9 || Math.abs(yaw - this.lastYaw) > 0.03;
-    if (moved || this.dirty) {
-      this.lastRefresh.copy(camera.position); this.lastYaw = yaw; this.dirty = false;
-      this.statics.begin(); const seen = viewFromAbove(camera);
-      for (const c of this.chunks.values()) {
-        this._sph.center.copy(c.mid); const dx = c.mid.x - cx, dz = c.mid.z - cz;
-        c.visible = dx * dx + dz * dz < 8100 || this.frustum.intersectsSphere(this._sph);
-        c.g.visible = c.visible;
-        if (c.visible) this.statics.addSet(c.set, cx, cz, q, seen);
-      }
-      this.statics.commit();
+    for (const c of this.chunks.values()) {
+      this._sph.center.copy(c.mid); const dx = c.mid.x - cx, dz = c.mid.z - cz;
+      c.g.visible = c.visible = dx * dx + dz * dz < 8100 || this.frustum.intersectsSphere(this._sph);
+    }
+    if (this.dirty) { this.dirty = false; this.lastSeen.fill(null); }
+    const seen = viewFromAbove(camera), stale = (l, far, turned) => !l || (l.x - cx) ** 2 + (l.z - cz) ** 2 > far * far || Math.abs(yaw - l.yaw) > turned;
+    const cut = stale(this.lastCopy, 25, 0.3); this.lastCopy = { x: cx, z: cz, yaw }; // a new scene: everything at once
+    this.turn = (this.turn + 1) % TURNS;
+    for (let t = 0; t < TURNS; t++) {
+      if (!cut && (t !== this.turn || !stale(this.lastSeen[t], 3, 0.02))) continue;
+      this.lastSeen[t] = this.lastCopy; this.statics.begin(t);
+      for (const c of this.chunks.values()) if (c.visible) this.statics.addSet(c.set, cx, cz, q, seen, t);
+      this.statics.commit(t);
     }
     // walkers: only their position moves here, the walking itself happens on the graphics card
     for (const c of this.chunks.values()) if (c.visible) for (const w of c.walkers) {
