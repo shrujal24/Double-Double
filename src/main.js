@@ -27,7 +27,7 @@ import { landMaterial } from './land.js';
 import { Garage } from './garage.js';
 import { PhotoMode } from './photo.js';
 import { loadPeople } from './people.js';
-import { loadAssets, loadEnvironment, whenLoaded, model, CORE, progress, failedCore, retryFailed } from './assets.js';
+import { loadAssets, loadFar, loadEnvironment, whenLoaded, model, CORE, progress, failedCore, retryFailed } from './assets.js';
 import { libraryJobs, buildLibrary } from './library.js';
 import { JobQueue } from './jobs.js';
 import { Instancer, allProtos, tinted, setUploader } from './instancer.js';
@@ -948,6 +948,7 @@ function loop(now) {
   const real = Math.max(0, (now - last) / 1000); last = now;
   if (contextLost || !booted) return;
   portal.state(G.finished ? 'end' : G.state);
+  if (booted && (G.state === 'race' || G.state === 'countdown')) loadFar(warmLater);
   if (G.state === 'paused' || document.hidden) { if (needPausedFrame) { needPausedFrame = false; draw(0, 0); } acc = 0; return; } // nothing moves: no work
   needPausedFrame = true;
   renderer.info.reset(); prof.begin('frame');
@@ -1109,6 +1110,7 @@ async function warmUp() {
   world.weather.mesh.visible = false;
   return () => { scene.remove(warm); for (const m of warm.children) m.dispose?.(); /* the geometry data stays: the real batches share it */ };
 }
+const warmLater = () => jobs.add('warm2', 90, function* () { const end = warmUp(); yield; end.then((f) => f()); });
 async function boot() {
   const lib = libraryJobs(), stops = ['Toronto', 'Niagara Falls', 'Ottawa', 'Québec', 'Montréal', 'Calgary', 'Vancouver'];
   // real progress drives the truck across the country: Toronto at 0 %, Vancouver at 100 %
@@ -1121,7 +1123,7 @@ async function boot() {
   applyQuality();
   let env = false; loadEnvironment(renderer, scene, ENV_URL).then(() => { env = true; }, () => { env = true; });
   const people = loadPeople((t) => renderer.initTexture(t)).catch((e) => console.warn('people failed', e));
-  Promise.all([loadAssets(renderer, scene, jobs), people]).then(() => jobs.add('library', 4, () => buildLibrary(lib.core), () => { libDone = true; }));
+  Promise.all([loadAssets(renderer, scene, jobs, PORTAL && !readSnapshot()), people]).then(() => jobs.add('library', 4, () => buildLibrary(lib.core), () => { libDone = true; }));
   let libDone = false, asked = false;
   resetRace(false);
   for (;;) {
@@ -1147,7 +1149,7 @@ async function boot() {
   $('continueBtn').classList.toggle('hidden', !readSnapshot());
   document.body.classList.add('ready'); portal.loaded(); setupVisits(store, $('visits'), $('visitsRow'));
   // the rest of Canada is prepared while the menu is up and in spare moments of the first minutes
-  jobs.add('library2', 50, () => buildLibrary(lib.later), () => jobs.add('warm2', 90, function* () { const end = warmUp(); yield; end.then((f) => f()); }));
+  jobs.add('library2', 50, () => buildLibrary(lib.later), warmLater);
   world.prebuildLandmarks();
   jobs.add('finale', 70, () => finale.build(), () => { finale.root.visible = true; renderer.compileAsync(finale.root, camera, scene).then(() => firstDraw(finale.root)).catch(() => {}); finale.root.visible = false; });
 }
