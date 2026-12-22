@@ -8,6 +8,7 @@ import { Truck } from './truck.js';
 import { ChaseCamera } from './camera.js';
 import { Audio } from './audio.js';
 import { Leaderboard, cleanName } from './leaderboard.js';
+import { xSignIn } from './firebase-config.js';
 import { loadAssets, loadEnvironment, whenLoaded, model, CORE, progress, failedCore, retryFailed } from './assets.js';
 import { libraryJobs, buildLibrary } from './library.js';
 import { JobQueue } from './jobs.js';
@@ -238,7 +239,7 @@ addEventListener('blur', () => pause());
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 
 function computeScore() {
-  const timeBonus = Math.max(0, Math.round((390 - G.finishTime) * 120));
+  const timeBonus = Math.max(0, Math.round((330 - G.finishTime) * 120));
   const placeBonus = [6000, 4000, 3000, 2200, 1500, 1000, 600, 300][G.place - 1] || 0;
   const total = G.knockPts + G.pickupPts + timeBonus + placeBonus;
   return { timeBonus, placeBonus, total };
@@ -281,18 +282,19 @@ async function saveRun() {
   try {
     const res = await lb.submit(lastRun, guestName());
     const box = $('saveBox');
-    if (res.saved === 'online') box.innerHTML = res.guest ? `✅ Saved to the leaderboard as <b>${esc(guestName())}</b>. Sign in with Google or 𝕏 to keep it on every device.` : '✅ Score saved to the online leaderboard!';
+    if (res.saved === 'online') box.innerHTML = '✅ Score saved to the online leaderboard!';
     else if (res.saved === 'kept-best') box.innerHTML = `Your best is still ${res.best.toLocaleString()}. Keep going!`;
     else if (!lb.online) box.innerHTML = 'Saved on this device. (Online leaderboard not set up yet.)';
     else renderSaveBox();
   } catch (e) { saved = false; $('saveBox').textContent = 'Could not save: ' + e.message; }
 }
+const SIGN_IN = '<button class="btn google sm" data-signin="google">Continue with Google</button>' + (xSignIn ? '<button class="btn x sm" data-signin="twitter">Continue with 𝕏</button>' : '');
 function renderSaveBox() {
   const box = $('saveBox');
   saved = false;
   if (!lb.online) { box.textContent = 'Saving on this device…'; return; }
   if (lb.user) { box.textContent = `Saving as ${lb.user.name}…`; return; }
-  box.innerHTML = '<div>Saving as a guest… or sign in to keep your score on every device:</div><div class="row"><button class="btn google sm" data-signin="google">Google</button><button class="btn x sm" data-signin="twitter">𝕏 Twitter</button></div>';
+  box.innerHTML = '<div><b>Sign in to put this score on the online leaderboard:</b></div><div class="row">' + SIGN_IN + '</div>';
 }
 document.addEventListener('click', async (e) => {
   const b = e.target.closest('[data-signin]');
@@ -309,7 +311,7 @@ async function openLeaderboard() {
   const auth = $('lbAuth');
   if (!lb.online) auth.innerHTML = '';
   else if (lb.user) auth.innerHTML = `<span>Signed in as <b>${esc(lb.user.name)}</b></span><button class="btn ghost sm" id="signOutBtn">Sign out</button>`;
-  else auth.innerHTML = '<span>Sign in to compete:</span><button class="btn google sm" data-signin="google">Google</button><button class="btn x sm" data-signin="twitter">𝕏 Twitter</button>';
+  else auth.innerHTML = '<span>Sign in to compete:</span>' + SIGN_IN;
   const so = $('signOutBtn'); if (so) so.onclick = async () => { await lb.signOut(); openLeaderboard(); };
   $('lbNote').textContent = lb.online ? 'Top 50 drivers across Canada.' : 'The online leaderboard is not set up yet. These are your scores on this device.';
   try {

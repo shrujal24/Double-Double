@@ -1,14 +1,14 @@
-// Paste your Firebase web app config here to turn on the online leaderboard and Google / X sign-in.
-// Steps are in README.md ("Set up the online leaderboard").
-// While this is null, the game still works and keeps a leaderboard on this device only.
-export const firebaseConfig = null;
+// Firebase web app config for the online leaderboard and sign-in (project "double-double-game", free Spark plan).
+// These values are meant to be public: what players may read or write is decided by firestore.rules.
+// Set this to null to keep the leaderboard on this device only.
+export const firebaseConfig = {
+  apiKey: 'AIzaSyBptd-1NYKWSeW_GIf6pZ3PlMGg6jOyPxo',
+  authDomain: 'double-double-game.firebaseapp.com',
+  projectId: 'double-double-game',
+  storageBucket: 'double-double-game.firebasestorage.app',
+  messagingSenderId: '195822252339',
+  appId: '1:195822252339:web:d8c9a4e86c825d52098e46',
+};
 
-// Example:
-// export const firebaseConfig = {
-//   apiKey: "AIza...",
-//   authDomain: "double-double.firebaseapp.com",
-//   projectId: "double-double",
-//   storageBucket: "double-double.appspot.com",
-//   messagingSenderId: "1234567890",
-//   appId: "1:1234567890:web:abc123",
-// };
+// Turn on once the X (Twitter) provider is enabled in Firebase Authentication; until then its button is hidden.
+export const xSignIn = false;

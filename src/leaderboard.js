@@ -4,7 +4,11 @@ import { firebaseConfig } from './firebase-config.js';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.5.1';
 const LOCAL_KEY = 'ddd_local_scores';
-export const MAX_SCORE = 120000; // also enforced in firestore.rules
+export const MAX_SCORE = 9000000; // also enforced in firestore.rules
+
+// profile pictures are only taken from Google and X, same as in firestore.rules
+const PHOTO = /^https:\/\/(lh[0-9]+\.googleusercontent\.com|pbs\.twimg\.com)\//;
+const toUser = (u) => (u ? { uid: u.uid, name: u.displayName || 'Anonymous Hoser', photo: u.photoURL || '', provider: (u.providerData[0] || {}).providerId || '' } : null);
 
 export class Leaderboard {
   constructor() {
@@ -26,10 +30,7 @@ export class Leaderboard {
     this.db = fs.getFirestore(this.app);
     auth.getRedirectResult(this.auth).catch(() => {});
     auth.onAuthStateChanged(this.auth, (u) => {
-      // guests get a silent anonymous account: they can post scores but count as "not signed in" in the UI
-      this.anon = u && u.isAnonymous ? u : null;
-      if (u && u.isAnonymous) u = null;
-      this.user = u ? { uid: u.uid, name: u.displayName || 'Anonymous Hoser', photo: u.photoURL || '', provider: (u.providerData[0] || {}).providerId || '' } : null;
+      this.user = toUser(u);
       this.listeners.forEach((f) => f(this.user));
     });
   }
@@ -41,7 +42,7 @@ export class Leaderboard {
     if (!this.online) throw new Error('Online leaderboard is not set up yet (see README).');
     const P = which === 'twitter' ? new this.A.TwitterAuthProvider() : new this.A.GoogleAuthProvider();
     try {
-      await this.A.signInWithPopup(this.auth, P);
+      this.user = toUser((await this.A.signInWithPopup(this.auth, P)).user);
     } catch (e) {
       if (e && (e.code === 'auth/popup-blocked' || e.code === 'auth/operation-not-supported-in-this-environment')) {
         await this.A.signInWithRedirect(this.auth, P);
@@ -57,22 +58,21 @@ export class Leaderboard {
     const entry = { ...run, score: Math.round(Math.min(run.score, MAX_SCORE)), time: Math.round(run.time * 100) / 100 };
     // always keep a local copy
     const local = this.localList();
+    // (signing in after a run saves that run again: keep one local row for it)
+    const again = local.findIndex((r) => r.score === entry.score && r.time === entry.time);
+    if (again >= 0) local.splice(again, 1);
     local.push({ ...entry, name: (this.user && this.user.name) || localName || 'You', at: Date.now() });
     local.sort((a, b) => b.score - a.score);
     store.setItem(LOCAL_KEY, JSON.stringify(local.slice(0, 50)));
     if (!this.online) return { saved: 'local' };
-    // not signed in: post as a guest under an anonymous account (one best score per browser)
-    let who = this.user;
-    if (!who) {
-      if (!this.anon) this.anon = (await this.A.signInAnonymously(this.auth)).user;
-      who = { uid: this.anon.uid, name: localName, photo: '', provider: 'guest' };
-    }
+    // the online board holds one best score per signed-in player
+    const who = this.user; if (!who) return { saved: 'local' };
     const { doc, getDoc, setDoc, serverTimestamp } = this.F;
     const ref = doc(this.db, 'scores', who.uid);
     const prev = await getDoc(ref);
     if (prev.exists() && prev.data().score >= entry.score) return { saved: 'kept-best', best: prev.data().score };
-    await setDoc(ref, { name: who.name.slice(0, 40), photo: who.photo.slice(0, 500), provider: who.provider, score: entry.score, time: entry.time, place: entry.place, knocks: entry.knocks, updatedAt: serverTimestamp() });
-    return { saved: 'online', guest: !this.user };
+    await setDoc(ref, { name: who.name.slice(0, 40), photo: PHOTO.test(who.photo) && who.photo.length <= 500 ? who.photo : '', provider: who.provider, score: entry.score, time: entry.time, place: entry.place, knocks: entry.knocks, updatedAt: serverTimestamp() });
+    return { saved: 'online' };
   }
 
   localList() {
