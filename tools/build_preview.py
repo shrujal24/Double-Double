@@ -6,6 +6,9 @@ root, out = pathlib.Path(__file__).resolve().parent.parent, pathlib.Path(sys.arg
 shutil.rmtree(out, ignore_errors=True); out.mkdir(parents=True)
 for d in ('src', 'vendor', 'assets/props'): shutil.copytree(root / d, out / d)
 for f in ('style.css', 'assets/title-art.webp', 'assets/title-art-mobile.webp', 'assets/title-logo-mobile.webp'): shutil.copy(root / f, out / f)
+code = ' '.join(f.read_text() for f in (root / 'src').glob('*.js')); (out / 'assets/textures').mkdir()
+for f in (root / 'assets/textures').iterdir():
+    if f.stem in code or f.stem.startswith('traffic'): shutil.copy(f, out / 'assets/textures' / f.name)
 pack = {str(f.relative_to(root)): base64.b64encode(f.read_bytes()).decode() for d in ('models', 'hdri') for f in sorted((root / 'assets' / d).iterdir())}
 (out / 'assets/pack.js').write_text('window.__pack=' + json.dumps(pack) + ';')
 shim = '''<script defer src="assets/pack.js"></script>
