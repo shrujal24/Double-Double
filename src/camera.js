@@ -4,16 +4,19 @@ import * as THREE from 'three';
 import { toWorld } from './track.js';
 
 const _w = {}, _a = {}, _t = new THREE.Vector3(), _l = new THREE.Vector3();
+const DISTANCE = { close: 0.82, normal: 1, far: 1.18 };
 export class ChaseCamera {
   constructor(camera) {
     this.c = camera; this.pos = new THREE.Vector3(); this.look = new THREE.Vector3(); this.roll = 0; this.back = 0; this.fov = 50; this.trauma = 0; this.t = 0;
+    this.distance = 'normal'; try { const d = localStorage.getItem('ddd_cam'); if (DISTANCE[d]) this.distance = d; } catch { /* private mode */ }
     try { this.reduced = localStorage.getItem('ddd_calm') === '1' || (localStorage.getItem('ddd_calm') === null && matchMedia('(prefers-reduced-motion: reduce)').matches); } catch { this.reduced = false; }
   }
+  setDistance(v) { this.distance = v; try { localStorage.setItem('ddd_cam', v); } catch { /* private mode */ } }
   setReduced(v) { this.reduced = v; try { localStorage.setItem('ddd_calm', v ? '1' : '0'); } catch { /* private mode */ } }
   target(R, P) {
     toWorld(R.s, R.d, _w);
-    const fx = Math.sin(_w.h), fz = Math.cos(_w.h), portrait = innerHeight > innerWidth ? 1.25 : 1; // narrow screens: pull back so the road fits
-    const back = (8.3 + P.v * 0.009 + this.back) * portrait, up = (3.05 + P.v * 0.004) * portrait;
+    const fx = Math.sin(_w.h), fz = Math.cos(_w.h), portrait = innerHeight > innerWidth ? 1.25 : 1, near = DISTANCE[this.distance]; // narrow screens: pull back so the road fits
+    const back = (8.3 + P.v * 0.009 + this.back) * portrait * near, up = (3.05 + P.v * 0.004) * portrait * (0.4 + 0.6 * near);
     _t.set(_w.x - fx * back, up + R.y * 0.9, _w.z - fz * back);
     toWorld(R.s + 16, R.d * 0.8, _a); _l.set(_a.x, 0.75 + R.y * 0.8, _a.z);
   }

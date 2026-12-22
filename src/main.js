@@ -18,6 +18,7 @@ import { JobQueue } from './jobs.js';
 import { Instancer, allProtos, tinted, setUploader } from './instancer.js';
 import { animTime } from './surface.js';
 import { Quality } from './quality.js';
+import { setupSettings } from './settings.js';
 import { Post } from './post.js';
 import { Profiler } from './profiler.js';
 
@@ -82,6 +83,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyM') { audio.setMuted(!audio.muted); radio.setMuted(audio.muted); syncToggles(); }
   if (e.code === 'KeyN' && !e.repeat && G.state === 'race') radio.next();
   if (e.code === 'KeyH' && G.state === 'race') audio.horn();
+  if (e.code === 'Escape' && !$('settings').classList.contains('hidden')) { $('settings').classList.add('hidden'); return; }
   if ((e.code === 'KeyP' || e.code === 'Escape') && (G.state === 'race' || G.state === 'countdown')) pause();
   else if ((e.code === 'KeyP' || e.code === 'Escape') && G.state === 'paused') resume();
 });
@@ -344,7 +346,7 @@ lb.onUser((u) => { $('whoami').textContent = u ? `Signed in as ${u.name}` : ''; 
 function guestName() { return cleanName(''); } // guests post as 'Guest Driver'
 
 // ---------- Screens ----------
-const screens = ['title', 'how', 'pause', 'results', 'leaderboard'];
+const screens = ['title', 'how', 'pause', 'results', 'leaderboard', 'settings'];
 let overlayReturn = null;
 function showScreen(id, overlay = false) {
   if (overlay) { overlayReturn = screens.find((s) => !$(s).classList.contains('hidden')) || null; }
@@ -357,6 +359,8 @@ document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('cli
 $('startBtn').onclick = startRace; $('continueBtn').onclick = continueRace;
 $('lbBtn').onclick = () => openLeaderboard();
 $('howBtn').onclick = () => showScreen('how', true);
+let refreshSettings = null;
+for (const id of ['setBtn', 'setBtn2']) $(id).onclick = () => { refreshSettings?.(); showScreen('settings', true); };
 $('pauseBtn').onclick = pause;
 // ---------- Full screen + landscape ----------
 const fsOK = document.fullscreenEnabled || document.webkitFullscreenEnabled;
@@ -680,6 +684,7 @@ function updateWanted(dt) {
 
 // ---------- Camera ----------
 const chase = new ChaseCamera(camera);
+refreshSettings = setupSettings({ quality, audio, radio, chase, isTouch });
 const R = { s: 0, d: 0, y: 0 };                 // where things are drawn: between the last two simulation steps
 const prev = { s: 0, d: 0, y: 0 };
 function snapCamera() { R.s = prev.s = P.s; R.d = prev.d = P.d; R.y = prev.y = P.y; chase.snap(R, P); }

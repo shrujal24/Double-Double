@@ -532,7 +532,7 @@ export class World {
         M.sign(sgn, [String(bayNo)], '#1b7a3e', '#fff', 1.3, 0, H - 1.25, 0.06, 0, { w: 128, h: 128 });
         this.place(sgn, s, side * (D0 + 0.2)); sgn.rotation.y += Math.PI; g.add(sgn);
         this.place(M.box(g, 0.15, 0.02, 14, '#f2f0e6', 0, 0.06, 0), s - BAY_GAP / 2, side * (D0 + 8), side > 0 ? Math.PI / 2 - 0.6 + Math.PI : -Math.PI / 2 + 0.6 + Math.PI);
-        if (r() < 0.85) this.inst(c, ['bus_go', 'bus_go', 'bus_city'][(r() * 3) | 0], s, side * (D0 + 8.5), side > 0 ? Math.PI / 2 - 0.6 : -Math.PI / 2 + 0.6);
+        if (r() < 0.85) this.inst(c, 'citybus', s, side * (D0 + 8.5), side > 0 ? Math.PI / 2 - 0.6 : -Math.PI / 2 + 0.6, 1, 0, [0x1b7a3e, 0x1b7a3e, 0xc8102e][(r() * 3) | 0]);
         const rl = new THREE.Group(); M.box(rl, 0.06, 0.06, BAY_GAP - 3, '#222', 0, 1.0, 0); M.box(rl, 0.06, 0.06, BAY_GAP - 3, '#222', 0, 0.55, 0);
         for (let z = -(BAY_GAP - 3) / 2; z <= (BAY_GAP - 3) / 2; z += 1.1) M.box(rl, 0.06, 1.0, 0.06, '#222', 0, 0.6, z);
         this.place(rl, s + 1.5, side * (ROAD_HALF + 1.4)); g.add(rl);

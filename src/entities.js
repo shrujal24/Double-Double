@@ -242,7 +242,7 @@ export class Entities {
       case 'arrowboard': return getProto('arrow_board');
       case 'water': return getProto('water_barrier');
       case 'chevron': return getProto('chevron_sign');
-      case 'bus': return getProto(e.go ? 'bus_go' : 'bus_city');
+      case 'bus': return getProto('citybus');
       case 'dcar': return getProto(`dcar:${e.brand}`);
       case 'moped': return getProto(`moped:${e.brand}:${e.var}`);
       default: return getProto(e.kind);

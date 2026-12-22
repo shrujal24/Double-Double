@@ -333,3 +333,24 @@ body.touch #radio { top: calc(1.6em + var(--u) * 8 + var(--safe-t)); } /* phones
 #hint { bottom: auto; top: calc(8.6em + var(--safe-t)); font-size: 0.9em; }
 #boostWrap { bottom: calc(0.55em + var(--safe-b)); font-size: 0.85em; padding: 0.12em 0.45em 0.12em 0.8em; border-width: 2px; }
 #boostBar { height: 0.7em; }
+
+/* ---------- settings ---------- */
+.gear { width: 1em; height: 1em; vertical-align: -0.12em; }
+#settings .card { width: 100%; max-width: min(94vw, 560px); }
+.set { display: flex; align-items: center; justify-content: space-between; gap: 0.8em; margin: 0.65em 0; text-align: left; color: var(--ink); }
+.set > b, .set > label { font-weight: 400; font-size: 1.05em; flex: 0 0 auto; }
+.seg { display: flex; border: 3px solid var(--red); border-radius: 0.7em; overflow: hidden; background: var(--cream); }
+.seg button { font: inherit; font-size: 0.95em; min-height: 44px; padding: 0.3em 0.8em; border: 0; border-left: 2px solid var(--red); background: none; color: var(--red); cursor: pointer; }
+.seg button:first-child { border-left: 0; } .seg button[aria-pressed="true"] { background: var(--red); color: var(--cream); }
+.seg button:focus-visible, .rng input:focus-visible { outline: 3px solid var(--gold); outline-offset: -3px; }
+.rng { display: flex; align-items: center; gap: 0.6em; flex: 0 1 17em; } .rng input { flex: 1; min-width: 0; height: 44px; accent-color: var(--red); touch-action: pan-x; } .rng output { width: 2.2em; text-align: right; }
+.card #gfxNote { margin: -0.3em 0 0.4em; text-align: right; }
+@media (max-width: 480px) { .set { flex-direction: column; align-items: stretch; gap: 0.25em; } .seg button { flex: 1; padding: 0.3em 0.2em; } .rng { flex: none; } .card #gfxNote { text-align: left; } }
+body.bigbtn #touch .t-left { transform: scale(1.22); transform-origin: left bottom; } body.bigbtn #touch .t-right { transform: scale(1.22); transform-origin: right bottom; }
+#title.poster.tall #setBtn { background: transparent; color: var(--cream); border: 3px solid var(--cream); outline: 0; box-shadow: none; font-size: 1.05em; padding: 0.45em 0; }
+#title.poster.tall #setBtn .lbl { display: inline; }
+#settings .card { font-size: max(var(--u), 14px); }
+/* phones: below the dials and beside the radio's video, never on top of either */
+@media (orientation: portrait) and (max-width: 700px) { #banner { top: calc(var(--u) * 14 + var(--safe-t)); } }
+@media (orientation: landscape) and (max-height: 500px) { #radio.video ~ #banner { left: 62%; } }
+@media (orientation: landscape) and (max-height: 500px) and (max-width: 750px) { #radio.video ~ #banner { left: 71%; } }

@@ -76,8 +76,6 @@ Decal textures come from `tools/textures/make_props_textures.py` (Pillow, origin
 | bldg_modern | 367 KB | |
 | bldg_victorian | 633 KB | |
 | bollard | 19 KB | |
-| bus_city | 162 KB | |
-| bus_go | 152 KB | |
 | bush | 11 KB | |
 | chevron_sign | 33 KB | |
 | cn_tower | 467 KB | |
@@ -121,6 +119,8 @@ The radio's songs are not files in this project. They play in YouTube's own embe
 |---|---|---|---|
 | truck.glb, truck_wheel.glb | ["Rancher '50 Custom"](https://sketchfab.com/3d-models/rancher-50-custom-low-poly-model-7f75854aba96417f8279bd9f1b24e6b2) by Daniel Zhabotinsky | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Repainted red, antlers, load, driver and plate added, simplified (`tools/blender/hero_truck.py`) |
 | traffic.glb, traffic*.webp | ["Generic passenger car pack"](https://sketchfab.com/3d-models/20f9af9b8a404d5cb022ac6fe87f21f5) and ["Generic civil service vehicles pack"](https://sketchfab.com/3d-models/8ff2a13f30914932a70c7950cfa58465) by Comrade1280 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Twelve vehicles picked, scaled, simplified, packed into one picture with a paint mask (`tools/vehicles/build_vehicles.py`) |
+| plow.glb | The garbage truck of "Generic civil service vehicles pack" (above) by Comrade1280 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Repainted orange; blade, spreader and beacons added, `tools/vehicles/build_work.py` |
+| scooter.glb | Original work | | `tools/vehicles/build_work.py` |
 
 ## Toronto street
 

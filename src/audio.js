@@ -7,6 +7,8 @@ export class Audio {
     this.ctx = null; this.fx = new Sfx();
     this.muted = store.getItem('ddd_muted') === '1';
     this.musicOn = store.getItem('ddd_music') !== '0';
+    const level = (k, d) => { const v = store.getItem(k); return v === null || !(+v >= 0 && +v <= 1) ? d : +v; };
+    this.fxLevel = level('ddd_vol_fx', 1); this.musicLevel = level('ddd_vol_music', 0.18); // music is meant to stay in the background
   }
   init() {
     if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
@@ -15,9 +17,10 @@ export class Audio {
     const c = (this.ctx = new AC());
     this.master = c.createGain(); this.master.gain.value = this.muted ? 0 : 0.6; 
     const lim = c.createDynamicsCompressor(); lim.threshold.value = -12; lim.ratio.value = 6; lim.attack.value = 0.003; lim.release.value = 0.18; this.master.connect(lim); lim.connect(c.destination); // big pile-ups stay clean
-    this.fx.attach(c, this.master);
-    this.sfx = c.createGain(); this.sfx.gain.value = 0.8; this.sfx.connect(this.master);
-    this.musicGain = c.createGain(); this.musicGain.gain.value = this.musicOn && this.tune !== false ? 0.16 : 0; this.musicGain.connect(this.master);
+    this.fxBus = c.createGain(); this.fxBus.gain.value = this.fxLevel; this.fxBus.connect(this.master); // everything except the music
+    this.fx.attach(c, this.fxBus);
+    this.sfx = c.createGain(); this.sfx.gain.value = 0.8; this.sfx.connect(this.fxBus);
+    this.musicGain = c.createGain(); this.musicGain.gain.value = this.musicOn && this.tune !== false ? this.tuneGain : 0; this.musicGain.connect(this.master);
     // engine: three detuned oscillators through a waveshaper "growl", plus filtered exhaust noise
     this.eng = c.createOscillator(); this.eng.type = 'sawtooth';
     this.eng2 = c.createOscillator(); this.eng2.type = 'square';
@@ -84,8 +87,11 @@ export class Audio {
     this.chop.gain.setTargetAtTime(vol * 0.5, this.ctx.currentTime, 0.3);
   }
   setMuted(m) { this.muted = m; store.setItem('ddd_muted', m ? '1' : '0'); if (this.master) this.master.gain.value = m ? 0 : 0.6; }
+  get tuneGain() { return this.musicLevel * 0.89; }
+  setFxLevel(v) { this.fxLevel = v; store.setItem('ddd_vol_fx', v); if (this.fxBus) this.fxBus.gain.value = v; }
+  setMusicLevel(v) { this.musicLevel = v; store.setItem('ddd_vol_music', v); this.setTune(this.tune !== false); }
   setMusic(on) { this.musicOn = on; store.setItem('ddd_music', on ? '1' : '0'); this.setTune(this.tune !== false); }
-  setTune(on) { this.tune = on; if (this.musicGain) this.musicGain.gain.value = on && this.musicOn ? 0.16 : 0; } // off while the radio plays a song
+  setTune(on) { this.tune = on; if (this.musicGain) this.musicGain.gain.value = on && this.musicOn ? this.tuneGain : 0; } // off while the radio plays a song
 
   // speed01 0..1, steer -1..1, slip 0..1 (ice / hard cornering)
   engine(speed01, boosting, running, slip = 0) {

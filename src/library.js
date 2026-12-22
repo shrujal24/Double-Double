@@ -49,7 +49,7 @@ export function libraryJobs() {
   put(later, 'snowbank', () => { const g = new THREE.Group(); for (let i = 0; i < 4; i++) M.sph(g, 1.3 + i * 0.25, '#fbfdff', (i % 2) * 0.5, 0, i * 1.5 - 2.4, { ry: 0.5 + (i % 3) * 0.12 }); return g; }, small, { shadow: false });
   put(core, 'chevronL', () => chevronSign(-1), [[1, Infinity]]); put(core, 'chevronR', () => chevronSign(1), [[1, Infinity]]);
   put(core, 'coffee', () => M.coffeeCup(), [[1, Infinity]]); put(core, 'timbits', () => M.timbits(), [[1, Infinity]]);
-  put(later, 'hay', () => M.hayBale(), [[1, Infinity]]); put(later, 'couch', () => M.couch(), [[1, Infinity]]); put(later, 'moose', () => M.moose(), [[1, Infinity]]); put(later, 'plow', () => M.snowplow(), mid);
+  put(later, 'hay', () => M.hayBale(), [[1, Infinity]]); put(later, 'couch', () => M.couch(), [[1, Infinity]]); put(later, 'moose', () => M.moose(), [[1, Infinity]]);
   put(later, 'bus:ttc', () => M.bus('#da291c', 'TTC 97', false, 'TTC'), mid);
   for (const n of [['balpost', () => { const g = new THREE.Group(); M.box(g, 0.7, 1.25, 0.7, '#d6ccb4', 0, 0.62, 0); M.box(g, 0.85, 0.14, 0.85, '#d6ccb4', 0, 1.3, 0); M.box(g, 0.12, 0.08, 6, '#1c1f22', 0, 1.05, 3); M.box(g, 0.12, 0.06, 6, '#1c1f22', 0, 0.3, 3); for (let k = 1; k < 10; k++) M.box(g, 0.04, 0.8, 0.04, '#1c1f22', 0, 0.68, k * 0.6); return g; }]]) put(later, n[0], n[1], [[1, 60], [0.5, Infinity]]);
   put(later, 'flowerbed', () => { const g = new THREE.Group(), r = rng(3); for (let k = 0; k < 7; k++) { const x = (r() - 0.5) * 5, z = (r() - 0.5) * 2; M.sph(g, 0.55 + r() * 0.3, ['#3f7f35', '#4c8f3e'][k % 2], x, 0.35, z, { ry: 0.45 }); for (let f = 0; f < 6; f++) M.sph(g, 0.13, ['#ffffff', '#f6f1ff', '#e63946', '#ff8fab', '#ffd23f'][(r() * 5) | 0], x + (r() - 0.5) * 1.1, 0.75 + r() * 0.2, z + (r() - 0.5) * 0.9, { ico: true }); } return g; }, small);
@@ -71,7 +71,7 @@ export function libraryJobs() {
   }
   for (const s of seasons) for (const b of FOOD) ped(`cour:${s}:${b}`, () => M.cyclist(M.BRANDS[b].bg, '#333', { name: M.BRANDS[b].name, color: M.BRANDS[b].bg }, { season: s }), s === 'summer' ? core : later);
   for (const b of Object.keys(M.BRANDS)) { put(core, `dcar:${b}`, () => M.deliveryCar(b, 0), mid, { view: Infinity }); put(core, `topper:${b}`, () => M.roofSign(b), [[1, Infinity]], { shadow: false }); } // (the box car only stands in if the traffic model fails to load)
-  for (const b of FOOD) for (let i = 0; i < 3; i++) put(core, `moped:${b}:${i}`, () => M.moped(b, i), [[0.5, 22], [0.2, 60], [0.07, Infinity]], { view: Infinity });
+  for (const b of FOOD) for (let i = 0; i < 3; i++) core.push(() => afterModels(['scooter'], function* () { protoWithLods(`moped:${b}:${i}`, M.moped(b, i), [[0.8, 14], [0.3, 40], [0.1, Infinity]], { view: Infinity }); }));
   for (const [n, file, make] of [['vip', 'open_car', openCar], ['pony', 'pony', ponyCar]]) core.push(() => afterModels([file], function* () { protoWithLods(n, make(), [[1, 45], [0.35, Infinity]], { view: Infinity }); }));
   put(core, 'heist', heistTruck, [[1, 45], [0.35, Infinity]], { view: Infinity }); put(core, 'barrel', barrel, [[1, 40], [0.4, Infinity]]); put(later, 'diploma', diploma, [[1, Infinity]]);
   // stands in for whole buildings in the shadow pass only, so a street of shops costs one draw call there
