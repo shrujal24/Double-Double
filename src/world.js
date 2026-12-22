@@ -12,6 +12,7 @@ import { crosswalkTexture, manholeTexture, riverTexture, roadTexture, curbTextur
 import * as M from './models.js';
 import { Weather } from './weather.js';
 import { setYaw } from './matrix.js';
+import { roadMaterial } from './street.js';
 import { SWARMS, DRIVE_THRUS, DT_LEN } from './entities.js';
 
 // ---------- Themes ----------
@@ -21,8 +22,13 @@ function cnTowerAny(r) {
 }
 
 // Blender-built street buildings used per city (front row)
+// front row of Toronto, built from the Downtown City kit (tools/street)
+// every row is exactly one 60 m block wide
+const STREET_ROWS = [
+  ['victorian', 'condo', 'warehouse', 'stone'], ['narrow', 'corner', 'quoins', 'victorian', 'stone'], ['loft', 'stone', 'condo', 'victorian'],
+  ['warehouse', 'narrow', 'corner', 'narrow', 'stone'], ['quoins', 'loft', 'condo', 'corner'], ['narrow', 'warehouse', 'quoins', 'narrow', 'loft'],
+];
 const GLB_SETS = {
-  toronto: ['bldg_victorian', 'bldg_condo', 'bldg_modern', 'bldg_condo'],
   montreal: ['bldg_greystone', 'bldg_greystone', 'bldg_victorian', 'bldg_condo'],
   calgary: ['bldg_modern', 'bldg_condo', 'bldg_victorian'],
   vancouver: ['bldg_modern', 'bldg_condo', 'bldg_modern'],
@@ -35,7 +41,7 @@ export const THEMES = {
   niagara:   { sky: '#2f8fe0', horizon: '#cfe6f5', fog: '#d9e9f2', ground: '#6fae4c', light: 1.3, tree: 'summer', walk: '#c4c0b6', curb: ['#c9c7c1', '#b3b1ab'], road: 'summer', weather: null, park: true,
                walls: ['#e9e2d0', '#8ca7b8', '#cfd8dc'], wins: ['#2d5b73', '#30475e'], people: 'summer' },
   qew:       { sky: '#56b3e9', horizon: '#fde9c6', fog: '#d4e8ef', ground: '#86bb5c', light: 1.25, tree: 'summer', road: 'summer', weather: null, highway: true },
-  toronto:   { sky: '#5fb7ec', horizon: '#fde7c0', fog: '#cfe6f0', ground: '#8dbb5f', light: 1.25, tree: 'summer', walk: '#c9c2b6', curb: ['#c9c7c1', '#b3b1ab'], road: 'tracks', weather: null,
+  toronto:   { sky: '#2f7fcc', horizon: '#dfe3e2', fog: '#c3d3de', ground: '#8dbb5f', light: 1.2, tree: 'summer', walk: '#c9c2b6', curb: ['#c9c7c1', '#b3b1ab'], road: 'tracks', weather: null,
                walls: ['#c96f4a', '#e3c9a8', '#8ca7b8', '#d9a441', '#6b7b8c', '#b85c38', '#e9e2d0'], wins: ['#30475e', '#2d4059'], people: 'summer' },
   hwy401:    { sky: '#6dbde8', horizon: '#fbe9c8', fog: '#d4e8ee', ground: '#8dbb5f', light: 1.2, tree: 'summer', road: 'summer', weather: null, highway: true },
   montreal:  { sky: '#7fb2d6', horizon: '#f6d7b0', fog: '#ead8c0', ground: '#a27a3a', light: 1.1, tree: 'fall', walk: '#bdb7ac', curb: ['#c9c7c1', '#b3b1ab'], road: 'fall', weather: 'leaves',
@@ -90,6 +96,8 @@ const hidesBoard = (s, side) => BOARDS.some((b) => b.side === side && s > b.s - 
 // Landmarks: [zone, offset s into zone, side d, builder, scale]
 const GORGE = -RIVER_Y; // depth of the Niagara gorge below the Parkway
 const glbOr = (name, fb) => { const o = model(name); if (!o) return null; /* not loaded yet: try again next frame */ const g = new THREE.Group(); g.add(o); return g; };
+// landmarks that must show through the haze: only a little of the haze colour is mixed in
+function skyline(o) { o?.traverse((m) => { if (m.isMesh) { m.material = m.material.clone(); m.material.fog = false; m.material.color?.lerp(new THREE.Color('#c4d2dc'), 0.22); } }); return o; }
 // offsets that lie beyond what a shortened stretch has left are pulled in, in proportion
 const LONG = { toronto: 2800, montreal: 3000, calgary: 3000, vancouver: 3000, prairies: 1000, rockies: 1000 };
 const LANDMARKS = [...CAMPUS_LANDMARKS,
@@ -103,6 +111,7 @@ const LANDMARKS = [...CAMPUS_LANDMARKS,
   ['niagara', 880, 25, () => M.bigSign(['Honeymoon Capital', 'of the World!'], '#e63946', '#fff', 15), 1, { rot: 2.6 }],
   ['toronto', 230, 46, () => glbOr('mall', M.domeStadium), 1, { rot: -Math.PI / 2 }],
   ['toronto', 520, -95, () => glbOr('twist_towers', M.domeStadium), 1, { view: 2500, rot: 0.4 }],
+  ['toronto', 520, 0, () => skyline(cnTowerAny()), 0.8, { at: [-16, 700], view: 2000, behind: 60 }], // closes the view down the opening street
   ['toronto', 1300, -260, M.rollerCoaster, 1.3],
   ['toronto', 2000, 46, cnTowerAny, 0.85], ['toronto', 2060, -95, M.domeStadium, 1],
   ['montreal', 250, -220, M.mountRoyal, 1], ['montreal', 1250, 200, M.olympicTower, 1], ['montreal', 1900, -110, M.basilica, 1.2], ['montreal', 2600, 240, M.mountRoyal, 0.9],
@@ -136,7 +145,7 @@ export class World {
     this.frustum = new THREE.Frustum(); this._pm = new THREE.Matrix4(); this._sph = new THREE.Sphere(new THREE.Vector3(), 62);
     this.landmarks = LANDMARKS.map(([zid, off, d, build, scale, o = {}], i) => {
       const z = ZONES.find((zz) => zz.id === zid);
-      return { i, s: z.start + (LONG[zid] && off > 900 | zid === 'prairies' | zid === 'rockies' ? off * z.len / LONG[zid] : off), d, build, scale, seed: 77 + i, obj: null, rot: o.rot ?? Math.PI, view: o.view ?? 1500, behind: o.behind ?? 500, faceS: o.faceS !== undefined ? z.start + o.faceS : undefined, y: o.y || 0, world: o.world };
+      return { i, s: z.start + (LONG[zid] && off > 900 | zid === 'prairies' | zid === 'rockies' ? off * z.len / LONG[zid] : off), d, build, scale, seed: 77 + i, obj: null, rot: o.rot ?? Math.PI, view: o.view ?? 1500, behind: o.behind ?? 500, at: o.at, faceS: o.faceS !== undefined ? z.start + o.faceS : undefined, y: o.y || 0, world: o.world };
     });
     this.matCache = new Map();
     this.time = 0;
@@ -146,34 +155,25 @@ export class World {
   }
 
   buildSky() {
-    const geo = new THREE.SphereGeometry(1800, 24, 12);
+    const geo = new THREE.SphereGeometry(1800, 32, 16);
     this.skyMat = new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, fog: false,
-      uniforms: { top: { value: new THREE.Color('#5fb7ec') }, bottom: { value: new THREE.Color('#fde7c0') } },
-      vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
-      fragmentShader: 'uniform vec3 top; uniform vec3 bottom; varying vec3 vP; void main(){ float t = clamp(vP.y*2.2+0.05,0.0,1.0); gl_FragColor = vec4(mix(bottom, top, pow(t,0.8)),1.0); }',
+      uniforms: { top: { value: new THREE.Color('#5fb7ec') }, bottom: { value: new THREE.Color('#fde7c0') }, sunDir: { value: new THREE.Vector3(0, 1, 0) }, t: { value: 0 }, amount: { value: 0.5 }, glow: { value: 1 } },
+      vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
+      // high wispy clouds and a sun halo, worked out per pixel: no pictures, no puffy balls
+      fragmentShader: `uniform vec3 top, bottom, sunDir; uniform float t, amount, glow; varying vec3 vP;
+        float h(vec2 p){ p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); }
+        float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
+        float fbm(vec2 p){ float a = 0.5, s = 0.0; for (int i = 0; i < 5; i++) { s += a * n(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p; a *= 0.5; } return s; }
+        void main(){ vec3 d = normalize(vP); float up = clamp(d.y * 1.9 + 0.03, 0.0, 1.0); vec3 c = mix(bottom, top, pow(up, 0.62)); c = mix(c, top * 0.72, smoothstep(0.35, 1.0, d.y));
+          float s = max(dot(d, sunDir), 0.0); c += vec3(1.0, 0.82, 0.55) * (pow(s, 9.0) * 0.22 + pow(s, 60.0) * 0.35 + smoothstep(0.9993, 0.9997, s) * 6.0) * glow;
+          if (d.y > 0.015) { vec2 p = d.xz / (d.y + 0.16) * vec2(1.05, 1.5) + t * 0.004; float w = fbm(p + fbm(p * 1.7) * 0.9); float k = smoothstep(1.0 - amount * 0.86, 1.18 - amount * 0.5, w * 1.35) * smoothstep(0.015, 0.16, d.y);
+            c = mix(c, mix(vec3(0.80, 0.84, 0.90), vec3(1.12, 1.07, 1.0), smoothstep(0.35, 0.8, w + s * 0.15)) * (0.55 + 0.5 * glow), k * 0.85); }
+          gl_FragColor = vec4(c, 1.0); }`,
     });
     this.sky = new THREE.Mesh(geo, this.skyMat);
-    this.sky.frustumCulled = false;
+    this.sky.frustumCulled = false; this.sky.renderOrder = 5; // after the city, so hidden sky costs nothing
     this.scene.add(this.sky);
-    // sun / clouds
-    this.clouds = new THREE.Group();
-    const cm = new THREE.MeshLambertMaterial({ color: '#ffffff', transparent: true, opacity: 0.92 });
-    const r = rng(9);
-    for (let i = 0; i < 14; i++) {
-      const c = new THREE.Group();
-      for (let j = 0; j < 4; j++) { const m = new THREE.Mesh(M.GEO.SPH, cm); m.scale.set(60 + r() * 50, 22 + r() * 12, 40 + r() * 30); m.position.set(j * 45 - 70, r() * 10, r() * 20); c.add(m); }
-      const a = r() * Math.PI * 2;
-      c.position.set(Math.cos(a) * 900, 260 + r() * 140, Math.sin(a) * 900);
-      this.clouds.add(c);
-    }
-    this.scene.add(this.clouds);
-    // sun disc with a soft glow
-    const glow = new THREE.SpriteMaterial({ map: dotTexture(), color: '#fff2c4', transparent: true, opacity: 0.9, depthWrite: false, fog: false, blending: THREE.AdditiveBlending });
-    this.sun = new THREE.Sprite(glow); this.sun.scale.set(420, 420, 1);
-    this.sunCore = new THREE.Sprite(new THREE.SpriteMaterial({ map: dotTexture(), color: '#ffffff', depthWrite: false, fog: false }));
-    this.sunCore.scale.set(90, 90, 1);
-    this.scene.add(this.sun, this.sunCore);
   }
 
   // Distant mountain range on the horizon. It follows the camera like the sky, so it never gets close.
@@ -292,8 +292,27 @@ export class World {
     return c;
   }
 
+  // Toronto: shops shoulder to shoulder, never the same one twice in a row, glass towers behind
+  streetFront(c, s0, s1, r) {
+    for (const side of [-1, 1]) {
+      let s = s0;
+      for (const name of STREET_ROWS[(c.ci * 2 + (side > 0 ? 3 : 0)) % STREET_ROWS.length]) {
+        const p = getProto('st_' + name), w = p.meta.w; toWorld(s + w / 2, side * (ROAD_HALF + 7.2), _w); toWorld(s + w / 2, 0, _a);
+        const ry = Math.atan2(_a.x - _w.x, _a.z - _w.z), bx = _w.x - Math.sin(ry) * 6.4, bz = _w.z - Math.cos(ry) * 6.4;
+        // shadows are cast as if no house were taller than 12 m, so the sun always reaches the road
+        c.set.add(p, _w.x, 0.14, _w.z, ry); c.set.add(getProto('blocker'), bx, 0, bz, ry, w - 0.3, Math.min(12, p.size.y - 1.2), 11.6);
+        s += w;
+      }
+      for (let t = s0 + r() * 8; t < s1; t += 19 + r() * 15) {
+        const h = 38 + r() * r() * 120, w = 15 + r() * 13, dep = 15 + r() * 9;
+        this.tower(c, t, side * (ROAD_HALF + 30 + dep / 2 + r() * 26), w, h, dep, GLASS_TINTS[(r() * GLASS_TINTS.length) | 0]);
+      }
+    }
+  }
+
   // storefront row, towers behind, picture props
   cityBlock(c, s0, s1, zone, th, r) {
+    if (zone.id === 'toronto' && getProto('st_victorian')) return this.streetFront(c, s0, s1, r);
     const set = GLB_SETS[zone.id], campus = onCampus(s0);
     if (campus) campusBlock(this, c, s0, s1);
     for (const side of [-1, 1]) {
@@ -327,7 +346,7 @@ export class World {
     const lan = { toronto: 'lantern_maple', montreal: 'lantern_maple', vancouver: 'lantern_van' }[id] || 'street_light';
     for (let s = s0 + 8; s < s1; s += 20) for (const side of [-1, 1]) {
       this.inst(c, lan, s, side * (ROAD_HALF + 1.0), FACE(side));
-      if (id !== 'calgary' && r() < 0.6) this.inst(c, 'flower_basket', s, side * (ROAD_HALF + 1.25), 0, 1, 3.9);
+      if (id !== 'calgary' && r() < 0.6) this.inst(c, 'st_basket', s, side * (ROAD_HALF + 1.25), 0, 1.1, 4.2);
     }
     for (let s = s0 + 4 + r() * 6; s < s1; s += 9 + r() * 6) for (const side of [-1, 1]) {
       if (r() < (onCampus(s) ? 0.26 : 0.85) && !hidesBoard(s, side)) {
@@ -387,8 +406,8 @@ export class World {
   }
   wires(c, s0, s1) {
     const g = c.g;
-    for (let s = s0; s < s1; s += 10) for (const d of [-2.2, 2.2]) this.place(M.box(g, 0.05, 0.05, 10.2, '#1c1c1c', 0, 6.2, 0), s + 5, d);
-    for (let s = s0 + 10; s < s1; s += 30) { this.place(M.box(g, 2 * ROAD_HALF + 2, 0.04, 0.04, '#1c1c1c', 0, 6.35, 0), s, 0); for (const side of [-1, 1]) this.place(M.box(g, 0.2, 6.8, 0.2, '#3a3d40', 0, 3.4, 0), s, side * (ROAD_HALF + 0.8)); }
+    for (let s = s0; s < s1; s += 10) for (const d of [-2.2, 2.2]) this.place(M.box(g, 0.022, 0.022, 10.2, '#33363a', 0, 6.2, 0), s + 5, d);
+    for (let s = s0 + 10; s < s1; s += 30) { this.place(M.box(g, 2 * ROAD_HALF + 2, 0.022, 0.022, '#33363a', 0, 6.35, 0), s, 0); for (const side of [-1, 1]) this.place(M.cyl(g, 0.075, 6.8, '#2c3033', 0, 3.4, 0), s, side * (ROAD_HALF + 0.8)); }
   }
   // decorative walkers; how many are drawn depends on the graphics setting, never the gameplay
   crowd(c, s0, r, theme, n, dBase = ROAD_HALF + 3.8, dSpread = 1.4) {
@@ -427,7 +446,7 @@ export class World {
     for (let s = s0; s < s1; s += 6) this.inst(c, 'balpost', s, -ROAD_HALF - 7.2);
     for (let s = s0 + 5; s < s1; s += 18) for (const side of [-1, 1]) {
       const dd = side < 0 ? -ROAD_HALF - 6.2 : ROAD_HALF + 1.0;
-      this.inst(c, 'lantern_maple', s, dd, side < 0 ? Math.PI / 2 : -Math.PI / 2); this.inst(c, 'flower_basket', s, dd, 0, 1, 3.9);
+      this.inst(c, 'lantern_maple', s, dd, side < 0 ? Math.PI / 2 : -Math.PI / 2); this.inst(c, 'st_basket', s, dd, 0, 1.1, 4.2);
     }
     for (let s = s0 + r() * 8; s < s1; s += 5 + r() * 9) this.inst(c, 'stand:' + ((r() * 4) | 0), s, -ROAD_HALF - 6.1 + r() * 0.6, Math.PI / 2 + (r() - 0.5) * 0.8, 1, 0.16);
     for (let s = s0 + r() * 8; s < s1; s += 7 + r() * 6) {
@@ -599,9 +618,7 @@ export class World {
   getRoadMat(theme) {
     // fall and rain roads are wet: a glossy PBR surface that picks up the sky reflections
     const wet = theme === 'fall' || theme === 'rain';
-    return this.getMat('road' + theme, () => wet
-      ? new THREE.MeshStandardMaterial({ map: roadTexture(theme), roughness: 0.38, metalness: 0.0, envMapIntensity: 0.9, color: '#8f8f8f' })
-      : new THREE.MeshLambertMaterial({ map: roadTexture(theme) }));
+    return this.getMat('road' + theme, () => roadMaterial(roadTexture(theme), wet ? { rough: 0.5, wet: 0.8, tone: 0.78 } : theme === 'tracks' ? { shade: 0.9, wet: 0.35 } : { tone: 0.78 }));
   }
   getMat(key, make) {
     if (!this.matCache.has(key)) this.matCache.set(key, make());
@@ -650,7 +667,7 @@ export class World {
         b.add(o.move); b.userData.update = o.update; return b;
       }
       if (!o.userData.update && !o.userData.beam) { const b = new THREE.Group(); for (const p of bake(o)) { const m = new THREE.Mesh(p.geo, p.mat); m.receiveShadow = true; b.add(m); } o = b; }
-      o.scale.setScalar(l.scale); self.place(o, l.s, l.d, l.rot); o.position.y += l.y;
+      o.scale.setScalar(l.scale); self.place(o, l.s, l.d, l.rot); o.position.y += l.y; if (l.at) { o.position.x = l.at[0]; o.position.z = l.at[1]; }
       if (l.faceS !== undefined) { const t = toWorld(l.faceS, 0); o.rotation.y = Math.atan2(t.x - o.position.x, t.z - o.position.z); }
       yield; return o;
     }, (o) => { if (o && self.onLandmark) self.onLandmark(o).then(() => { l.ready = o; }); else l.ready = o; });
@@ -696,7 +713,7 @@ export class World {
   }
 
   // ---------- Per-frame ----------
-  update(dt, s, camera, v = 0) {
+  update(dt, s, camera, v = 0, sunDir = null) {
     this.time += dt;
     const [c0, c1] = this.range(s);
     for (const [ci, c] of this.chunks) if (ci < c0 || ci > c1 + 2) { this.disposeChunk(c); this.chunks.delete(ci); this.dirty = true; }
@@ -731,10 +748,7 @@ export class World {
       this.backdropMats[0].color.copy(this.env.fog).lerp(_c1.set('#6f7f96'), 0.55);
       this.backdropMats[2].color.copy(this.env.fog).lerp(_c1.set('#8a9ab0'), 0.3);
     }
-    this.clouds.position.set(camera.position.x, 0, camera.position.z);
-    this.sun.position.set(camera.position.x + 700, 520, camera.position.z + 440);
-    this.sunCore.position.copy(this.sun.position);
-    this.sun.material.opacity = Math.min(1, this.env.light - 0.3);
+    { const u = this.skyMat.uniforms; u.t.value = this.time; if (sunDir) u.sunDir.value.copy(sunDir); u.glow.value = Math.max(0.35, Math.min(1, this.env.light - 0.2)); u.amount.value = { rain: 0.95, snow: 0.85 }[THEMES[z.id].weather] || 0.52; }
     this.ground.position.x = camera.position.x; this.ground.position.z = camera.position.z;
     { const z = zoneAt(s); this.ground.position.y = z.id === 'niagara' ? -GORGE - 1 : -0.3; }
 

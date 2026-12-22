@@ -9,6 +9,7 @@ import { MeshoptSimplifier } from '../vendor/meshopt_simplifier.module.js';
 import { bake, defineProto } from './instancer.js';
 import { trafficMaterial, trafficReady } from './traffic.js';
 import { MODEL_DEFS, CORE } from './model-list.js';
+import { dress } from './street.js';
 
 export { CORE };
 const loaded = new Map(), sizes = new Map(), failed = new Set(), waiters = [];
@@ -78,7 +79,7 @@ function loadModel(name, jobs, renderer) {
     root.traverse((o) => {
       if (!o.isMesh) return;
       if (o.material.name === 'traffic') o.material = trafficMaterial();
-      const m = o.material;
+      const m = o.material = dress(o.material);
       if (!m.userData.shared) { m.userData.shared = true; for (const k of SLOTS) if (m[k]) { images.add(m[k].image); m[k] = sharedTexture(m[k]); kept.add(m[k].image); } }
       if ((m.alphaTest > 0 && !m.userData.tint) || m.name === 'needles' || m.name === 'leafcard') { m.transparent = false; m.alphaTest = 0.45; m.side = THREE.DoubleSide; }
       if (m.transparent) m.depthWrite = false;
@@ -86,8 +87,8 @@ function loadModel(name, jobs, renderer) {
     for (const i of images) if (!kept.has(i)) i?.close?.(); // duplicates of pictures another model already brought
     jobs.add('proto:' + name, 5, function* () {
       if (def.pack) { // one file with many models
-        for (const part of [...root.children]) { protoWithLods(part.name, new THREE.Group().add(part), def.lods, def); yield; }
-        for (const k of ['map', 'metalnessMap']) { renderer.initTexture(trafficMaterial()[k]); yield; }
+        for (const part of [...root.children]) { const b = new THREE.Box3().setFromObject(part); protoWithLods(part.name, new THREE.Group().add(part), def.lods, { ...def, meta: { w: 2 * Math.round(b.max.x) } }); yield; }
+        if (name === 'traffic') for (const k of ['map', 'metalnessMap']) { renderer.initTexture(trafficMaterial()[k]); yield; }
       } else if (!def.raw) protoWithLods(name, root, def.lods || [[1, 40], [0.35, Infinity]], def);
       yield;
       // upload textures now, one per slice, instead of on the frame the model first appears
