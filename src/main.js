@@ -13,7 +13,12 @@ import { ChaseCamera } from './camera.js';
 import { Audio } from './audio.js';
 import { Leaderboard, cleanName } from './leaderboard.js';
 import { store } from './store.js';
-import { SCHOOLS, SchoolBoard, school, plain, MAX_A_DAY } from './schools.js';
+import { SCHOOLS, SchoolBoard, school, plain, POINTS_A_DAY } from './schools.js';
+import { Purse } from './purse.js';
+import { Finale, STOP_S } from './finale.js';
+import { NORMAL, DailyBoard, dailyRace, today, nextIn, weekLeft, dayName, span, weekOf } from './daily.js';
+import { Recorder, GhostTruck, GhostBoard, ghostId, ghostLink } from './ghost.js';
+import { TowerFlags } from './flag.js';
 import { xSignIn } from './firebase-config.js';
 import { loadAssets, loadEnvironment, whenLoaded, model, CORE, progress, failedCore, retryFailed } from './assets.js';
 import { libraryJobs, buildLibrary } from './library.js';
@@ -68,14 +73,15 @@ const fly = new Flyovers(scene, jobs);
 const police = new Police(scene);
 const audio = new Audio();
 const lb = new Leaderboard();
-const schools = new SchoolBoard(lb, store);
+const schools = new SchoolBoard(lb, store), daily = new DailyBoard(lb, store), ghosts = new GhostBoard(lb), purse = new Purse(lb, schools, store);
+const rec = new Recorder(), ghost = new GhostTruck(scene), flags = new TowerFlags(scene), finale = new Finale(scene);
 const truck = new Truck();
 scene.add(truck.root);
 const skyBanner = new SkyBanner(scene); jobs.add('jet', 45, function* () { yield; skyBanner.build(); }); // Shrujal Airlines
 const goose = new Goose(); // the boss that comes when you hit too many geese
 
 const P = { s: START_S - 8, d: LANES[0], v: 0, vd: 0, y: 0, vy: 0, air: false, len: 5.2, wid: 2.2, boost: 0.6, boosting: false, grip: 1, iceT: 0, hitCooldown: 0, shake: 0, bump: 0 };
-const G = { state: 'menu', time: 0, raceTime: 0, countdown: 0, knocks: 0, knockPts: 0, pickupPts: 0, combo: 0, comboT: 0, bestCombo: 0, zone: null, finished: false, finishTime: 0, place: 1, results: null, autoGas: isTouch };
+const G = { state: 'menu', time: 0, raceTime: 0, countdown: 0, knocks: 0, knockPts: 0, pickupPts: 0, combo: 0, comboT: 0, bestCombo: 0, zone: null, finished: false, finishTime: 0, place: 1, results: null, autoGas: isTouch, race: NORMAL, rival: null, plan: null, flown: [] };
 
 // ---------- Input ----------
 const keys = {};
@@ -201,11 +207,12 @@ function drawSpeedo(kmh, boosting) {
 
 // ---------- Race flow ----------
 function resetRace() {
-  world.reset(0); ents.reset(); fly.reset(); police.reset(); goose.reset(); skyBanner.reset(); G.cones = 0; G.coneT = 0; G.mayor = false;
+  world.reset(0); ents.reset(G.race); world.weatherNow = G.race.twist?.weather || null; G.plan = G.rival?.fly?.length ? G.rival.fly : G.race.kind === 'daily' ? bridgePlan(G.race) : null; G.flown = []; rec.reset(); ghost.set(G.rival); G.gapT = 0; fly.reset(); police.reset(); goose.reset(); skyBanner.reset(); G.cones = 0; G.coneT = 0; G.mayor = false;
   G.nextFly = 12; G.flyWarn = null; G.swarmShown = null; G.dtUsed = new Set();
   Object.assign(P, { s: START_S - 8, d: LANES[0], v: 0, vd: 0, y: 0, vy: 0, air: false, boost: 0.6, boosting: false, grip: 1, iceT: 0, hitCooldown: 0, shake: 0, bump: 0 });
   Object.assign(G, { time: 0, raceTime: 0, knocks: 0, knockPts: 0, pickupPts: 0, combo: 0, comboT: 0, bestCombo: 0, zone: null, finished: false, finishTime: 0, place: 8 });
-  hud.popups.innerHTML = '';
+  if (G.race.twist?.stars) police.start(G.race.twist.stars);
+  hud.popups.innerHTML = ''; clearTimeout(G.endT); G.shown = false; document.body.classList.remove('party');
 }
 
 // A race is remembered every two seconds, so a page the phone had to restart can offer to carry on.
@@ -214,20 +221,24 @@ let snapT = 0;
 function saveSnapshot(force) {
   if (!force && (snapT -= 1) > 0) return; snapT = 120;
   if (G.finished || !['race', 'countdown', 'paused'].includes(G.state)) return;
-  try { localStorage.setItem(SNAP, JSON.stringify({ at: Date.now(), s: P.s, boost: P.boost, G: { raceTime: G.raceTime, knocks: G.knocks, knockPts: G.knockPts, pickupPts: G.pickupPts, bestCombo: G.bestCombo } })); } catch { /* private mode */ }
+  purse.save(G.raceTime);
+  try { localStorage.setItem(SNAP, JSON.stringify({ at: Date.now(), s: P.s, boost: P.boost, day: G.race.day, coins: purse.coins, G: { raceTime: G.raceTime, knocks: G.knocks, knockPts: G.knockPts, pickupPts: G.pickupPts, bestCombo: G.bestCombo } })); } catch { /* private mode */ }
 }
 function clearSnapshot() { try { localStorage.removeItem(SNAP); } catch { /* private mode */ } $('continueBtn').classList.add('hidden'); }
 function readSnapshot() {
   try { const o = JSON.parse(localStorage.getItem(SNAP)); return o && Date.now() - o.at < 15 * 60e3 && o.G.raceTime > 5 && o.s < FINISH_S - 200 ? o : null; } catch { return null; }
 }
 function continueRace() {
-  const o = readSnapshot(); startRace(); if (!o) return;
-  Object.assign(G, o.G); P.s = Math.max(START_S - 8, o.s - 20); P.boost = o.boost; G.nextFly = G.raceTime + 15; skyBanner.reset(P.s);
+  const o = readSnapshot(); begin(o?.day ? dailyRace(o.day) : NORMAL); if (!o) return;
+  rec.off = true; // half a race makes no ghost
+  purse.start(o.coins || 0); Object.assign(G, o.G); P.s = Math.max(START_S - 8, o.s - 20); P.boost = o.boost; G.nextFly = G.raceTime + 15; skyBanner.reset(P.s);
   world.request(P.s); snapCamera();
 }
 
+// race: a normal race or the Daily Drive; rival: a friend's ghost
+function begin(race = NORMAL, rival = null) { G.race = race; G.rival = rival; startRace(); }
 function startRace() {
-  clearSnapshot();
+  leaveRace(); clearSnapshot(); purse.start();
   audio.init();
   if (isTouch && fsOK && !document.fullscreenElement) goFull(); // phones: full screen, locked sideways
   setTimeout(resize, 400);
@@ -237,20 +248,25 @@ function startRace() {
   if (isTouch) $('touch').classList.remove('hidden');
   hud.hint.style.opacity = 1;
   G.state = 'countdown'; G.countdown = 3.6; radio.setActive(true); schools.watch(true);
+  $('ghostChip').classList.toggle('hidden', !G.rival); if (G.rival) $('ghostChip').textContent = `👻 ${G.rival.name}`;
+  if (G.race.twist) setTimeout(() => { if (G.state === 'countdown') showBanner(`${G.race.twist.icon} ${G.race.twist.name}`, G.rival ? `Racing ${G.rival.name}'s ghost` : daily.done(G.race.day) ? 'Practice: today is already counted' : 'Daily Drive · this race counts'); }, 60);
   snapCamera();
 }
 
 function quietLoops() { audio.fx.quiet(); audio.engine(0, false, false); audio.sirenLoop(0, 0); audio.chopper(0); }
 function pause() { if (G.state !== 'race' && G.state !== 'countdown') return; quietLoops(); G.prevState = G.state; G.state = 'paused'; syncToggles(); showScreen('pause'); }
 function resume() { if (G.state !== 'paused') return; G.state = G.prevState || 'race'; showScreen(null); last = performance.now(); acc = 0; }
+// a race that is left before Vancouver still gives its coins
+function leaveRace() { const r = purse.end(false, G.raceTime); if (r) purse.flush().catch((e) => console.warn('points', e)); }
 function toMenu() {
-  clearSnapshot();
-  schools.watch(false); quietLoops(); G.state = 'menu'; showScreen('title');
+  leaveRace(); clearSnapshot();
+  G.race = NORMAL; G.rival = null; schools.watch(false); quietLoops(); G.state = 'menu'; showScreen('title');
   $('hud').classList.add('hidden'); $('touch').classList.add('hidden'); $('countdown').classList.add('hidden');
   resetRace(); snapCamera();
 }
 addEventListener('blur', () => pause());
-document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { saveSnapshot(true); pause(); radio.setActive(false); } });
+addEventListener('pagehide', () => saveSnapshot(true));
 
 function computeScore() {
   const timeBonus = Math.max(0, Math.round((330 - G.finishTime) * 120));
@@ -261,31 +277,37 @@ function computeScore() {
 
 function finishRace() {
   clearSnapshot();
-  G.finished = true; G.finishTime = G.raceTime; police.reset();
+  document.body.classList.add('party'); G.finished = true; G.finishTime = G.raceTime; G.purse = purse.end(true, G.finishTime); police.reset(); $('ghostChip').classList.add('hidden');
   G.place = 1 + ents.rivals.filter((r) => r.done && r.finishTime < G.finishTime).length;
-  audio.oCanada();
+  audio.oCanada(); for (const t of [0, 3600, 7400]) setTimeout(() => { if (G.finished) audio.fx.play('cheer', { vol: t ? 0.26 : 0.4 }); }, t);
+  finale.start(); G.brake = Math.max(8, P.v * P.v / 2 / Math.max(20, STOP_S - P.s)); G.shown = false; ents.list = ents.list.filter((e) => e.s < P.s - 6);
   showBanner('YOU MADE IT!', `Vancouver in ${fmt(G.finishTime)}`);
-  setTimeout(showResults, 2600);
+  G.endT = setTimeout(endParty, 6500);
 }
 function ordinal(n) { return n + (['th', 'st', 'nd', 'rd'][(n % 100 - 20) % 10] || ['th', 'st', 'nd', 'rd'][n % 100] || 'th'); }
 
+// the results come after a moment with the crowd; a tap or a key brings them sooner
+function endParty() { clearTimeout(G.endT); if (!G.finished || G.shown || G.state !== 'race') return; G.shown = true; showResults(); }
+for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => { if (G.finished && finale.t > 2) endParty(); });
 let lastRun = null;
 function showResults() {
   G.state = 'results'; schools.watch(false);
   const sc = computeScore();
-  lastRun = { score: sc.total, time: G.finishTime, place: G.place, knocks: G.knocks };
-  $('resTitle').textContent = 'You made it to Vancouver, eh!';
+  lastRun = { score: sc.total, time: G.finishTime, place: G.place, knocks: G.knocks, combo: G.bestCombo, day: G.race.day, twist: G.race.twist, fly: [...G.flown], path: rec.usable ? rec.encode() : null, rival: G.rival, points: G.purse };
   $('resPlace').textContent = fmt(G.finishTime);
   $('resTime').textContent = fmt(G.finishTime);
   $('resKnocks').textContent = G.knocks;
   $('resCombo').textContent = G.bestCombo + 'x';
   $('resBreakdown').innerHTML = [
-    ['Combo points', G.knockPts], ['Timbits & coffee', G.pickupPts], ['Time bonus', sc.timeBonus], ['Finish bonus', sc.placeBonus],
+    ['Combo points', G.knockPts], ['Pick-ups', G.pickupPts], ['Time bonus', sc.timeBonus], ['Finish bonus', sc.placeBonus],
   ].map(([a, b]) => `<div><span>${a}</span><b>${b.toLocaleString()}</b></div>`).join('');
   $('resScore').textContent = sc.total.toLocaleString();
+  $('resTitle').textContent = lastRun.rival ? (lastRun.time < lastRun.rival.time ? `You beat ${lastRun.rival.name}!` : `${lastRun.rival.name} wins this one`) : lastRun.twist ? `${lastRun.twist.icon} ${lastRun.twist.name}` : 'You made it to Vancouver, eh!';
+  $('dailyBox').textContent = ''; renderGhostBox();
   renderSaveBox();
   showScreen('results');
   $('touch').classList.add('hidden');
+  if (lastRun.day && daily.done(lastRun.day)) lastRun.practice = true;
   saveRun();
 }
 
@@ -293,6 +315,7 @@ let saved = false;
 async function saveRun() {
   if (!lastRun || saved) return;
   saved = true;
+  if (lastRun.day) { await saveDaily(); await countForSchool(); return; } // a Daily Drive has a board of its own
   try {
     const res = await lb.submit(lastRun, guestName(), schools.mine?.id || '');
     const box = $('saveBox');
@@ -303,6 +326,66 @@ async function saveRun() {
   } catch (e) { saved = false; $('saveBox').textContent = 'Could not save: ' + e.message; }
   await countForSchool();
 }
+// ---------- Daily Drive ----------
+async function saveDaily() {
+  const run = lastRun, box = $('dailyBox'), next = `Next race in ${span(nextIn())}.`; $('saveBox').textContent = '';
+  if (run.day < today() - 1) { box.innerHTML = 'That was an older Daily Drive, so it is just for fun.'; return; }
+  if (run.practice) { box.innerHTML = `Practice run: your first finish today is the one that counts. ${next}`; return; }
+  box.textContent = 'Saving today\'s race…';
+  try {
+    const r = await daily.add(run, schools.mine?.id || ''), fire = `<b>🔥 ${r.streak} day${r.streak === 1 ? '' : 's'}</b> in a row`; Object.assign(run, { streak: r.streak, rank: r.rank });
+    if (r.why === 'again') { run.practice = !run.saved; box.innerHTML = `${run.saved ? '' : 'Practice run: your first finish today is the one that counts. '}${r.rank ? `You are <b>#${r.rank}</b> today. ` : ''}${next}`; }
+    else if (r.why === 'guest') box.innerHTML = `${fire}. ${lb.online ? `Sign in to put today's race on the board:<div class="row">${SIGN_IN}</div>` : next}`;
+    else { run.saved = true; box.innerHTML = `${r.rank ? `You are <b>#${r.rank}</b> in Canada today. ` : 'Today\'s race is on the board. '}${fire}. ${next}`; }
+  } catch (e) { saved = false; console.warn('daily', e); box.textContent = 'Could not save today\'s race just now.'; }
+}
+const dailyLabel = () => { const r = dailyRace(today()), n = daily.streak(), done = daily.done(); $('dailyBtn').innerHTML = `<span class="ic">${r.twist.icon}</span><span class="tx"><b>Daily Drive</b><small>${done ? `Done! Next in ${span(nextIn())}` : esc(r.twist.name)}</small></span>${n ? `<span class="fire" title="Days in a row">🔥${n}</span>` : ''}`; $('dailyBtn').title = r.twist.about; };
+daily.onChange(dailyLabel); setInterval(() => { if (G.state === 'menu') { dailyLabel(); renderCrown(); } }, 30000);
+const first = (go) => (schools.asked ? go() : askSchool(go)); // the very first race starts with choosing a school
+$('dailyBtn').onclick = () => first(() => begin(dailyRace(today())));
+
+// ---------- Beat my ghost ----------
+let challenge = null; // the ghost behind the link this page was opened with
+async function openChallenge() {
+  const id = ghostId(); if (!id) return; const box = $('challenge');
+  try {
+    const g = await ghosts.load(id); if (!g || g.old) { box.innerHTML = g ? `<span>${esc(g.name)}'s challenge is from an older road. Race and send a new one!</span>` : '<span>That challenge is gone. Race and send your own!</span>'; box.classList.remove('hidden'); return; }
+    challenge = g; const s = school(g.school), tw = g.day ? dailyRace(g.day).twist : null;
+    box.innerHTML = `<span><b>${esc(g.name)}</b> ${s ? tag(s) : ''} challenges you!<small>${fmt(g.time)}${tw ? ` · ${tw.icon} ${tw.name}` : ''}</small></span><button class="btn primary" id="ghostGo">👻 Race the ghost</button>`; box.classList.remove('hidden');
+    $('ghostGo').onclick = () => first(() => begin(g.day ? dailyRace(g.day) : NORMAL, g));
+  } catch (e) { console.warn('ghost', e); }
+}
+function renderGhostBox() {
+  const run = lastRun, box = $('ghostBox'); if (!run) return; let top = '';
+  if (run.rival) { const by = Math.abs(run.rival.time - run.time).toFixed(2); top = `<p>${run.time < run.rival.time ? `You were <b>${by} s faster</b> than ${esc(run.rival.name)}.` : `You were <b>${by} s behind</b> ${esc(run.rival.name)}.`}</p>`; }
+  if (!run.path || !lb.online) { box.innerHTML = top; return; }
+  if (run.link) box.innerHTML = `${top}<p>Your friend opens this link and races your truck:</p><input id="ghostUrl" readonly value="${esc(run.link)}" aria-label="Challenge link"><div class="row"><button class="btn primary sm" id="ghostSend">${navigator.share ? 'Send it' : 'Copy link'}</button></div>`;
+  else box.innerHTML = `${top}<button class="btn dark sm" id="ghostMake">👻 ${run.rival ? `Send ${esc(run.rival.name)} your ghost` : 'Challenge a friend'}</button>${run.wantsLink && !lb.user ? `<p>Sign in first, so your friend sees your name:</p><div class="row">${SIGN_IN}</div>` : ''}`;
+  if ($('ghostMake')) $('ghostMake').onclick = makeLink;
+  if ($('ghostSend')) $('ghostSend').onclick = async () => {
+    const text = `👻 I drove Toronto → Vancouver in ${fmt(run.time)}. Race my ghost in Double Double:`;
+    try { if (navigator.share) await navigator.share({ text, url: run.link }); else { await navigator.clipboard.writeText(`${text} ${run.link}`); $('ghostSend').textContent = 'Copied!'; } } catch { $('ghostUrl')?.select(); }
+  };
+}
+async function makeLink() {
+  const run = lastRun; run.wantsLink = true; if (!lb.user) { renderGhostBox(); return; } if (run.linking) return; run.linking = true; const b = $('ghostMake'); if (b) b.textContent = 'Making your link…';
+  try { run.link = ghostLink(await ghosts.save(run, run.path, schools.mine?.id || '')); renderGhostBox(); } catch (e) { console.warn('ghost link', e); renderGhostBox(); if ($('ghostMake')) $('ghostMake').textContent = 'Could not make the link. Try again'; }
+  run.linking = false;
+}
+// how far ahead of the ghost you are, in seconds
+function ghostHud(dt) {
+  if (!G.rival || G.finished || (G.gapT -= dt) > 0) return; G.gapT = 0.25; if (G.state !== 'race') return; const gap = G.raceTime - G.rival.timeAt(P.s);
+  put('ghost', `${gap > 0 ? '+' : '−'}${Math.abs(gap).toFixed(1)} s`, (v) => { const e = $('ghostChip'); e.textContent = `👻 ${G.rival.name} ${v}`; }); put('ghostUp', gap <= 0, (v) => $('ghostChip').classList.toggle('ahead', v));
+}
+
+// ---------- Campus Wars: this week's season ----------
+function renderCrown() {
+  const c = schools.champion, box = $('crown'); if (!c) { box.innerHTML = ''; return; }
+  box.innerHTML = `🚩 ${tag(c.school)} <span>${c.won ? 'won last week and flies its flag on the CN Tower' : `leads this week and holds the CN Tower. ${span(weekLeft())} left`}</span>`;
+}
+schools.onChange(() => { const c = schools.champion; flags.show(c?.school || null, c ? (c.won ? 'CAMPUS WARS CHAMPION' : 'LEADS THIS WEEK') : ''); renderCrown(); });
+lb.ready.then(() => schools.crown()).catch((e) => console.warn('season', e));
+
 // ---------- University or college ----------
 const tag = (s) => `<span class="uni" style="background:${s.bg};color:${s.fg}">${esc(s.short)}</span>`;
 let afterSchool = null;
@@ -325,22 +408,34 @@ $('schoolFind').onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter')
 $('schoolList').onclick = (e) => { const b = e.target.closest('[data-school]'); if (b) chooseSchool(b.dataset.school); };
 $('schoolBtn').onclick = () => askSchool(); $('school').onclick = (e) => { if (e.target.id === 'school' && schools.asked) { afterSchool = null; $('school').classList.add('hidden'); } };
 document.addEventListener('click', (e) => { if (e.target.closest('[data-pickschool]')) askSchool(); });
-// a finished race counts once for the school, when the player is signed in
+// what the race was worth: maple coins and the finish bonus, for the player and for the school
 async function countForSchool() {
-  const box = $('schoolBox'), s = schools.mine, run = lastRun; if (!run || run.counted) return;
-  if (!s) { box.innerHTML = '<button class="btn dark sm" data-pickschool>🎓 Give your points to a school</button>'; return; }
-  if (!lb.online) { box.textContent = ''; return; }
-  if (lb.user) run.counted = true;
+  const box = $('schoolBox'), run = lastRun, p = run?.points; if (!p) { box.textContent = ''; return; }
+  const n = p.coins + p.bonus, to = () => (schools.mine ? `${tag(schools.mine)} ` : ''), sum = `<b>+${n} points</b> <small>🍁 ${p.coins} coins + ${p.bonus} for the finish</small>`, pick = schools.mine ? '' : '<div class="row"><button class="btn dark sm" data-pickschool>🎓 Pick a school to give your points to</button></div>';
+  if (run.counted) { box.innerHTML = `${to()}${sum}${pick}`; return; }
+  if (!lb.online) { box.innerHTML = sum; return; }
+  if (!lb.user) { box.innerHTML = `${to()}${sum}<p>Saved on this device. Sign in and they count${schools.mine ? ' for your school' : ' in your profile'}.</p>${run.day ? '' : pick}`; return; }
+  box.innerHTML = `${to()}${sum}<p>Saving…</p>`; run.counted = true;
   try {
-    const r = await schools.addRace(run.time), s = schools.mine; if (!s) { run.counted = false; box.textContent = ''; return; }
-    box.innerHTML = r.why === 'guest' ? `${tag(s)} Sign in above to give it <b>+${r.points} points</b>.` : r.why === 'limit' ? `${tag(s)} You already raced ${MAX_A_DAY} times for your school today. Come back tomorrow!`
-      : `${tag(s)} <b>+${r.points} points</b>${r.rank ? `, now <b>#${r.rank}</b> in Canada` : ''}!`;
-  } catch (e) { run.counted = false; console.warn('school points', e); box.innerHTML = `${tag(s)} Could not add the points just now.`; }
+    const r = await purse.flush(p.id); if (lastRun !== run) return;
+    box.innerHTML = r.why === 'limit' ? `${to()}You already earned ${POINTS_A_DAY.toLocaleString()} points today. Come back tomorrow!`
+      : `${to()}${sum}<p>${r.rank ? `Now <b>#${r.rank}</b> this week${r.ahead ? `, ${r.ahead.by.toLocaleString()} behind ${tag(r.ahead.school)}` : ''}. ` : ''}${purse.profile ? `You have <b>${purse.profile.points.toLocaleString()}</b> points in all.` : ''}</p>${pick}`;
+  } catch (e) { run.counted = false; console.warn('points', e); if (lastRun === run) box.innerHTML = `${to()}${sum}<p>They are safe on this device and will be added the next time you play.</p>`; }
 }
+// ---------- My profile ----------
+function renderProfile() {
+  const u = lb.user, b = $('profileBtn'), w = purse.waiting, pts = purse.profile?.points; b.classList.toggle('hidden', !lb.online || (!u && !w));
+  b.innerHTML = u ? `👤 <span>${esc(u.name.split(' ')[0])}${pts === undefined ? '' : ` · <b>${(pts + w).toLocaleString()} 🍁</b>`}</span>` : `<span><b>${w.toLocaleString()} 🍁</b> waiting for you</span>`;
+  const m = daily.mine(), best = lb.localList()[0], row = (k, v) => `<div><span>${k}</span><b>${v}</b></div>`;
+  $('profileBody').innerHTML = `${u ? `<div class="who">${lb.photo(u) ? `<img src="${esc(lb.photo(u))}" alt="" referrerpolicy="no-referrer">` : ''}<b>${esc(u.name)}</b>${schools.mine ? tag(schools.mine) : ''}</div>` : `<p>Sign in to keep your points and give them to your school.</p><div class="row">${SIGN_IN}</div>`}
+    <div class="breakdown">${row('🍁 Points', (pts || 0).toLocaleString())}${w ? row(u ? 'Being saved' : 'Waiting on this device', `+${w.toLocaleString()}`) : ''}${u ? row('Races finished', (purse.profile?.races || 0).toLocaleString()) : ''}${row('🔥 Daily Drive streak', `${daily.streak()} (best ${m.best || 0})`)}${best ? row('Best score on this device', best.score.toLocaleString()) : ''}</div>`;
+}
+$('profileBtn').onclick = () => { renderProfile(); $('profile').classList.remove('hidden'); purse.load().catch((e) => console.warn('profile', e)); };
+addEventListener('online', () => purse.flush().catch(() => {}));
 document.addEventListener('visibilitychange', () => schools.watch(!document.hidden && ['race', 'countdown', 'paused'].includes(G.state)));
 schools.onChange(() => {
-  const s = schools.mine, b = $('schoolBtn'); b.innerHTML = s ? `🎓 <span>Racing for <b>${esc(s.short)}</b></span>` : '🎓 <span>Pick your university</span>'; b.style.background = s ? s.bg : ''; b.style.color = s ? s.fg : '';
-  $('uniTop').innerHTML = schools.top.map((r, i) => `<li style="background:${r.school.bg};color:${r.school.fg}"><b>${i + 1}</b><span>${esc(r.school.short)}</span><small>${(+r.points || 0).toLocaleString()}</small></li>`).join('');
+  const s = schools.mine, b = $('schoolBtn'); finale.setSchool(s); b.innerHTML = s ? `🎓 <span>Racing for <b>${esc(s.short)}</b></span>` : '🎓 <span>Pick your university</span>'; b.style.background = s ? s.bg : ''; b.style.color = s ? s.fg : '';
+  $('uniTop').innerHTML = (schools.top.length ? '<li class="hd">THIS WEEK</li>' : '') + schools.top.map((r, i) => `<li style="background:${r.school.bg};color:${r.school.fg}"><b>${i + 1}</b><span>${esc(r.school.short)}</span><small>${(+r.points || 0).toLocaleString()}</small></li>`).join('');
 });
 const G_ICON = '<svg class="gi" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.7 1.2 9.2 3.6l6.9-6.9C35.9 2.4 30.5 0 24 0 14.6 0 6.5 5.4 2.6 13.2l8 6.2C12.4 13.700 17.700 9.500 24 9.500z"/><path fill="#4285F4" d="M47 24.500c0-1.600-.1-3.100-.4-4.500H24v9h12.900c-.6 3-2.300 5.500-4.800 7.200l7.700 6C44.400 38 47 31.900 47 24.500z"/><path fill="#FBBC05" d="M10.500 28.600a14.500 14.500 0 0 1 0-9.200l-8-6.200a24 24 0 0 0 0 21.600z"/><path fill="#34A853" d="M24 48c6.500 0 11.900-2.100 15.900-5.800l-7.700-6c-2.200 1.500-4.900 2.300-8.200 2.300-6.300 0-11.600-4.200-13.500-9.900l-8 6.200C6.500 42.600 14.600 48 24 48z"/></svg>';
 const SIGN_IN = `<button class="btn google sm" data-signin="google">${G_ICON}Continue with Google</button>` + (xSignIn ? '<button class="btn x sm" data-signin="twitter">𝕏&nbsp; Continue with X</button>' : '');
@@ -360,41 +455,43 @@ function renderSaveBox() {
 document.addEventListener('click', async (e) => {
   const b = e.target.closest('[data-signin]');
   if (!b) return;
-  try { await lb.signIn(b.dataset.signin); if (G.state === 'results') { saved = false; await saveRun(); } if (!$('leaderboard').classList.contains('hidden')) openLeaderboard(); }
+  try { await lb.signIn(b.dataset.signin); if (G.state === 'results') { if (lastRun?.wantsLink && !lastRun.link) makeLink(); if (!saved || !lastRun?.saved) { saved = false; await saveRun(); } } if (!$('leaderboard').classList.contains('hidden')) openLeaderboard(); }
   catch (err) { alertBox(err.message || String(err)); }
 });
 function alertBox(msg) { popup(msg.slice(0, 80), 'bad'); console.warn(msg); }
 
 // ---------- Leaderboard UI ----------
-let lbTab = 'drivers';
+let lbTab = 'drivers', lbSpan = 'week';
+$('lbSpan').onclick = (e) => { if (e.target.value) { lbSpan = e.target.value; openLeaderboard(); } };
 $('lbTabs').onclick = (e) => { if (e.target.value) { lbTab = e.target.value; openLeaderboard(); } };
 async function openLeaderboard() {
   if ($('leaderboard').classList.contains('hidden')) showScreen('leaderboard', true);
-  const tab = lbTab; for (const b of $('lbTabs').children) b.setAttribute('aria-pressed', b.value === tab);
+  const tab = lbTab, when = lbSpan, stale = () => tab !== lbTab || when !== lbSpan; $('lbSpan').classList.toggle('hidden', tab !== 'schools'); for (const b of $('lbSpan').children) b.setAttribute('aria-pressed', b.value === when); for (const b of $('lbTabs').children) b.setAttribute('aria-pressed', b.value === tab);
   const list = $('lbList'); list.innerHTML = '<li>Loading…</li>';
   const auth = $('lbAuth');
   if (!lb.online) auth.innerHTML = '';
   else if (lb.user) auth.innerHTML = `<span>Signed in as <b>${esc(lb.user.name)}</b></span><button class="btn ghost sm" id="signOutBtn">Sign out</button>`;
   else auth.innerHTML = '<span>Sign in to compete:</span>' + SIGN_IN;
   const so = $('signOutBtn'); if (so) so.onclick = async () => { await lb.signOut(); openLeaderboard(); };
-  $('lbNote').textContent = lb.online ? (tab === 'schools' ? 'Every finished race gives your school 10 to 100 points. Faster is more.' : 'Top 50 drivers across Canada.') : 'The online leaderboard is not set up yet. These are your scores on this device.';
+  $('lbNote').textContent = lb.online ? (tab === 'schools' ? (when === 'week' ? `Campus Wars: ${span(weekLeft())} left. The winner flies its flag on the CN Tower all next week.` : 'Every finished race gives your school 10 to 100 points. Faster is more.') : tab === 'daily' ? `${dailyRace(today()).twist.icon} ${dailyRace(today()).twist.name}. Everyone gets one counted race. New race in ${span(nextIn())}.` : 'Top 50 drivers across Canada.') : 'The online leaderboard is not set up yet. These are your scores on this device.';
   try {
     if (tab === 'schools') {
-      const rows = await schools.list(); if (tab !== lbTab) return;
+      const rows = await schools.list(50, when === 'week' ? weekOf() : undefined); if (stale()) return;
       list.innerHTML = rows.map((r, i) => `<li class="${r.school === schools.mine ? 'me' : ''}"><span class="rk">${i + 1}</span><span class="av" style="background:${r.school.bg};color:${r.school.fg}">${esc(r.school.short[0])}</span><span class="nm">${esc(r.school.name)}<small>${esc(r.school.province)} · ${(+r.races || 0).toLocaleString()} race${r.races === 1 ? '' : 's'}</small></span><span class="sc">${(+r.points || 0).toLocaleString()}</span></li>`).join('') || '<li class="empty">No school has points yet. Finish a race and put yours first!</li>';
       return;
     }
-    const { rows } = await lb.top50(); if (tab !== lbTab) return;
-    if (!rows.length) { list.innerHTML = '<li class="empty">No scores yet. Be the first!</li>'; return; }
+    const rows = tab === 'daily' ? await daily.list() : (await lb.top50()).rows; if (stale()) return;
+    if (!rows.length) { list.innerHTML = `<li class="empty">${tab === 'daily' ? 'Nobody has finished today\'s race yet. Be the first!' : 'No scores yet. Be the first!'}</li>`; return; }
     list.innerHTML = rows.map((r, i) => {
       const me = lb.user && r.id === lb.user.uid;
       const av = r.photo ? `<img src="${esc(r.photo)}" alt="" referrerpolicy="no-referrer">` : `<span class="av">${esc((r.name || '?')[0])}</span>`;
-      return `<li class="${me ? 'me' : ''}"><span class="rk">${i + 1}</span>${av}<span class="nm">${esc(r.name || 'Anonymous')} ${school(r.school) ? tag(school(r.school)) : ''}<small>${fmt(r.time || 0)} · ${r.knocks || 0} knockdowns</small></span><span class="sc">${(r.score || 0).toLocaleString()}</span></li>`;
+      return `<li class="${me ? 'me' : ''}"><span class="rk">${i + 1}</span>${av}<span class="nm">${esc(r.name || 'Anonymous')} ${school(r.school) ? tag(school(r.school)) : ''}<small>${fmt(r.time || 0)} · ${tab === 'daily' ? `🔥 ${+r.streak || 1} in a row` : `${r.knocks || 0} knockdowns`}</small></span><span class="sc">${(r.score || 0).toLocaleString()}</span></li>`;
     }).join('');
   } catch (e) { list.innerHTML = `<li>Could not load the leaderboard (${esc(e.message)})</li>`; }
 }
 function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]); }
-lb.onUser((u) => { $('whoami').textContent = u ? `Signed in as ${u.name}` : ''; renderTitleSignin(u); if (u) schools.load().then((ask) => { if (ask && G.state !== 'race') askSchool(); }).catch((e) => console.warn('school', e)); });
+lb.onUser((u) => { $('whoami').textContent = u ? `Signed in as ${u.name}` : ''; renderTitleSignin(u); dailyLabel(); if (u) daily.load().catch((e) => console.warn('streak', e)); if (u) schools.load().then((ask) => { if (ask && G.state !== 'race') askSchool(); }).catch((e) => console.warn('school', e)).then(() => purse.flush()).catch((e) => console.warn('points', e)).then(() => purse.load()).catch(() => {}); });
+lb.onUser(() => { purse.profile = null; renderProfile(); }); purse.onChange(renderProfile); daily.onChange(renderProfile);
 function guestName() { return cleanName(''); } // guests post as 'Guest Driver'
 
 // ---------- Screens ----------
@@ -408,7 +505,7 @@ function showScreen(id, overlay = false) {
 document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => {
   b.closest('.screen').classList.add('hidden');
 }));
-$('startBtn').onclick = () => (schools.asked ? startRace() : askSchool(startRace)); // the first race starts with choosing a school
+$('startBtn').onclick = () => first(() => begin());
 $('continueBtn').onclick = continueRace;
 $('lbBtn').onclick = () => openLeaderboard();
 $('howBtn').onclick = () => showScreen('how', true);
@@ -437,14 +534,21 @@ $('resLbBtn').onclick = () => openLeaderboard();
 $('resMenuBtn').onclick = toMenu;
 $('shareBtn').onclick = async () => {
   if (!lastRun) return;
-  const text = `I drove Toronto → Vancouver in ${fmt(lastRun.time)} and knocked over ${lastRun.knocks} things in Double Double! 🍁 Score: ${lastRun.score.toLocaleString()}`;
-  try { if (navigator.share) await navigator.share({ text, url: location.href }); else { await navigator.clipboard.writeText(text + ' ' + location.href); popup('Copied to clipboard!', 'good'); } } catch { /* cancelled */ }
+  const r = lastRun, url = `${location.origin}${location.pathname}`;
+  const text = r.twist ? [`🍁 Double Double · Daily Drive · ${dayName(r.day)}`, `${r.twist.icon} ${r.twist.name}`, `⏱ ${fmt(r.time)} · ${r.score.toLocaleString()} pts${r.rank ? ` · #${r.rank} in Canada` : ''}`, ...(r.streak ? [`🔥 ${r.streak} day${r.streak === 1 ? '' : 's'} in a row`] : [])].join('\n')
+    : `I drove Toronto → Vancouver in ${fmt(r.time)} and knocked over ${r.knocks} things in Double Double! 🍁 Score: ${r.score.toLocaleString()}`;
+  try { if (navigator.share) await navigator.share({ text, url }); else { await navigator.clipboard.writeText(`${text}\n${url}`); $('shareBtn').textContent = 'Copied!'; setTimeout(() => { $('shareBtn').textContent = 'Share'; }, 2000); } } catch { /* cancelled */ }
 };
 const radio = new Radio(audio); radio.onchange = syncToggles;
 function syncToggles() {
   $('musicToggle').textContent = radio.on ? 'Music on' : 'Music off';
   $('soundToggle').textContent = audio.muted ? 'Sound off' : 'Sound on';
 }
+// music starts with the first tap or key on the home page: browsers allow no sound before that
+for (const e of ['pointerup', 'keydown']) addEventListener(e, () => { if (radio.el.paused && radio.on && G.state !== 'paused') radio.sync(); });
+radio.onsongs = () => { $('songNote').textContent = radio.own ? `${radio.own} of your own song${radio.own === 1 ? '' : 's'}` : "The game's own songs"; $('songClear').classList.toggle('hidden', !radio.own); }; radio.onsongs();
+$('songAdd').onclick = () => $('songFile').click(); $('songClear').onclick = () => radio.clearSongs();
+$('songFile').onchange = async (e) => { const n = await radio.addSongs(e.target.files); e.target.value = ''; if (!n) $('songNote').textContent = 'Pick music files, like MP3 or M4A'; else if (n < 0) $('songNote').textContent += ' (until you close the game)'; };
 $('musicToggle').onclick = () => { radio.toggle(); };
 $('soundToggle').onclick = () => { audio.init(); audio.setMuted(!audio.muted); syncToggles(); };
 
@@ -501,12 +605,12 @@ function updatePlayer(dt, inp) {
   if (G.wasBoosting && !P.boosting && G.state === 'race') audio.fx.play(P.boost <= 0.03 ? 'boostEmpty' : 'boostOff', { vol: 0.32 });
   G.wasBoosting = P.boosting;
 
-  if (G.state !== 'race' || G.finished) { inp = { ...inp, gas: G.finished, brake: false }; }
+  if (G.state !== 'race' || G.finished) { inp = { ...inp, gas: false, coast: G.finished, brake: false, steer: G.finished ? 0 : inp.steer }; }
   if (inp.gas) P.v += (P.boosting ? ACC * (2.2 + 0.3 * P.superN) : ACC * (1 - (P.v / vmax) ** 2)) * dt;
-  else P.v -= 6 * dt;
+  else if (!inp.coast) P.v -= 6 * dt;
   if (inp.brake) P.v -= 45 * dt;
   if (P.v > vmax) P.v -= (P.v - vmax) * 2 * dt;
-  if (G.finished) P.v = Math.max(0, P.v - 20 * dt);
+  if (G.finished) { P.v = Math.max(0, P.v - G.brake * dt); P.d -= P.d * Math.min(1, dt * 1.2); }
   P.v = Math.max(0, P.v);
 
   // steering in road space
@@ -636,8 +740,9 @@ function handleEvents(events) {
       audio.fx.hit(ev.kind); audio.fx.play('skid', { vol: 0.4, when: 0.05 });
       popup(ev.label, 'bad');
     } else if (ev.type === 'pickup') {
-      audio.fx.play(ev.kind === 'bolt' ? 'bolt' : ev.kind === 'coffee' ? 'coffee' : 'timbits', { vol: 0.6, vary: 0.02 });
-      if (ev.kind === 'coffee') { P.boost = Math.min(1, P.boost + 0.4); popup('Double Double! +BOOST', 'good'); G.pickupPts += 100; }
+      audio.fx.play(ev.kind === 'leaf' ? 'coin' : ev.kind === 'bolt' ? 'bolt' : ev.kind === 'coffee' ? 'coffee' : 'timbits', { vol: 0.6, vary: 0.02 });
+      if (ev.kind === 'leaf') { purse.coins++; G.pickupPts += 50; }
+      else if (ev.kind === 'coffee') { P.boost = Math.min(1, P.boost + 0.4); popup('Double Double! +BOOST', 'good'); G.pickupPts += 100; }
       else if (ev.kind === 'bolt') { P.boost = 1; P.superT = 8; P.superN = Math.min(3, (P.superN || 0) + 1); G.pickupPts += 200; popup(`BOOST POWER x${P.superN + 1}!`, 'good'); }
       else if (ev.kind === 'diploma') { P.boost = 1; G.pickupPts += 1000; popup('GRADUATED! +1000 FULL BOOST', 'good'); }
       else { P.boost = Math.min(1, P.boost + 0.25); G.pickupPts += 300; popup('Timbits! +300', 'good'); }
@@ -699,20 +804,29 @@ function gooseEvent(ev) {
   else if (ev.what === 'yeet') { if (ev.h) ents.throwHandle(ev.h, ev.s, ev.d, P.v, P.d, 4.6); G.knockPts += 3000; P.v *= 0.9; P.shake = 0.6; audio.fx.hit('moose'); audio.fx.play('goose', { vol: 0.9, rate: 0.55 }); popup('GOOSE DEFEATED! +3000', 'good'); }
 }
 
+const bridgeClear = (a) => {
+  for (const w of SWARMS) if (a + FLY_LEN + 30 > w.s0 && a - 30 < w.s1) a = w.s1 + 40;
+  for (const w of NO_BRIDGE) if (a + FLY_LEN + 60 > w.s0 && a - 30 < w.s1) a = w.s1 + 40;
+  for (const t of DRIVE_THRUS) if (a + FLY_LEN + 30 > t && a - 30 < t + DT_LEN) a = t + DT_LEN + 40;
+  return a;
+};
+// the Daily Drive has its bridges in the same places for everyone
+function bridgePlan(race) { const out = []; for (let s = 900 + (race.day * 137) % 300; s < FINISH_S - 400; s += 2700 + (race.day * 211) % 500) { const a = bridgeClear(s); if (a + FLY_LEN < FINISH_S - 150 && !(a - out.at(-1) < 600)) out.push(a); } return out; }
+function putBridge(a) { ents.clearRange(a - 15, a + FLY_LEN + 90); /* room to land */ G.flyWarn = fly.spawn(a); G.flown.push(a); }
 function scheduleFlyover() {
+  if (G.plan) { // a ghost's race, or the day's: bridges stand where they stood
+    const f = G.flyWarn; if (f && !f.warned && P.s > f.a - 140) { f.warned = true; audio.fx.play('gapWarn', { vol: 0.4, vary: 0 }); popup('BRIDGE OUT AHEAD! BOOST!', 'bad'); }
+    const a = G.plan.find((x) => x > P.s + 60 && x < P.s + 560 && !G.flown.includes(x)); if (a) putBridge(a); return;
+  }
   if (G.raceTime < G.nextFly - 6.5) {
     const f = G.flyWarn;
     if (f && !f.warned && P.s > f.a - 140) { f.warned = true; audio.fx.play('gapWarn', { vol: 0.4, vary: 0 }); popup('BRIDGE OUT AHEAD! BOOST!', 'bad'); }
     return;
   }
-  let a = P.s + Math.max(240, Math.min(560, P.v * 6.5));
-  for (const w of SWARMS) if (a + FLY_LEN + 30 > w.s0 && a - 30 < w.s1) a = w.s1 + 40;
-  for (const w of NO_BRIDGE) if (a + FLY_LEN + 60 > w.s0 && a - 30 < w.s1) a = w.s1 + 40;
-  for (const t of DRIVE_THRUS) if (a + FLY_LEN + 30 > t && a - 30 < t + DT_LEN) a = t + DT_LEN + 40;
+  const a = bridgeClear(P.s + Math.max(240, Math.min(560, P.v * 6.5)));
   G.nextFly = G.raceTime + 6.5 + 30;
   if (a + FLY_LEN > FINISH_S - 150 || a - P.s > 900) return;
-  ents.clearRange(a - 15, a + FLY_LEN + 90); // room to land
-  G.flyWarn = fly.spawn(a);
+  putBridge(Math.round(a));
 }
 
 // ---------- Wanted stars HUD + siren ----------
@@ -750,7 +864,7 @@ function simulate(dt) {
   prev.s = P.s; prev.d = P.d; prev.y = P.y;
   G.time += dt;
   if (G.state === 'countdown') countdown(dt);
-  if (G.state === 'race' && !G.finished) G.raceTime += dt;
+  if (G.state === 'race' && !G.finished) { rec.step(P); G.raceTime += dt; }
   P.braking = !!inp.brake && P.v > 1;
   updatePlayer(dt, inp);
   updateRivals(dt);
@@ -808,13 +922,14 @@ function loop(now) {
 }
 
 function draw(dt, alpha) {
-  radio.setActive(G.state === 'race' || G.state === 'countdown');
+  radio.setActive(G.state !== 'paused' && !document.hidden);
   const driving = G.state !== 'menu', back = driving ? (1 - alpha) * STEP : 0;
   animTime.value = G.time - back; frameNo++;
   if (driving) {
     R.s = prev.s + (P.s - prev.s) * alpha; R.d = prev.d + (P.d - prev.d) * alpha; R.y = prev.y + (P.y - prev.y) * alpha;
     truck.update(dt, R, P, P.air ? 0 : fly.at(P.s)?.k, G.time - back);
     chase.update(dt, R, P, V_BOOST);
+    if (G.finished && finale.ready) finale.camera(camera, R, innerWidth > innerHeight * 1.2 && G.state === 'results' ? 2.6 : 0);
     if (dt) { hudFrame(dt); }
   } else {
     // menu: slow orbit around the truck at the start line
@@ -836,6 +951,8 @@ function draw(dt, alpha) {
   sun.target.position.set(Math.round(_w.x / texel) * texel, _w.y, Math.round(_w.z / texel) * texel); sun.position.copy(sun.target.position).addScaledVector(_sunDir, 120);
   sun.color.lerp(SUN_TINT[zone.id], dt ? Math.min(1, dt * 0.8) : 1);
   if (driving) skyBanner.update(dt, R.s);
+  if (driving && G.rival) ghost.draw(Math.max(0, G.raceTime - (G.state === 'race' ? back : 0)), R, camera); else ghost.root.visible = false;
+  flags.draw(G.time, R.s, camera);
   { const w = driving ? Math.max(hillView(R.s), clearAir(R.s) * 0.45) : 0; scene.fog.near = 130 + w * 420; scene.fog.far = Q.view * 0.95 + w * 1500; } // clear air on the mountain: the whole city shows
   world.update(dt, R.s, camera, driving ? P.v : 0, _sunDir);
   sunK += (LIGHT.sun[zone.id === 'toronto' ? 0 : 1] - sunK) * (dt ? Math.min(1, dt * 0.8) : 1);
@@ -844,7 +961,7 @@ function draw(dt, alpha) {
   dyn.begin();
   world.refresh(camera, Q, dyn);
   const cx = camera.position.x, cz = camera.position.z;
-  ents.draw(back, P, G.time - back, fly, cx, cz, Q, dyn);
+  ents.draw(back, P, G.time - back, fly, cx, cz, Q, dyn); finale.draw(driving ? dt : 0, G.time - back, R, G.finished, camera, dyn, Q);
   police.draw(back, dt, cx, cz, Q, dyn); goose.draw(back, P, G.time - back, fly, cx, cz, Q, dyn);
   dyn.commit();
   prof.end('world');
@@ -863,13 +980,14 @@ function hudFrame(dt) {
   if (z !== G.zone) { G.zone = z; if (z.city) { showBanner(z.welcome, z.sub); if (G.raceTime > 2) audio.fx.play('city', { vol: 0.45, vary: 0 }); } else showChip(z.road); }
   put('time', fmt(G.raceTime), (v) => { hud.timer.textContent = v; });
   put('score', G.knockPts + G.pickupPts, (v) => { hud.score.textContent = `${v.toLocaleString()} pts`; });
+  put('coins', purse.coins, (v) => { const e = $('coins'); e.querySelector('b').textContent = v; e.classList.remove('pop'); if (v) { void e.offsetWidth; e.classList.add('pop'); } });
   put('boost', Math.round(P.boost * 100), (v) => { hud.boostFill.style.transform = `scaleX(${v / 100})`; $('boostRing').style.setProperty('--fill', `${v * 3.6}deg`); });
   put('super', P.superT > 0 ? P.superN : 0, (v) => { hud.boostWrap.dataset.power = v; $('boostRing').dataset.power = v; });
   put('boosting', P.boosting, (v) => hud.boostWrap.classList.toggle('on', v));
   put('hint', G.raceTime > 12, (v) => { hud.hint.style.opacity = v ? 0 : 1; });
   put('speed', Math.round(P.v * 2.35), (v) => drawSpeedo(v, P.boosting));
   if ((hudT += dt) > 0.25) { hudT = 0; drawMinimap(); }
-  updateWanted(dt);
+  updateWanted(dt); ghostHud(dt);
   const slip = P.iceT > 0 ? 0.9 : Math.max(0, Math.abs(P.vd) / 10 - 0.55) * (P.v / V_MAX) * 2;
   audio.engine(Math.min(1, P.v / V_BOOST), P.boosting, true, slip);
   // brakes: a chirp when you stamp on them, a squeal while they bite, a hiss when you let go
@@ -957,15 +1075,16 @@ async function boot() {
   // the rest of Canada is prepared while the menu is up and in spare moments of the first minutes
   jobs.add('library2', 50, () => buildLibrary(lib.later), () => jobs.add('warm2', 90, function* () { const end = warmUp(); yield; end.then((f) => f()); }));
   world.prebuildLandmarks();
+  jobs.add('finale', 70, () => finale.build(), () => { finale.root.visible = true; renderer.compileAsync(finale.root, camera, scene).catch(() => {}); finale.root.visible = false; });
 }
 let skip = false;
 const hasModelOrFailed = (n) => !!model0(n) || failedCore().includes(n);
 import { hasModel as model0 } from './assets.js';
-syncToggles();
+syncToggles(); openChallenge();
 jobs.add('sounds', 6, () => audio.fx.prepare());
 addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b || b.closest('#touch')) return; audio.init(); audio.fx.play(/resume|start|again|continue/i.test(b.id) ? 'click' : /menu|close|back/i.test(b.id + b.className) ? 'back' : 'click', { vol: 0.35 }); }, true);
 requestAnimationFrame(loop);
 boot().catch((e) => { console.error(e); $('loading').classList.add('error'); $('retryBtn').onclick = () => location.reload(); });
 
 // debugging / testing hook
-window.__ddd = { LIGHT, lb, schools, skyBanner, radio, goose, audio, G, P, R, ents, world, fly, police, startRace, finishRace, Q, quality, camera, truck, sun, hemi, scene, renderer, jobs, prof, post, dyn, chase, draw, warmUp };
+window.__ddd = { LIGHT, finale, simulate, endParty, lb, schools, purse, daily, ghosts, ghost, flags, rec, begin, dailyRace, saveRun, get lastRun() { return lastRun; }, skyBanner, radio, goose, audio, G, P, R, ents, world, fly, police, startRace, finishRace, Q, quality, camera, truck, sun, hemi, scene, renderer, jobs, prof, post, dyn, chase, draw, warmUp };

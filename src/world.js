@@ -105,7 +105,7 @@ const glbOr = (name, fb) => { const o = model(name); if (!o) return null; /* not
 // landmarks that must show through the haze: only a little of the haze colour is mixed in
 function skyline(o) { o?.traverse((m) => { if (m.isMesh) { m.material = m.material.clone(); m.material.fog = false; m.material.color?.lerp(new THREE.Color('#c4d2dc'), 0.22); } }); return o; }
 // offsets that lie beyond what a shortened stretch has left are pulled in, in proportion
-const LONG = { calgary: 3000, vancouver: 3000, prairies: 1000, rockies: 1000 };
+const LONG = { calgary: 3000, vancouver: 3000 * 2280 / 2160, prairies: 1000, rockies: 1000 };
 const LANDMARKS = [...CAMPUS_LANDMARKS,
   // [zone, metres into zone, side offset d, builder, scale, {rot, view, behind}]
   ['niagara', 600, 0, niagaraGorge, 1, { world: true, view: 1500, behind: 620 }],
@@ -126,8 +126,7 @@ const LANDMARKS = [...CAMPUS_LANDMARKS,
   ['calgary', 1900, 110, M.pumpjack, 1.5], ['calgary', 1980, 130, M.pumpjack, 1.5],
   ['rockies', 600, 130, () => M.lake('#2ec4b6', 220, 140), 1],
   ['vancouver', 700, 180, M.geoDome, 1], ['vancouver', 1300, -260, M.suspensionBridge, 1.1],
-  ['vancouver', 1500, -60, (r) => M.cherryPark(r), 1], ['vancouver', 2000, 32, M.steamClock, 1.2], ['vancouver', 2600, 170, M.sailsPier, 1.2],
-  ['vancouver', 2700, 300, () => M.lake('#2f6f8f', 600, 400), 1],
+  ['vancouver', 1500, -60, (r) => M.cherryPark(r), 1], ['vancouver', 2000, 32, M.steamClock, 1.2],
 ];
 
 const MOUNTAINS_S = ZONES.find((z) => z.id === 'prairies').end - 400;
@@ -289,7 +288,7 @@ export class World {
     else if (terminal) { yield* this.busTerminal(c, s0, s1, r, zone); }
     else if (city && !th.park) {
       this.cityBlock(c, s0, s1, zone, th, r); yield;
-      this.streetLife(c, s0, s1, zone, th, r, ci); yield;
+      if (s0 < FINISH_S) this.streetLife(c, s0, s1, zone, th, r, ci); yield; // past the finish the pavements belong to the crowd
     } else if (!th.park) this.highway(c, s0, s1, zone, th, r, ci);
 
     for (const b of BOARDS) if (b.s >= s0 && b.s < s1) this.board(c, b);
@@ -336,7 +335,7 @@ export class World {
     if (campus) campusBlock(this, c, s0, s1);
     for (const side of [-1, 1]) {
       let resv = null;
-      if (!campus) for (const pr of PROPS) {
+      if (!campus && s0 < FINISH_S) for (const pr of PROPS) {
         if (resv || !pr.zones.includes(zone.id) || r() >= pr.chance) continue;
         const ps = s0 + 8 + r() * Math.max(1, (s1 - s0) - pr.width - 16); resv = [ps - 1, ps + pr.width + 1];
         const pg = makeProp(pr, th.road === 'snow' ? 'snow' : 'default'), mid = ps + pr.width / 2, pos = toWorld(mid, side * (ROAD_HALF + 6.8)), aim = toWorld(mid - 12, 0);
@@ -775,6 +774,7 @@ export class World {
     let wkind = THEMES[z.id].weather;
     if (z.id === 'vancouver' && Math.floor(s / 700) % 2 === 1) wkind = 'blossom';
     const f = frame(s, _a); _vel.set(f.fx * v, 0, f.fz * v);
+    if (this.weatherNow) wkind = this.weatherNow; // the Daily Drive can bring its own
     this.weather.update(dt, wkind, 1, this.q.particles, camera.position, _vel, Math.min(1, this.env.light));
   }
 }

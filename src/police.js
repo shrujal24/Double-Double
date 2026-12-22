@@ -53,6 +53,8 @@ export class Police {
     this.cops = []; this.heat = 0; this.stars = 0; this.evadeT = 0; this.spawnT = 0; this.bustT = 0; this.flash = 0;
     this.capture = 0; this.ramT = 0;
   }
+  // a race that starts with the police already looking for you
+  start(stars) { this.stars = stars; this.heat = STAR_AT[stars - 1]; }
   starsFor(h) { let n = 0; for (const t of STAR_AT) if (h >= t) n++; return n; }
 
   // a knock happened: returns true if the wanted level went up

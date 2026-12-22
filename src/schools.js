@@ -25,12 +25,13 @@ const BY = new Map(SCHOOLS.map((s) => [s.id, s]));
 export const school = (id) => BY.get(id) || null;
 
 // ---------- choosing and points ----------
-// what a finished race is worth to the school: 10 for any finish, up to 100 for a very fast one
+// the bonus for reaching Vancouver: 10 for any finish, up to 100 for a very fast one. Coins from the road come on top
 export const racePoints = (time) => Math.max(10, Math.min(100, Math.round(10 + (240 - time) * 0.75)));
-export const MAX_A_DAY = 20; // also in firestore.rules
+import { weekOf } from './daily.js';
+export const POINTS_A_DAY = 3000; // also in firestore.rules
 const KEY = 'ddd_school';
 export class SchoolBoard {
-  constructor(lb, store) { this.lb = lb; this.store = store; const v = store.getItem(KEY); this.asked = v !== null; this.mine = school(v); this.top = []; this.listeners = []; this.stop = null; }
+  constructor(lb, store) { this.lb = lb; this.store = store; const v = store.getItem(KEY); this.asked = v !== null; this.mine = school(v); this.top = []; this.champion = null; this.listeners = []; this.stop = null; }
   onChange(f) { this.listeners.push(f); f(this); }
   tell() { for (const f of this.listeners) f(this); }
   ref(...p) { return this.lb.F.doc(this.lb.db, ...p); }
@@ -54,27 +55,39 @@ export class SchoolBoard {
     if (r.exists() && (r.data().school || '') !== id) await updateDoc(row, { school: id, updatedAt: serverTimestamp() });
   }
 
-  // adds a finished race to the player's school; the player's note and the school's total change together or not at all
-  async addRace(time) {
-    await this.load().catch(() => {}); // one write at a time, and the school saved in the account comes first
-    const s = this.mine, u = this.lb.user; if (!s) return { why: 'none' }; if (!this.lb.online || !u) return { why: 'guest', points: racePoints(time) };
-    const { runTransaction, serverTimestamp, increment } = this.lb.F, me = this.ref('players', u.uid), sc = this.ref('schools', s.id), add = racePoints(time);
+  // Saves one race: the player's points, the school's total and the school's week change together or not at all.
+  // r: { id, coins, bonus, time, done } from purse.js
+  async bank(r) {
+    const u = this.lb.user, s = this.mine, add = r.coins + r.bonus, { runTransaction, serverTimestamp, increment } = this.lb.F, me = this.ref('players', u.uid);
+    const sums = s ? [this.ref('schools', s.id), this.ref('seasons', String(weekOf()), 'schools', s.id)] : [];
     const go = (fresh) => runTransaction(this.lb.db, async (t) => {
-      const [p, q] = [await t.get(me), await t.get(sc)], o = p.exists() ? p.data() : null, now = Date.now(), day = o?.day?.toMillis?.() ?? 0, next = o && !fresh && now - day < 864e5;
-      if (next && o.n >= MAX_A_DAY) return { why: 'limit', points: 0 };
-      t.set(me, { school: s.id, add, time: Math.round(time * 100) / 100, n: next ? o.n + 1 : 1, day: next ? o.day : serverTimestamp(), at: serverTimestamp() });
-      if (q.exists()) t.update(sc, { points: increment(add), races: increment(1), updatedAt: serverTimestamp() }); else t.set(sc, { points: add, races: 1, updatedAt: serverTimestamp() });
-      return { points: add, school: s };
+      const p = await t.get(me), now = await Promise.all(sums.map((x) => t.get(x))), o = p.exists() ? p.data() : null, next = o && !fresh && Date.now() - (o.day?.toMillis?.() ?? 0) < 864e5;
+      const was = { points: o?.total || 0, races: o?.races || 0 };
+      if (o?.run === r.id) return { points: add, school: s, profile: was }; // it did arrive the last time
+      if (next && o.n + add > POINTS_A_DAY) return { why: 'limit', points: 0, school: s, profile: was };
+      const profile = { points: was.points + add, races: was.races + (r.done ? 1 : 0) };
+      t.set(me, { school: s ? s.id : '', add, coins: r.coins, time: r.time, done: r.done, run: r.id, n: next ? o.n + add : add, day: next ? o.day : serverTimestamp(), at: serverTimestamp(), total: profile.points, races: profile.races });
+      now.forEach((q, i) => (q.exists() ? t.update(sums[i], { points: increment(add), races: increment(r.done ? 1 : 0), updatedAt: serverTimestamp() }) : t.set(sums[i], { points: add, races: r.done ? 1 : 0, updatedAt: serverTimestamp() })));
+      return { points: add, school: s, profile };
     });
-    let r; try { r = await go(false); } catch (e) { if (e.code !== 'permission-denied') throw e; r = await go(true); } // this device's clock may be wrong
-    if (r.points) r.rank = await this.rank(s.id).catch(() => 0); return r;
+    let out; try { out = await go(false); } catch (e) { if (e.code !== 'permission-denied') throw e; out = await go(true); } // this device's clock may be wrong: try a fresh day
+    if (out.points && s && r.done) Object.assign(out, await this.standing(s.id).catch(() => ({}))); return out;
   }
-  async rank(id) { const { getDoc, getCountFromServer, query, collection, where } = this.lb.F, d = await getDoc(this.ref('schools', id)); if (!d.exists()) return 0; return 1 + (await getCountFromServer(query(collection(this.lb.db, 'schools'), where('points', '>', d.data().points)))).data().count; }
+  async profile() { await this.lb.ready; const u = this.lb.user; if (!u || !this.lb.online) return null; const d = await this.lb.F.getDoc(this.ref('players', u.uid)); return { points: d.data()?.total || 0, races: d.data()?.races || 0 }; }
+  // Campus Wars: every week is a season of its own, beside the all-time total
+  col(week) { return week === undefined ? this.lb.F.collection(this.lb.db, 'schools') : this.lb.F.collection(this.lb.db, 'seasons', String(week), 'schools'); }
+  // place in this week's season, and the school just ahead
+  async standing(id, week = weekOf()) {
+    const { getDoc, doc, getDocs, getCountFromServer, query, where, orderBy, limit } = this.lb.F, d = await getDoc(doc(this.col(week), id)); if (!d.exists()) return {}; const p = d.data().points, ahead = query(this.col(week), where('points', '>', p));
+    const [n, next] = await Promise.all([getCountFromServer(ahead), getDocs(query(ahead, orderBy('points', 'asc'), limit(1)))]), [a] = this.rows(next); return { rank: 1 + n.data().count, ahead: a && { school: a.school, by: a.points - p } };
+  }
+  // whose flag flies over the CN Tower: last week's winner, or this week's leader while there is no winner yet
+  async crown() { await this.lb.ready; if (!this.lb.online) return; const w = weekOf(); let [r] = await this.list(1, w - 1); const won = !!r; if (!r) [r] = await this.list(1, w); this.champion = r ? { ...r, won } : null; this.tell(); }
   rows(snap) { return snap.docs.map((d) => ({ school: school(d.id), ...d.data() })).filter((r) => r.school); }
-  async list(n = 50) { await this.lb.ready; if (!this.lb.online) return []; const { query, collection, orderBy, limit, getDocs } = this.lb.F; return this.rows(await getDocs(query(collection(this.lb.db, 'schools'), orderBy('points', 'desc'), limit(n)))); }
-  // the top three, kept up to date while somebody is racing
+  async list(n = 50, week) { await this.lb.ready; if (!this.lb.online) return []; const { query, orderBy, limit, getDocs } = this.lb.F; return this.rows(await getDocs(query(this.col(week), orderBy('points', 'desc'), limit(n)))); }
+  // this week's top three, kept up to date while somebody is racing
   async watch(on) {
     this.want = on; if (!on) { this.stop?.(); this.stop = null; return; } if (this.stop) return; await this.lb.ready; if (!this.want || this.stop || !this.lb.online) return;
-    const { query, collection, orderBy, limit, onSnapshot } = this.lb.F; this.stop = onSnapshot(query(collection(this.lb.db, 'schools'), orderBy('points', 'desc'), limit(3)), (s) => { this.top = this.rows(s); this.tell(); }, () => { this.stop = null; });
+    const { query, orderBy, limit, onSnapshot } = this.lb.F; this.stop = onSnapshot(query(this.col(weekOf()), orderBy('points', 'desc'), limit(3)), (s) => { this.top = this.rows(s); this.tell(); }, () => { this.stop = null; });
   }
 }
