@@ -4,7 +4,7 @@
 import base64, json, pathlib, re, shutil, sys
 root, out = pathlib.Path(__file__).resolve().parent.parent, pathlib.Path(sys.argv[1])
 shutil.rmtree(out, ignore_errors=True); out.mkdir(parents=True)
-for d in ('src', 'vendor', 'assets/props', 'assets/music'): shutil.copytree(root / d, out / d)
+for d in ('src', 'vendor', 'assets/music'): shutil.copytree(root / d, out / d)
 for f in ('style.css', 'privacy.html', 'terms.html', 'assets/title-art.webp', 'assets/title-art-mobile.webp', 'assets/title-logo-mobile.webp'): shutil.copy(root / f, out / f)
 code = ' '.join(f.read_text() for f in (root / 'src').glob('*.js')); (out / 'assets/textures').mkdir()
 for f in (root / 'assets/textures').iterdir():

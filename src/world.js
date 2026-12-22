@@ -10,8 +10,8 @@ import { mcgill, mcgillBlock } from './mcgill.js';
 import { sheridan, mohawk, collegeBlock } from './colleges.js';
 import { mallBlock } from './mall.js';
 import { niagaraGorge, CLIFTON, RIVER_Y, BANK, CLOCK_S, bankHeight } from './niagara.js';
-import { PROPS, makeProp, preloadProps } from './props.js';
 import { hasModel, model } from './assets.js';
+import { landMaterial, mountainRange } from './land.js';
 import { bake, defineProto, getProto, InstanceSet, Instancer, makeHandle, TURNS } from './instancer.js';
 import { PEOPLE, walkerKey } from './library.js';
 import { crosswalkTexture, manholeTexture, riverTexture, roadTexture, curbTexture, sidewalkTexture, signTexture, checkerTexture, dotTexture } from './textures.js';
@@ -30,15 +30,20 @@ function cnTowerAny(r) {
 // Blender-built street buildings used per city (front row)
 // front row of Toronto, built from the Downtown City kit (tools/street)
 // every row is exactly one 60 m block wide
-const STREET_ROWS = [
-  ['victorian', 'condo', 'warehouse', 'stone'], ['narrow', 'corner', 'quoins', 'victorian', 'stone'], ['loft', 'stone', 'condo', 'victorian'],
-  ['warehouse', 'narrow', 'corner', 'narrow', 'stone'], ['quoins', 'loft', 'condo', 'corner'], ['narrow', 'warehouse', 'quoins', 'narrow', 'loft'],
-];
-const GLB_SETS = {
-  montreal: ['bldg_greystone', 'bldg_greystone', 'bldg_victorian', 'bldg_condo'],
-  calgary: ['bldg_modern', 'bldg_condo', 'bldg_victorian'],
-  vancouver: ['bldg_modern', 'bldg_condo', 'bldg_modern'],
+const STREET_ROWS = {
+  toronto: [
+    ['victorian', 'condo', 'warehouse', 'stone'], ['narrow', 'corner', 'quoins', 'victorian', 'stone'], ['loft', 'stone', 'condo', 'victorian'],
+    ['warehouse', 'narrow', 'corner', 'narrow', 'stone'], ['quoins', 'loft', 'condo', 'corner'], ['narrow', 'warehouse', 'quoins', 'narrow', 'loft'],
+  ],
+  montreal: [
+    ['greystone', 'plex', 'mansard', 'greystone', 'mansard_red'], ['plex', 'plex_red', 'mansard', 'plex', 'plex_red', 'plex', 'plex_red'], ['mansard_red', 'greystone', 'plex_red', 'greystone', 'mansard'],
+    ['plex_red', 'plex', 'mansard_red', 'plex_red', 'plex', 'plex_red', 'plex'], ['mansard', 'greystone', 'plex', 'greystone', 'mansard_red'],
+  ],
+  calgary: [['sandstone', 'foothills', 'sandstone', 'sandstone'], ['western', 'foothills', 'western', 'foothills'], ['sandstone', 'sandstone', 'foothills', 'sandstone'], ['foothills', 'western', 'foothills', 'western']],
+  vancouver: [['gastown', 'cedar', 'gastown', 'gastown'], ['seaside', 'cedar', 'seaside', 'cedar'], ['gastown', 'gastown', 'cedar', 'gastown'], ['cedar', 'seaside', 'cedar', 'seaside']],
 };
+const FAR_TOWERS = { toronto: [38, 120], montreal: [18, 34], calgary: [28, 80], vancouver: [34, 86] }; // lowest, and how much taller at most
+const HOUSE_TINTS = [0xffffff, 0xf3ece2, 0xe6e9ee, 0xf6e6d8]; // neighbours of the same model differ a little
 
 // Toronto bus terminal span (metres after the start of the Toronto zone)
 const TERM0 = 720, TERM1 = 1020, BAY_GAP = 10;
@@ -87,7 +92,7 @@ const SHOPS = {
 };
 const BILLBOARDS = {
   qew: [[['Toronto', '45 km'], '#1b6e3a', '#fff'], [['GO Train', 'Every 15 min-ish'], '#1f8a4c', '#fff'], [['CN Tower', 'Next exit'], '#1c3f94', '#fff'], [['Sorry for the', 'construction!'], '#ff6a00', '#111']],
-  hwy401: [[['Montréal', '120 km'], '#1b6e3a', '#fff'], [['BIENVENUE', 'AU QUÉBEC'], '#1a5fb4', '#fff'], [['Next Tim Hortons', '2 km'], '#b4121b', '#fff'], [['Sorry for the', 'construction!'], '#ff6a00', '#111'], [['401 Traffic', 'Since 1968'], '#ffd23f', '#111']],
+  hwy401: [[['Montréal', '120 km'], '#1b6e3a', '#fff'], [['BIENVENUE', 'AU QUÉBEC'], '#1a5fb4', '#fff'], [['Next double double', '2 km'], '#b4121b', '#fff'], [['Sorry for the', 'construction!'], '#ff6a00', '#111'], [['401 Traffic', 'Since 1968'], '#ffd23f', '#111']],
   prairies: [[['Saskatchewan', 'Land of Living Skies'], '#1b6e3a', '#fff'], [['Calgary', 'Still 800 km'], '#1b6e3a', '#fff'], [['It\'s flat, eh?'], '#ffd23f', '#111'], [['Wheat.', 'That\'s it.'], '#d9b24c', '#3b2f2f'], [['Manitobaa', 'Friendly!'], '#1c3f94', '#fff']],
   rockies: [[['Banff', 'National Park'], '#5b3a1e', '#f2c14e'], [['Lake Louise', '10 km'], '#1b6e3a', '#fff'], [['Watch for', 'MOOSE'], '#ffd23f', '#111'], [['Vancouver', '300 km'], '#1b6e3a', '#fff'], [['Chains Required', '(lol)'], '#1a5fb4', '#fff']],
 };
@@ -124,7 +129,7 @@ const LANDMARKS = [...CAMPUS_LANDMARKS,
   ['prairies', 250, 90, M.grainElevator, 1.3], ['prairies', 650, -110, () => M.grainElevator('MANITOBAA'), 1.3],
   ['calgary', 500, 140, M.calgaryTower, 1], ['calgary', 1400, -160, M.saddledome, 1],
   ['calgary', 1900, 110, M.pumpjack, 1.5], ['calgary', 1980, 130, M.pumpjack, 1.5],
-  ['rockies', 600, 130, () => M.lake('#2ec4b6', 220, 140), 1],
+  ['rockies', 600, 130, () => M.lake('#17807c', 220, 140), 1],
   ['vancouver', 700, 180, M.geoDome, 1], ['vancouver', 1300, -260, M.suspensionBridge, 1.1],
   ['vancouver', 1500, -60, (r) => M.cherryPark(r), 1], ['vancouver', 2000, 32, M.steamClock, 1.2],
 ];
@@ -152,7 +157,6 @@ function viewFromAbove(camera) {
 export class World {
   constructor(scene, quality, jobs) {
     this.scene = scene; this.q = quality; this.jobs = jobs;
-    preloadProps();
     this.chunks = new Map();
     this.statics = new Instancer(scene);   // the street
     this.lastSeen = new Array(TURNS).fill(null); this.lastCopy = null; this.turn = 0; this.dirty = true;
@@ -192,24 +196,7 @@ export class World {
 
   // Distant mountain range on the horizon. It follows the camera like the sky, so it never gets close.
   buildBackdrop() {
-    this.backdrop = new THREE.Group();
-    const r = rng(31);
-    const rock = new THREE.MeshBasicMaterial({ color: '#7d8fa6', fog: false, transparent: true, opacity: 1 });
-    const snow = new THREE.MeshBasicMaterial({ color: '#f4f8fc', fog: false, transparent: true, opacity: 1 });
-    const far = new THREE.MeshBasicMaterial({ color: '#a9b8c9', fog: false, transparent: true, opacity: 1 });
-    this.backdropMats = [rock, snow, far];
-    const coneG = new THREE.ConeGeometry(1, 1, 5);
-    for (let layer = 0; layer < 2; layer++) {
-      const R = layer ? 1500 : 1300, n = layer ? 34 : 28;
-      for (let i = 0; i < n; i++) {
-        const a = (i / n) * Math.PI * 2 + r() * 0.1;
-        const h = (layer ? 260 : 180) + r() * 220, w = 140 + r() * 140;
-        const m = new THREE.Mesh(coneG, layer ? far : rock);
-        m.scale.set(w, h, w); m.position.set(Math.cos(a) * R, h / 2 - 10, Math.sin(a) * R); m.rotation.y = r() * 3;
-        this.backdrop.add(m);
-        if (!layer) { const c = new THREE.Mesh(coneG, snow); c.scale.set(w * 0.34, h * 0.34, w * 0.34); c.position.set(m.position.x, h - h * 0.17 - 10 + 1, m.position.z); c.rotation.y = m.rotation.y; this.backdrop.add(c); }
-      }
-    }
+    this.backdrop = mountainRange();
     this.backdrop.renderOrder = -1;
     this.backdrop.visible = false;
     this.scene.add(this.backdrop);
@@ -217,7 +204,7 @@ export class World {
 
 
   buildGround() {
-    this.groundMat = new THREE.MeshLambertMaterial({ color: '#6aa84f', polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 4 });
+    this.groundMat = landMaterial({ color: '#6aa84f', polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 4 });
     this.ground = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), this.groundMat);
     this.ground.rotation.x = -Math.PI / 2;
     this.ground.position.y = -0.3;
@@ -237,13 +224,6 @@ export class World {
   // the same at a point in the world
   instAt(c, name, p, ry, sc = 1, y = 0) { const q = getProto(name); if (q) c.set.add(q, p.x, y, p.z, ry, sc); }
   // a building of `name` with its front to the road, starting at s; returns its width
-  building(c, name, s, side, tint) {
-    const p = getProto(name); if (!p) return 0;
-    const w = p.size.x, depth = Math.min(p.size.z, 16);
-    toWorld(s + w / 2, side * (ROAD_HALF + 6.6 + depth / 2), _w); toWorld(s + w / 2, 0, _a);
-    c.set.add(p, _w.x, 0, _w.z, Math.atan2(_a.x - _w.x, _a.z - _w.z), 1, 1, 1, tint);
-    return w;
-  }
   tower(c, s, d, w, h, dep, tint) {
     toWorld(s, d, _w); if (!roadClear(_w.x, _w.z, s, ROAD_HALF + 14 + Math.max(w, dep) / 2)) return; // never on another part of the road
     c.set.add(getProto('tower'), _w.x, h / 2, _w.z, _w.h, dep, h, w, tint);
@@ -284,7 +264,7 @@ export class World {
     // next to the Parkway the global ground sinks into the gorge, so neighbouring highway chunks bring their own grass
     { const nz = ZONES.find((z) => z.id === 'niagara');
       if (!th.park && s1 > nz.start - 800 && s0 < nz.end + 800) {
-        const gm2 = this.getMat('nearGrass', () => new THREE.MeshLambertMaterial({ color: '#7fb85a' }));
+        const gm2 = this.getMat('nearGrass', () => landMaterial({ color: '#7fb85a' }));
         g.add(this.ribbon(s0, s1, -700, -ROAD_HALF - 0.8, -0.25, gm2, 1, false, 40), this.ribbon(s0, s1, ROAD_HALF + 0.8, 700, -0.25, gm2, 1, false, 40));
       } }
 
@@ -319,53 +299,30 @@ export class World {
     return c;
   }
 
-  // Toronto: shops shoulder to shoulder, never the same one twice in a row, glass towers behind
-  streetFront(c, s0, s1, r, sides = [-1, 1]) {
+  // shops shoulder to shoulder, never the same one twice in a row, glass towers behind
+  streetFront(c, s0, s1, r, sides = [-1, 1], id = 'toronto') {
+    const rows = STREET_ROWS[id], far = FAR_TOWERS[id];
     for (const side of sides) {
       let s = s0;
-      for (const name of STREET_ROWS[(c.ci * 2 + (side > 0 ? 3 : 0)) % STREET_ROWS.length]) {
+      for (const name of rows[(c.ci * 2 + (side > 0 ? 3 : 0)) % rows.length]) {
         const p = getProto('st_' + name), w = p.meta.w; toWorld(s + w / 2, side * (ROAD_HALF + 7.2), _w); toWorld(s + w / 2, 0, _a);
         const ry = Math.atan2(_a.x - _w.x, _a.z - _w.z), bx = _w.x - Math.sin(ry) * 6.4, bz = _w.z - Math.cos(ry) * 6.4;
         // shadows are cast as if no house were taller than 12 m, so the sun always reaches the road
-        c.set.add(p, _w.x, 0.14, _w.z, ry); c.set.add(getProto('blocker'), bx, 0, bz, ry, w - 0.3, Math.min(12, p.size.y - 1.2), 11.6);
+        c.set.add(p, _w.x, 0.14, _w.z, ry, 1, 1, 1, id === 'toronto' ? undefined : HOUSE_TINTS[(r() * HOUSE_TINTS.length) | 0]); c.set.add(getProto('blocker'), bx, 0, bz, ry, w - 0.3, Math.min(12, p.size.y - 1.2), 11.6);
         s += w;
       }
       for (let t = s0 + r() * 8; t < s1; t += 19 + r() * 15) {
-        const h = 38 + r() * r() * 120, w = 15 + r() * 13, dep = 15 + r() * 9;
+        const h = far[0] + r() * r() * far[1], w = 15 + r() * 13, dep = 15 + r() * 9;
         this.tower(c, t, side * (ROAD_HALF + 30 + dep / 2 + r() * 26), w, h, dep, GLASS_TINTS[(r() * GLASS_TINTS.length) | 0]);
       }
     }
   }
 
-  // storefront row, towers behind, picture props
   cityBlock(c, s0, s1, zone, th, r) {
-    if (zone.id === 'toronto' && getProto('st_victorian')) return this.streetFront(c, s0, s1, r);
-    const set = GLB_SETS[zone.id], campus = onCampus(s0);
-    if (campus) campusBlock(this, c, s0, s1);
-    for (const side of [-1, 1]) {
-      let resv = null;
-      if (!campus && s0 < FINISH_S) for (const pr of PROPS) {
-        if (resv || !pr.zones.includes(zone.id) || r() >= pr.chance) continue;
-        const ps = s0 + 8 + r() * Math.max(1, (s1 - s0) - pr.width - 16); resv = [ps - 1, ps + pr.width + 1];
-        const pg = makeProp(pr, th.road === 'snow' ? 'snow' : 'default'), mid = ps + pr.width / 2, pos = toWorld(mid, side * (ROAD_HALF + 6.8)), aim = toWorld(mid - 12, 0);
-        pg.position.set(pos.x, 0, pos.z); pg.lookAt(aim.x, 0, aim.z); c.g.add(pg);
-        if (pg.userData.update) (c.anim ||= []).push(pg);
-      }
-      let s = s0 + r() * 3, guard = 0;
-      while (!campus && s < s1 - 6 && guard++ < 12) {
-        const name = set[(r() * set.length) | 0], p = getProto(name), w = p ? p.size.x : 14;
-        if (s + w > s1 + 4) { if (guard > 8) break; continue; }
-        if (resv && s + w > resv[0] && s < resv[1]) { s = resv[1] + 0.5; continue; }
-        this.building(c, name, s, side);
-        s += w + 0.4 + r() * 1.2;
-      }
-      // second row: taller towers for depth
-      const farH = { toronto: [35, 130], vancouver: [30, 110], calgary: [25, 95], montreal: [14, 40] }[zone.id] || [15, 40];
-      for (let t = s0 + r() * 10; t < s1 && !campus; t += 16 + r() * 18) {
-        const h = farH[0] + r() * r() * (farH[1] - farH[0]), w = 14 + r() * 16, dep = 14 + r() * 10;
-        this.tower(c, t, side * (ROAD_HALF + 34 + dep / 2 + r() * 30), w, h, dep, GLASS_TINTS[(r() * GLASS_TINTS.length) | 0]);
-      }
-    }
+    if (onCampus(s0)) return campusBlock(this, c, s0, s1);
+    // the other cities' houses load after the start; should somebody be faster than their connection, Toronto's stand in
+    const id = STREET_ROWS[zone.id] && getProto('st_' + STREET_ROWS[zone.id][0][0]) ? zone.id : 'toronto';
+    if (getProto('st_victorian')) this.streetFront(c, s0, s1, r, [-1, 1], id);
   }
 
   streetLife(c, s0, s1, zone, th, r, ci) {
@@ -464,7 +421,7 @@ export class World {
     const g = c.g;
     const rm = this.getMat('river', () => { const t = riverTexture('#1f6f73', 'rgba(255,255,255,0.45)').clone(); t.needsUpdate = true; t.repeat.set(1, 1); this.riverTex = t; return new THREE.MeshStandardMaterial({ map: t, roughness: 0.25 }); });
     const rockM = this.getMat('gorgeRock', () => new THREE.MeshLambertMaterial({ color: '#8b7f6c', side: THREE.DoubleSide, map: sidewalkTexture('#8b7f6c', 'stone') }));
-    const grassM = this.getMat('parkGrass', () => new THREE.MeshLambertMaterial({ color: '#2f6424' }));
+    const grassM = this.getMat('parkGrass', () => landMaterial({ color: '#2f6424' }));
     g.add(this.ribbon(s0, s1, -190, -ROAD_HALF - 8, -GORGE, rm, 1, false, 40), this.wallStrip(s0, s1, -ROAD_HALF - 7.9, -GORGE, 0, rockM), this.ribbon(s0, s1, ROAD_HALF + 4, ROAD_HALF + 700, -0.22, grassM, 1, false, 40));
     if (s1 > BANK[0] && s0 < BANK[1]) for (let s = Math.max(s0, BANK[0]); s < Math.min(s1, BANK[1]); s += 4 + r() * 4) { // woods on the bank past the Horseshoe
       const d = -ROAD_HALF - 25 - r() * 24; this.inst(c, r() < 0.7 ? 'tree_summer' : 'pine', s, d, r() * 6, 1.1 + r() * 0.8, bankHeight(s, d) - 0.3);
@@ -774,9 +731,7 @@ export class World {
     this.backdrop.visible = mAmt > 0.01;
     if (this.backdrop.visible) {
       this.backdrop.position.set(camera.position.x, 0, camera.position.z);
-      for (const m of this.backdropMats) m.opacity = mAmt;
-      this.backdropMats[0].color.copy(this.env.fog).lerp(_c1.set('#6f7f96'), 0.55);
-      this.backdropMats[2].color.copy(this.env.fog).lerp(_c1.set('#8a9ab0'), 0.3);
+      const u = this.backdrop.material.uniforms; u.amount.value = mAmt; u.haze.value.copy(this.env.fog); if (sunDir) u.sun.value.copy(sunDir);
     }
     { const u = this.skyMat.uniforms; u.t.value = this.time; if (sunDir) u.sunDir.value.copy(sunDir); u.glow.value = Math.max(0.35, Math.min(1, this.env.light - 0.2)); u.amount.value = { rain: 0.95, snow: 0.85 }[THEMES[z.id].weather] || 0.52; }
     this.ground.position.x = camera.position.x; this.ground.position.z = camera.position.z;

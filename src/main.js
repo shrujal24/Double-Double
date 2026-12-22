@@ -22,6 +22,7 @@ import { NORMAL, DailyBoard, dailyRace, today, nextIn, weekLeft, dayName, span, 
 import { Recorder, GhostTruck, GhostBoard, ghostId, ghostLink } from './ghost.js';
 import { TowerFlags } from './flag.js';
 import { xSignIn } from './firebase-config.js';
+import { landMaterial } from './land.js';
 import { loadAssets, loadEnvironment, whenLoaded, model, CORE, progress, failedCore, retryFailed } from './assets.js';
 import { libraryJobs, buildLibrary } from './library.js';
 import { JobQueue } from './jobs.js';
@@ -755,7 +756,7 @@ function handleEvents(events) {
       else if (ev.kind === 'coffee') { P.boost = Math.min(1, P.boost + 0.4); popup('Double Double! +BOOST', 'good'); G.pickupPts += 100; }
       else if (ev.kind === 'bolt') { P.boost = 1; P.superT = 8; P.superN = Math.min(3, (P.superN || 0) + 1); G.pickupPts += 200; popup(`BOOST POWER x${P.superN + 1}!`, 'good'); }
       else if (ev.kind === 'diploma') { P.boost = 1; G.pickupPts += 1000; popup('GRADUATED! +1000 FULL BOOST', 'good'); }
-      else { P.boost = Math.min(1, P.boost + 0.25); G.pickupPts += 300; popup('Timbits! +300', 'good'); }
+      else { P.boost = Math.min(1, P.boost + 0.25); G.pickupPts += 300; popup('Tim-bitz! +300', 'good'); }
     } else if (ev.type === 'goose') { gooseEvent(ev);
     } else if (ev.type === 'bike') { bikeEvent(ev);
     } else if (ev.type === 'sticky') {
@@ -1092,6 +1093,7 @@ async function warmUp() {
   for (const [K, list] of [[THREE.MeshBasicMaterial, [{}, { transparent: true }, { map }, { map, side: D }, { map, side: B }, { map, transparent: true }, { map, transparent: true, side: B }, { map, transparent: true, side: D }, { map, vertexColors: true, side: D }]],
     [THREE.MeshLambertMaterial, [{ flatShading: true }, { map, vertexColors: true, side: D }, { map, emissiveMap: map, emissive: '#fff' }, { map, transparent: true }]],
     [THREE.MeshStandardMaterial, [{}, { map }, { map, normalMap, side: D }, { map, emissiveMap: map, emissive: '#fff' }, { map, emissiveMap: map, emissive: '#fff', side: D }]]]) for (const o of list) for (const lit of K === THREE.MeshBasicMaterial ? [false] : [false, true]) { const m = new THREE.Mesh(tri, new K(o)); m.position.y = -900; m.frustumCulled = false; m.receiveShadow = lit; warm.add(m); }
+  for (const o of [{ mown: true }, { mown: true, leaves: true }, { crop: true }]) { const m = new THREE.Mesh(tri, landMaterial(o)); m.position.y = -900; m.frustumCulled = false; m.receiveShadow = true; warm.add(m); }
   { const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(1, 0, 0)]), new THREE.LineBasicMaterial()); l.position.y = -900; l.frustumCulled = false; warm.add(l); }
   try { await renderer.compileAsync(scene, camera); } catch { /* falls back to compiling when first drawn */ }
   firstDraw(scene); // also what is hidden for now: planes, flags, the helicopter

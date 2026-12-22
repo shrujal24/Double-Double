@@ -1,4 +1,5 @@
 // Low-poly models built from simple shapes. Everything faces +Z (forward) and sits on y = 0.
+import { landMaterial } from './land.js';
 import * as THREE from 'three';
 import { model } from './assets.js';
 import { rng } from './track.js';
@@ -414,15 +415,6 @@ export function raccoon() {
   const p = cone(g, 0.18, 0.4, '#f2b134', 0, 0.42, 0.72, { four: true }); p.rotation.x = Math.PI / 2;
   return g;
 }
-export function moose() {
-  const g = new THREE.Group();
-  box(g, 1.2, 1.4, 2.8, '#4a3020', 0, 2.2, 0, { shadow: true });
-  for (const x of [-0.4, 0.4]) for (const z of [-1, 1]) box(g, 0.28, 1.6, 0.28, '#3a2418', x, 0.8, z);
-  box(g, 0.8, 0.8, 1.2, '#4a3020', 0, 3.0, 1.7, { rx: -0.4 });
-  box(g, 0.6, 0.5, 0.9, '#3a2418', 0, 2.7, 2.4);
-  for (const s of [-1, 1]) { const a = box(g, 1.4, 0.15, 0.8, '#d8c39a', s * 0.9, 3.7, 1.6); a.rotation.z = s * 0.35; }
-  return g;
-}
 export function cowboy() {
   const g = new THREE.Group();
   person(g, '#b5651d', '#e0ac69', { hat: 'cowboy', pants: '#2f4b7c' });
@@ -695,15 +687,15 @@ export function cherryPark(r) {
   for (let i = 0; i < 8; i++) { const t = tree('blossom', r); t.position.set((r() - 0.5) * 50, 0, (r() - 0.5) * 30); t.scale.setScalar(1.6); g.add(t); }
   return g;
 }
+let crop = null, water = null;
 export function wheatField(w = 80, d = 60) {
-  const g = new THREE.Group();
-  box(g, w, 0.9, d, '#dcc16e', 0, 0.45, 0);
-  for (let i = 0; i < 8; i++) box(g, w, 0.15, 1, '#c9a855', 0, 0.95, -d / 2 + i * (d / 8));
+  const g = new THREE.Group(); crop ||= landMaterial({ color: '#b8934a', crop: true });
+  box(g, w, 0.9, d, '', 0, 0.45, 0, { material: crop });
   return g;
 }
 export function lake(color = '#2ec4b6', w = 200, d = 120) {
-  const g = new THREE.Group();
-  box(g, w, 0.5, d, color, 0, 0.1, 0);
+  const g = new THREE.Group(); water ||= new THREE.MeshStandardMaterial({ color, roughness: 0.12, metalness: 0.25, envMapIntensity: 1.1 }); water.userData.keep = true;
+  box(g, w, 0.5, d, '', 0, 0.1, 0, { material: water });
   return g;
 }
 
@@ -935,7 +927,7 @@ export function bikeRack(r = Math.random, n = 2) {
   }
   return g;
 }
-export function busShelter(ad = ['Timbits', 'Now in Maple!'], adBg = '#b4121b') {
+export function busShelter(ad = ['Tim-bitz', 'Now in Maple!'], adBg = '#b4121b') {
   const g = new THREE.Group();
   const glass = new THREE.MeshLambertMaterial({ color: '#cfe8f2', transparent: true, opacity: 0.35 });
   box(g, 3.6, 0.12, 1.6, '#2d3436', 0, 2.5, 0);

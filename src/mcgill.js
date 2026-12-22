@@ -1,6 +1,7 @@
 // McGill's downtown campus in autumn: through the white Roddick Gates with their clock tower, then lawns on both sides,
 // with the Arts Building and its cupola at the end of an avenue of trees, the Redpath Museum behind its columns, greystone
 // halls, the concrete library and the round medical tower on the slope. Each building faces +z.
+import { landMaterial } from './land.js';
 import * as THREE from 'three';
 import { MCGILL, ROAD_HALF, toWorld } from './track.js';
 import { rand, lamp, curtain, wallMat, wall, block } from './campus.js';
@@ -88,7 +89,7 @@ export function* mcgill() {
   return { still, move, update() {} };
 }
 export function mcgillBlock(w, c, s0, s1, r) {
-  const K = ROAD_HALF, g = c.g, lawn = w.getMat('mcLawn', () => new THREE.MeshLambertMaterial({ color: '#558f33' })), walk = w.getMat('mcWalk', () => new THREE.MeshLambertMaterial({ color: '#c3bbab' }));
+  const K = ROAD_HALF, g = c.g, lawn = w.getMat('mcLawn', () => landMaterial({ color: '#55663a', mown: true, leaves: true })), walk = w.getMat('mcWalk', () => new THREE.MeshLambertMaterial({ color: '#c3bbab' }));
   g.add(w.ribbon(s0, s1, -K - 100, -K - 0.8, 0.06, lawn), w.ribbon(s0, s1, K + 0.8, K + 150, 0.06, lawn), w.ribbon(s0, s1, -K - 4.6, -K - 0.7, 0.13, walk), w.ribbon(s0, s1, K + 0.7, K + 4.6, 0.13, walk));
   const o0 = MCGILL.s0, FOOT = [[228, 66, 58, 44], [328, 36, 22, 27], [70, 19, 3, 3], [92, -40, 27, 22], [186, -34, 28, 14], [268, -33, 27, 14], [330, -78, 18, 18]], free = (s, d, m) => FOOT.every(([o, q, a, b]) => Math.abs(s - o0 - o) > a + m || Math.abs(d - q) > b + m);
   const inField = (s, d) => d > 0 && s - o0 > 26 && s - o0 < 290 && d < 100; // the lower field stays open in front of the Arts Building
