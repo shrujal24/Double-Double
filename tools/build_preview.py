@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Copies the game into a folder for a private preview page: models and the sky travel in one file.
     python3 tools/build_preview.py /tmp/pub"""
-import base64, json, pathlib, shutil, sys
+import base64, json, pathlib, re, shutil, sys
 root, out = pathlib.Path(__file__).resolve().parent.parent, pathlib.Path(sys.argv[1])
 shutil.rmtree(out, ignore_errors=True); out.mkdir(parents=True)
 for d in ('src', 'vendor', 'assets/props'): shutil.copytree(root / d, out / d)
@@ -18,6 +18,6 @@ shim = '''<script defer src="assets/pack.js"></script>
         return real(r, o); }; }
   </script>
   <script type="importmap">'''
-h = (root / 'index.html').read_text().replace('<script type="importmap">', shim, 1)
+h = re.sub(r'\?v=\w+', '', re.sub(r'(<script id="versions">).*?(</script>)', r'\1\2', (root / 'index.html').read_text(), flags=re.S)).replace('<script type="importmap">', shim, 1)
 h = h.replace('<title>Double Double · Niagara Falls → Vancouver</title>', '<title>Double Double preview</title>\n  <meta name="claude:search" content="A 3D browser racing game preview: drive a red pickup with moose antlers across Canada, from Toronto to Vancouver, with police chases, broken flyovers, boost and combos. Retro travel-poster look, playable with keyboard or touch.">', 1)
 (out / 'index.html').write_text(h)
