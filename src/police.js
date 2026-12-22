@@ -66,7 +66,7 @@ export class Police {
   }
 
   // p: player {s,d,v,y,len,wid}; vmax: player's normal top speed; fly: flyovers (for heights & the gap)
-  update(dt, p, vmax, fly, events, time) {
+  update(dt, p, vmax, fly, events, time, sticky = []) {
     this.bustT -= dt;
     // keep the right number of cruisers on your tail
     const want = Math.min(4, this.stars);
@@ -93,6 +93,9 @@ export class Police {
       if (gap > 140) vt = Math.max(vt, Math.min(vmax * 1.12, p.v + 14)); // they do catch sight of you
       if (ram) { if (gap < 30) vt = Math.min(vt * 1.05, p.v + 7); }
       else if (gap < hold + 30) vt = Math.min(vt, p.v + (gap - hold) * 0.5);
+      // maple syrup on the road glues a cruiser down for a few seconds
+      if (!(c.stickT > 0)) for (const z of sticky) if (!z.usedBy?.includes(c) && Math.abs(z.s - c.s) < 4 && Math.abs(z.d - c.d) < 3.2) { (z.usedBy ||= []).push(c); c.stickT = 3.5; c.tail = 0; events.push({ type: 'copStuck' }); break; }
+      c.stickT = (c.stickT || 0) - dt; if (c.stickT > 0) { vt = Math.min(vt, p.v * 0.5); c.v = Math.min(c.v, Math.max(vt, c.v - 60 * dt)); }
       if (c.stunT > 0) vt = Math.min(vt, p.v * 0.72);
       if (gap < -8) vt = p.v * 0.7; // overshot you: back off
       c.v += Math.max(-25 * dt, Math.min(22 * dt, Math.max(0, vt) - c.v));

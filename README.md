@@ -70,7 +70,7 @@ faked by a determined cheater. If the game gets popular, move score checks to a 
 
 Everything is drawn in code, so the game runs with zero image files. To add your own art:
 
-- **Title screen poster**: save it as `assets/title-art.jpg` (landscape, about 1920×1080). It's used automatically.
+- **Title screen poster**: save it as `assets/title-art.webp` (landscape, about 1920×1080). It's used automatically.
 - **Shop signs and billboards**: edit the `SHOPS` and `BILLBOARDS` lists in `src/world.js`.
 - **Truck colour and antlers**: `pickupTruck()` in `src/models.js`.
 - **Rivals' names and colours**: `RIVALS` in `src/entities.js`.

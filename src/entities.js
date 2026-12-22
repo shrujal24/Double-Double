@@ -71,24 +71,25 @@ const KINDS = {
 };
 
 const ACTIVE = 560; // metres ahead in which traffic is simulated: the same on every device, so difficulty never depends on it
-const _w = {}, _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), _p = new THREE.Vector3(), ONE = new THREE.Vector3(1, 1, 1);
+const _w = {}, _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), _p = new THREE.Vector3(), ONE = new THREE.Vector3(1, 1, 1), _sc = new THREE.Vector3();
 
 // flat things lying on the road
 export function groundProtos() {
   const flat = () => new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
-  const mats = { ice: new THREE.MeshStandardMaterial({ color: '#d7effa', transparent: true, opacity: 0.6, roughness: 0.06, metalness: 0.1, depthWrite: false }), puddle: new THREE.MeshStandardMaterial({ color: '#5d7688', transparent: true, opacity: 0.72, roughness: 0.04, metalness: 0.2, depthWrite: false }) };
-  for (const k in mats) defineProto(k, [{ parts: [{ geo: k === 'puddle' ? new THREE.CircleGeometry(0.5, 20).rotateX(-Math.PI / 2) : flat(), mat: mats[k], noShadow: true }] }], { shadow: false });
+  const mats = { ice: new THREE.MeshStandardMaterial({ color: '#d7effa', transparent: true, opacity: 0.6, roughness: 0.06, metalness: 0.1, depthWrite: false }), puddle: new THREE.MeshStandardMaterial({ color: '#5d7688', transparent: true, opacity: 0.72, roughness: 0.04, metalness: 0.2, depthWrite: false }), syrup: new THREE.MeshBasicMaterial({ color: '#7a3305', transparent: true, opacity: 0.93, depthWrite: false }) };
+  for (const k in mats) defineProto(k, [{ parts: [{ geo: k !== 'ice' ? new THREE.CircleGeometry(0.5, 20).rotateX(-Math.PI / 2) : flat(), mat: mats[k], noShadow: true }] }], { shadow: false });
 }
 
 export class Entities {
   constructor(scene, quality) {
     this.scene = scene; this.q = quality; this.tick = 0;
-    this.list = []; this.flying = []; this.free = []; this.rivals = [];
+    this.list = []; this.flying = []; this.free = []; this.rivals = []; this.sticky = []; this.dropped = [];
+    this.drop = (kind, s, d) => this.dropped.push({ kind, s, d: Math.max(-ROAD_HALF + 1.5, Math.min(ROAD_HALF - 1.5, d)), vs: 0, vd: 0, h: null, hit: false, ...KINDS[kind] });
   }
 
   reset() {
     for (const r of this.rivals) this.scene.remove(r.obj);
-    this.list = []; this.flying.length = 0; this.rivals = []; this.tick = 0;
+    this.list = []; this.flying.length = 0; this.rivals = []; this.tick = 0; this.sticky = []; this.dropped = [];
     this.spawnAll();
     // solo run: no rival racers (Shrujal's call); the cops are your competition now
     if (SOLO) return;
@@ -271,7 +272,7 @@ export class Entities {
         if (e.kind === 'moose' && Math.abs(e.d) > ROAD_HALF - 3) e.vd *= -1;
         if (e.kind === 'raccoon' && Math.abs(e.d) > 14) { e.hit = true; e.gone = true; continue; }
       }
-      if (GAG_KINDS[e.kind] && stepGag(e, dt, p, events)) continue;
+      if (GAG_KINDS[e.kind] && stepGag(e, dt, p, events, this.drop)) continue;
       const ds = Math.abs(e.s - p.s);
       if (ds < 24 && ds < (e.len + p.len) / 2 && Math.abs(e.d - p.d) < (e.wid + p.wid) / 2) {
         const ey = e.ground || !fly ? 0 : fly.arcY(e.s);
@@ -281,6 +282,10 @@ export class Entities {
         if (e.hit || e.ground || e.heavy) continue;
         if (Math.abs(e.s - rv.s) < (e.len + 4.3) / 2 && Math.abs(e.d - rv.d) < (e.wid + 1.95) / 2) { if (e.pickup) e.hit = true; else this.launch(e, rv.v, rv.d); }
       }
+    }
+    if (this.dropped.length) { // things that fell off a truck during this step join the road in order
+      for (const e of this.dropped) { let i = list.length; while (i && list[i - 1].s > e.s) i--; list.splice(i, 0, e); if (e.kind === 'syrup') this.sticky.push(e); }
+      this.dropped.length = 0; if (this.sticky.length > 24) this.sticky.splice(0, this.sticky.length - 24);
     }
     for (let i = this.flying.length - 1; i >= 0; i--) {
       const f = this.flying[i];
@@ -299,7 +304,7 @@ export class Entities {
       const h = this.handle(e); if (!h) continue;
       const mv = e.moving ? back : 0; toWorld(e.s - e.vs * mv, e.d - e.vd * mv, _w);
       const dx = _w.x - cx, dz = _w.z - cz;
-      if (e.kind === 'ice' || e.kind === 'puddle' || e.kind === 'pothole') {
+      if (e.kind === 'ice' || e.kind === 'puddle' || e.kind === 'syrup' || e.kind === 'pothole') {
         setYaw(h.m, _w.x, e.kind === 'pothole' ? 0.03 : 0.045, _w.z, _w.h);
         const sx = e.kind === 'pothole' ? e.wid / 2.2 : e.wid, sz = e.kind === 'pothole' ? e.wid / 2.2 : e.len;
         for (let i = 0; i < 3; i++) { h.m[i] *= sx; h.m[8 + i] *= sz; }
@@ -315,7 +320,7 @@ export class Entities {
       dyn.addOne(h, dx * dx + dz * dz, q);
     }
     for (const f of this.flying) {
-      _q.setFromEuler(f.rot); _p.copy(f.pos).addScaledVector(f.vel, -back); _m.compose(_p, _q, ONE); _m.toArray(f.h.m);
+      _q.setFromEuler(f.rot); _p.copy(f.pos).addScaledVector(f.vel, -back); _m.compose(_p, _q, f.sc === 1 ? ONE : _sc.setScalar(f.sc)); _m.toArray(f.h.m);
       dyn.addOne(f.h, (_p.x - cx) ** 2 + (_p.z - cz) ** 2, q);
     }
   }
@@ -326,11 +331,11 @@ export class Entities {
     this.throwHandle(h, e.s, e.d, speed, fromD);
   }
   // send any drawn object flying (also used for police cruisers); the flight records are recycled
-  throwHandle(h, s, d, speed, fromD) {
+  throwHandle(h, s, d, speed, fromD, sc = 1) {
     const f = this.free.pop() || { pos: new THREE.Vector3(), vel: new THREE.Vector3(), rot: new THREE.Euler(0, 0, 0, 'YXZ'), spin: { x: 0, z: 0 } };
     toWorld(s, d, _w);
     const side = Math.sign(d - fromD) || (Math.random() < 0.5 ? -1 : 1), fw = speed * 0.9 + 4, sw = side * (4 + Math.random() * 5);
-    f.h = h; f.t = 0; f.pos.set(_w.x, h.m[13], _w.z);
+    f.h = h; f.t = 0; f.sc = sc; f.pos.set(_w.x, h.m[13], _w.z);
     f.vel.set(Math.sin(_w.h) * fw - Math.cos(_w.h) * sw, 9 + speed * 0.22 + Math.random() * 4, Math.cos(_w.h) * fw + Math.sin(_w.h) * sw);
     f.rot.set(0, _w.h, 0); f.spin.x = (Math.random() - 0.5) * 14; f.spin.z = (Math.random() - 0.5) * 14;
     this.flying.push(f);
@@ -340,6 +345,7 @@ export class Entities {
     if (e.ground) {
       if (e.kind === 'pothole' && !e.bumped) { e.bumped = true; events.push({ type: 'pothole' }); }
       if (e.kind === 'ice') events.push({ type: 'ice' });
+      if (e.kind === 'syrup' && !e.bumped) { e.bumped = true; events.push({ type: 'sticky' }); }
       if (e.kind === 'puddle' && !e.bumped) { e.bumped = true; events.push({ type: 'puddle' }); }
       return;
     }
