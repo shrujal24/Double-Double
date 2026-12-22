@@ -927,7 +927,7 @@ export function bikeRack(r = Math.random, n = 2) {
   }
   return g;
 }
-export function busShelter(ad = ['Tim-bitz', 'Now in Maple!'], adBg = '#b4121b') {
+export function busShelter(ad = ['Tom-bitz', 'Now in Maple!'], adBg = '#b4121b') {
   const g = new THREE.Group();
   const glass = new THREE.MeshLambertMaterial({ color: '#cfe8f2', transparent: true, opacity: 0.35 });
   box(g, 3.6, 0.12, 1.6, '#2d3436', 0, 2.5, 0);

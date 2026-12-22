@@ -22,7 +22,7 @@ Each city shows a big **"Welcome to <City>"** banner (Montréal says **"Bienvenu
 ## Toronto (summer)
 - **Landmarks:** CN Tower, the big dome stadium, a roller-coaster park ("Canada's Wonderworld"),
   Niagara Falls with mist and a guy going over in a barrel.
-- **Shops (parody):** Tim Hortz, Dollarorama, TB Bank (green), Scotiabonk (red), Shoppers Drug Mart → "Shoppers Drug Fart".
+- **Shops (parody):** Tom Hortuns, Dollarorama, TB Bank (green), Scotiabonk (red), Shoppers Drug Mart → "Shoppers Drug Fart".
 - **Hazards & gags:** red streetcars (slow, big), **raccoons** ("trash pandas") darting across with pizza,
   Canada geese flocks, potholes, "401 traffic" jam signs, construction everywhere.
 - **Delivery riders to knock over:** Skip the Dashes, DoorDosh, Ubr Yeets.
@@ -52,7 +52,7 @@ Each city shows a big **"Welcome to <City>"** banner (Montréal says **"Bienvenu
 ## Gameplay features
 - 8-car race (you + 7 rivals with silly names like "Poutine Pierre" and "Moose McGee").
 - Arcade physics: steer, drift on curves, bump walls and rivals. You **can't leave the road**.
-- **Boost** (hold Space / tap BOOST) — refill it by grabbing **Double Double coffee cups** and **Timbits**.
+- **Boost** (hold Space / tap BOOST) — refill it by grabbing **Double Double coffee cups** and **Tom-bitz**.
 - **Knockdown combos:** hit cones, cyclists, couriers and geese in a row for 2X, 3X, 10X…
 - **Score** = knockdown points + time bonus + finishing place bonus.
 - **Leaderboard:** sign in with **Google** or **X (Twitter)**; shows the **top 50** scores.

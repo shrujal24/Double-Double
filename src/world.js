@@ -445,7 +445,7 @@ export class World {
     g.add(this.ribbon(s0, s1, ROAD_HALF + 0.8, ROAD_HALF + 4, 0.16, wk, 6, false, 3), this.ribbon(s0, s1, -ROAD_HALF - 7.9, -ROAD_HALF - 0.8, 0.16, wk, 6, false, 3));
   }
 
-  // Tim's drive-thru canopy over the right-hand lane
+  // Tom Hortuns drive-thru canopy over the right-hand lane
   driveThru(s) {
     const g = new THREE.Group(), d = LANES[3], L = DT_LEN;
     for (const ds of [0, L]) for (const dd of [-2.7, 2.7]) { const p = M.box(g, 0.4, 4.6, 0.4, '#5a2a1a', 0, 2.3, 0); this.place(p, s + ds, d + dd, 0); }
@@ -459,7 +459,7 @@ export class World {
     lane.rotation.order = 'YXZ'; const f = toWorld(s + L / 2, d); lane.position.set(f.x, 0.03, f.z); lane.rotation.set(-Math.PI / 2, f.h, 0); g.add(lane);
     const booth = M.box(g, 1.6, 3, 4, '#6b3a24', 0, 1.5, 0); this.place(booth, s + L / 2, ROAD_HALF + 0.9, 0);
     const win = M.box(g, 0.1, 1.1, 2.2, '#ffe7a8', 0, 1.7, 0); this.place(win, s + L / 2, ROAD_HALF + 0.05, 0);
-    const st = signTexture(["TIM'S DRIVE-THRU", 'FULL BOOST →'], '#c8102e', '#ffffff', { w: 512, h: 160, leaf: '#ffffff' });
+    const st = signTexture(['TOM HORTUNS', 'DRIVE-THRU · FULL BOOST →'], '#c8102e', '#ffffff', { w: 512, h: 160, leaf: '#ffffff' });
     for (const [ds, rot] of [[-0.2, Math.PI], [L + 0.2, 0]]) {
       const b = new THREE.Mesh(new THREE.PlaneGeometry(6, 6 / st.aspect), new THREE.MeshBasicMaterial({ map: st.tex }));
       const w = toWorld(s + ds, d); b.position.set(w.x, 4.6 + 6 / st.aspect / 2 + 0.15, w.z); b.rotation.y = w.h + rot; g.add(b);

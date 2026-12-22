@@ -772,7 +772,7 @@ function handleEvents(events) {
       else if (ev.kind === 'coffee') { P.boost = Math.min(1, P.boost + 0.4); popup('Double Double! +BOOST', 'good'); G.pickupPts += 100; }
       else if (ev.kind === 'bolt') { P.boost = 1; P.superT = 8; P.superN = Math.min(3, (P.superN || 0) + 1); G.pickupPts += 200; popup(`BOOST POWER x${P.superN + 1}!`, 'good'); }
       else if (ev.kind === 'diploma') { P.boost = 1; G.pickupPts += 1000; popup('GRADUATED! +1000 FULL BOOST', 'good'); }
-      else { P.boost = Math.min(1, P.boost + 0.25); G.pickupPts += 300; popup('Tim-bitz! +300', 'good'); }
+      else { P.boost = Math.min(1, P.boost + 0.25); G.pickupPts += 300; popup('Tom-bitz! +300', 'good'); }
     } else if (ev.type === 'goose') { gooseEvent(ev);
     } else if (ev.type === 'bike') { bikeEvent(ev);
     } else if (ev.type === 'sticky') {
@@ -931,9 +931,9 @@ function simulate(dt) {
   if (G.state === 'race') {
     police.update(dt, P, V_MAX, fly, events, G.time, ents.sticky); goose.update(dt, P, events); bikers.update(dt, P, fly, ents.list, events); G.coneT -= dt; scheduleFlyover();
     handleEvents(events);
-    // Tim's drive-thru: roll under the canopy in the right lane for a full boost
+    // Tom Hortuns drive-thru: roll under the canopy in the right lane for a full boost
     for (const t of DRIVE_THRUS) if (P.s > t && P.s < t + DT_LEN && Math.abs(P.d - LANES[3]) < 2.4 && !G.dtUsed.has(t) && P.y < 1) {
-      G.dtUsed.add(t); P.boost = 1; G.pickupPts += 500; audio.fx.play('driveThru', { vol: 0.7, vary: 0 }); popup("TIM'S DRIVE-THRU! FULL BOOST +500", 'good');
+      G.dtUsed.add(t); P.boost = 1; G.pickupPts += 500; audio.fx.play('driveThru', { vol: 0.7, vary: 0 }); popup("TOM HORTUNS DRIVE-THRU! FULL BOOST +500", 'good');
     }
   }
   G.comboT -= dt;

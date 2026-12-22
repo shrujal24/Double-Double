@@ -15,7 +15,7 @@ export const RIVALS = [
   { name: 'Moose McGee', color: '#2e7d32', roof: 'canoe', skill: 0.92 },
   { name: 'Sorry Sam', color: '#ffbe0b', roof: 'skis', skill: 0.9 },
   { name: 'Hoser Hank', color: '#8338ec', roof: 'tree', skill: 0.88 },
-  { name: 'Timbit Tina', color: '#ff6b9d', roof: 'kayak', skill: 0.86 },
+  { name: 'Tom-bit Tina', color: '#ff6b9d', roof: 'kayak', skill: 0.86 },
   { name: 'Double-D Dave', color: '#6d4c41', roof: 'bike', skill: 0.84 },
   { name: 'Eh-Team Ana', color: '#00b4d8', roof: 'none', skill: 0.82 },
 ];
@@ -32,7 +32,7 @@ export const SWARM_LEN = 230;
 const SWARM_AT = { toronto: 1150, montreal: 2290, vancouver: 1150 };
 export const SWARMS = ZONES.filter((z) => ['toronto', 'montreal', 'vancouver'].includes(z.id)).map((z) => ({ zone: z.id, s0: z.start + SWARM_AT[z.id], s1: z.start + SWARM_AT[z.id] + SWARM_LEN }));
 export const inSwarm = (s) => SWARMS.find((w) => s >= w.s0 - 10 && s <= w.s1 + 10);
-// Tim's drive-thru lanes over the right lane in the cities: drive under the canopy for a full boost
+// Tom Hortuns drive-thru lanes over the right lane in the cities: drive under the canopy for a full boost
 export const DT_LEN = 26;
 export const DRIVE_THRUS = [];
 for (const z of ZONES) if (z.city) for (let s = Math.max(z.start + 420, START_S + 300); s < Math.min(z.end, FINISH_S + 120) - 200; s += 850) if (!inSwarm(s) && !inSwarm(s + DT_LEN) && !NO_BRIDGE.some((q) => s > q.s0 - 60 && s < q.s1 + 60)) DRIVE_THRUS.push(s);
