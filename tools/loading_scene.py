@@ -232,6 +232,7 @@ def html():
     <div class="ld-panel">
       <div class="ld-track"><i id="loadBar"></i></div>
       <div class="ld-text"><span id="loadLabel">Loading</span><b id="loadPct">0%</b></div>
+      <div class="ld-tip" id="loadTip" aria-hidden="true"></div>
       <div class="ld-err"><p>Some of the game didn't download. Check your connection and try again.</p><button class="btn primary sm" id="retryBtn">Try again</button> <button class="btn ghost sm" id="skipBtn">Play anyway</button></div>
     </div>
   </div>'''
