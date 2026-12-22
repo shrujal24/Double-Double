@@ -15,7 +15,7 @@ export class Audio {
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     const c = (this.ctx = new AC());
-    this.master = c.createGain(); this.master.gain.value = this.muted ? 0 : 0.6; 
+    this.master = c.createGain(); this.master.gain.value = this.muted || this.held ? 0 : 0.6; 
     const lim = c.createDynamicsCompressor(); lim.threshold.value = -12; lim.ratio.value = 6; lim.attack.value = 0.003; lim.release.value = 0.18; this.master.connect(lim); lim.connect(c.destination); // big pile-ups stay clean
     this.fxBus = c.createGain(); this.fxBus.gain.value = this.fxLevel; const air = c.createBiquadFilter(); air.type = 'highshelf'; air.frequency.value = 3200; air.gain.value = -9; this.fxBus.connect(air); air.connect(this.master); // everything except the music, with the sharp top end taken off
     this.fx.attach(c, this.fxBus);
@@ -83,7 +83,9 @@ export class Audio {
     set(m.a.frequency, (sport ? 150 : 46) * w); set(m.b.frequency, (sport ? 226 : 69) * w); set(m.f.frequency, sport ? 760 : 300); set(m.l1.frequency, (sport ? 31 : 11) * w); set(m.l2.frequency, (sport ? 47 : 16.5) * w);
     set(m.g.gain, vol * vol * (sport ? 0.05 : 0.13));
   }
-  setMuted(m) { this.muted = m; store.setItem('ddd_muted', m ? '1' : '0'); if (this.master) this.master.gain.value = m ? 0 : 0.6; }
+  setMuted(m) { this.muted = m; store.setItem('ddd_muted', m ? '1' : '0'); this.level(); }
+  hold(h) { this.held = h; this.level(); } // muted by the site the game runs on, whatever the player's own setting is
+  level() { if (this.master) this.master.gain.value = this.muted || this.held ? 0 : 0.6; }
   get songGain() { return this.musicLevel * 2.2 * (this.ownSong ? 0.5 : 1); /* bought songs are mixed much louder */ }
   setFxLevel(v) { this.fxLevel = v; store.setItem('ddd_vol_fx', v); if (this.fxBus) this.fxBus.gain.value = v; }
   setMusicLevel(v) { this.musicLevel = v; store.setItem('ddd_vol_music', v); this.levelMusic(); }
