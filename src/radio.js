@@ -8,7 +8,7 @@ export const SONGS = [
   ['Baby', 'Justin Bieber ft. Ludacris', 'kffacxfA7G4'], ['Uptown Funk', 'Mark Ronson ft. Bruno Mars', 'OPf0YbXqDm0'], ['Chammak Challo', 'Akon & Hamsika Iyer', 'oAVhUAaVCVQ'],
   ['bad guy', 'Billie Eilish', 'DyDfgMOUjCI'], ['Perfect', 'Ed Sheeran', '2Vv-BfVoq4g'], ['See You Again', 'Wiz Khalifa ft. Charlie Puth', 'RgKAFK5djSk'], ['Game tune', 'Double Double', null],
 ];
-const VOLUME = 18, TUNE = SONGS.length - 1;
+const TUNE = SONGS.length - 1;
 const $ = (id) => document.getElementById(id);
 
 export class Radio {
@@ -33,7 +33,8 @@ export class Radio {
     this.show();
     if (play) { this.load(); if (this.ready) { if (this.now !== id) { this.now = id; this.player.loadVideoById(id); } else this.player.playVideo(); this.level(); } } else if (this.ready && this.now) this.player.pauseVideo();
   }
-  level() { this.player.setVolume(VOLUME); this.setMuted(this.audio.muted); }
+  level() { this.player.setVolume(Math.round(this.audio.musicLevel * 100)); this.setMuted(this.audio.muted); }
+  setLevel() { if (this.ready) this.level(); }
   show() {
     $('radio').classList.toggle('off', !this.on); $('radio').classList.toggle('video', this.on && !!this.song[2]);
     $('songName').textContent = this.on ? this.song[0] : ''; $('musicBtn').setAttribute('aria-pressed', this.on); $('nextBtn').title = `Next song (N) · now: ${this.song[0]}, ${this.song[1]}`;
