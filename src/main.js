@@ -14,6 +14,7 @@ import { ChaseCamera } from './camera.js';
 import { Audio } from './audio.js';
 import { Leaderboard, cleanName } from './leaderboard.js';
 import { store } from './store.js';
+import { PORTAL, portal } from './edition.js';
 import { night } from './night.js';
 import { SCHOOLS, SchoolBoard, school, plain, POINTS_A_DAY } from './schools.js';
 import { Purse } from './purse.js';
@@ -78,7 +79,7 @@ const dyn = new Instancer(scene);      // everything that moves
 const ents = new Entities(scene, Q);
 const fly = new Flyovers(scene, jobs);
 const police = new Police(scene);
-const audio = new Audio();
+const audio = new Audio(); portal.onMute((m) => audio.hold(m));
 const lb = new Leaderboard();
 const home = new HomeScreen(store);
 const schools = new SchoolBoard(lb, store), daily = new DailyBoard(lb, store), ghosts = new GhostBoard(lb), purse = new Purse(lb, schools, store);
@@ -285,7 +286,7 @@ function computeScore() {
 
 function finishRace() {
   clearSnapshot();
-  document.body.classList.add('party'); G.finished = true; G.finishTime = G.raceTime; G.purse = purse.end(true, G.finishTime); G.paint = G.purse && garage.add(G.purse.coins + G.purse.bonus); police.reset(); $('ghostChip').classList.add('hidden');
+  document.body.classList.add('party'); portal.happy(); G.finished = true; G.finishTime = G.raceTime; G.purse = purse.end(true, G.finishTime); G.paint = G.purse && garage.add(G.purse.coins + G.purse.bonus); police.reset(); $('ghostChip').classList.add('hidden');
   G.place = 1 + ents.rivals.filter((r) => r.done && r.finishTime < G.finishTime).length;
   audio.oCanada(); for (const t of [0, 3600, 7400]) setTimeout(() => { if (G.finished) audio.fx.play('cheer', { vol: t ? 0.26 : 0.4 }); }, t);
   finale.start(); G.brake = Math.max(8, P.v * P.v / 2 / Math.max(20, STOP_S - P.s)); G.shown = false; ents.list = ents.list.filter((e) => e.s < P.s - 6);
@@ -313,7 +314,7 @@ function showResults() {
   $('resTitle').textContent = lastRun.rival ? (lastRun.time < lastRun.rival.time ? `You beat ${lastRun.rival.name}!` : `${lastRun.rival.name} wins this one`) : lastRun.twist ? `${lastRun.twist.icon} ${lastRun.twist.name}` : 'You made it to Vancouver, eh!';
   $('dailyBox').textContent = ''; renderGhostBox();
   renderSaveBox();
-  showScreen('results'); home.ask(() => G.state === 'results' && !$('results').classList.contains('hidden'));
+  showScreen('results'); if (!PORTAL) home.ask(() => G.state === 'results' && !$('results').classList.contains('hidden'));
   $('touch').classList.add('hidden');
   if (lastRun.day && daily.done(lastRun.day)) lastRun.practice = true;
   saveRun();
@@ -329,7 +330,7 @@ async function saveRun() {
     const box = $('saveBox');
     if (res.saved === 'online') box.innerHTML = '✅ Score saved to the online leaderboard!';
     else if (res.saved === 'kept-best') box.innerHTML = `Your best is still ${res.best.toLocaleString()}. Keep going!`;
-    else if (!lb.online) box.innerHTML = 'Saved on this device. (Online leaderboard not set up yet.)';
+    else if (!lb.online) box.innerHTML = 'Saved on this device.';
     else renderSaveBox();
   } catch (e) { saved = false; $('saveBox').textContent = 'Could not save: ' + e.message; }
   await countForSchool();
@@ -349,7 +350,7 @@ async function saveDaily() {
 }
 const dailyLabel = () => { const r = dailyRace(today()), n = daily.streak(), done = daily.done(); $('dailyBtn').innerHTML = `<span class="ic">${r.twist.icon}</span><span class="tx"><b>Daily Drive</b><small>${done ? `Done! Next in ${span(nextIn())}` : esc(r.twist.name)}</small></span>${n ? `<span class="fire" title="Days in a row">🔥${n}</span>` : ''}`; $('dailyBtn').title = r.twist.about; };
 daily.onChange(dailyLabel); setInterval(() => { if (G.state === 'menu') { dailyLabel(); renderCrown(); } }, 30000);
-const first = (go) => (schools.asked ? go() : askSchool(go)); // the very first race starts with choosing a school
+const first = (go) => (PORTAL || schools.asked ? go() : askSchool(go)); // the very first race starts with choosing a school
 $('dailyBtn').onclick = () => first(() => begin(dailyRace(today())));
 
 // ---------- Beat my ghost ----------
@@ -525,7 +526,7 @@ let refreshSettings = null;
 for (const id of ['setBtn', 'setBtn2']) $(id).onclick = () => { refreshSettings?.(); showScreen('settings', true); };
 $('pauseBtn').onclick = pause;
 // ---------- Full screen + landscape ----------
-const fsOK = document.fullscreenEnabled || document.webkitFullscreenEnabled;
+const fsOK = !PORTAL && (document.fullscreenEnabled || document.webkitFullscreenEnabled);
 const isFull = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
 function goFull() {
   if (isFull()) return Promise.resolve();
@@ -538,7 +539,7 @@ function leaveFull() { if (isFull()) Promise.resolve((document.exitFullscreen ||
 function toggleFull() { if (isFull()) leaveFull(); else goFull(); }
 // iPhone browsers have no full screen for a game: there the button shows how to get it from the home screen
 for (const id of ['fsBtn', 'fsBtn2']) {
-  const b = $(id); if (!fsOK && !home.canExplain) { b.style.display = 'none'; continue; }
+  const b = $(id); if (PORTAL || (!fsOK && !home.canExplain)) { b.style.display = 'none'; continue; }
   b.onclick = (e) => { e.stopPropagation(); if (fsOK) toggleFull(); else { pause(); home.explain(); } };
 }
 addEventListener('keydown', (e) => { if (e.code === 'KeyF' && fsOK) toggleFull(); });
@@ -946,6 +947,7 @@ function loop(now) {
   requestAnimationFrame(loop);
   const real = Math.max(0, (now - last) / 1000); last = now;
   if (contextLost || !booted) return;
+  portal.state(G.finished ? 'end' : G.state);
   if (G.state === 'paused' || document.hidden) { if (needPausedFrame) { needPausedFrame = false; draw(0, 0); } acc = 0; return; } // nothing moves: no work
   needPausedFrame = true;
   renderer.info.reset(); prof.begin('frame');
@@ -1143,7 +1145,7 @@ async function boot() {
   quality.assess(best); show(1);
   const l = $('loading'); l.style.opacity = 0; setTimeout(() => l.remove(), 450);
   $('continueBtn').classList.toggle('hidden', !readSnapshot());
-  document.body.classList.add('ready'); setupVisits(store, $('visits'), $('visitsRow'));
+  document.body.classList.add('ready'); portal.loaded(); setupVisits(store, $('visits'), $('visitsRow'));
   // the rest of Canada is prepared while the menu is up and in spare moments of the first minutes
   jobs.add('library2', 50, () => buildLibrary(lib.later), () => jobs.add('warm2', 90, function* () { const end = warmUp(); yield; end.then((f) => f()); }));
   world.prebuildLandmarks();

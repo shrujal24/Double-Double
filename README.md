@@ -105,3 +105,7 @@ vendor/               Three.js (MIT licence)
 - Street blocks are built and merged on separate frames, at most one per frame, so there is no hitch.
 - Small props and pedestrians are hidden beyond about 240 m / 170 m; people are welded into a few meshes.
 - Render resolution and shadow refresh adapt to the frame rate automatically.
+
+## The CrazyGames copy
+
+`node tools/crazygames.mjs` builds `dist/double-double-crazygames.zip`: the same game without sign-in, sharing, visitor counting and full screen buttons, and with made-up names for every real school, team, transit company and person (`tools/portal/`). The build stops if a real name is left. Run it again and upload the new zip after changing the game. Before it goes from Basic to Full Launch on CrazyGames it still needs their ads and their account saves.
