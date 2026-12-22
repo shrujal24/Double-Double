@@ -84,7 +84,8 @@ export class Post {
     const W = this.rt.width, H = this.rt.height;
     r.setRenderTarget(this.rt); r.render(scene, camera);
     const u = this.out.uniforms, auto = r.shadowMap.autoUpdate; r.shadowMap.autoUpdate = false;
-    if (this.q.bloom) {
+    const fx = o.fx ?? 2;
+    if (this.q.bloom && fx > 0) {
       this.bright.uniforms.t.value = this.rt.texture; this.bright.uniforms.px.value.set(1 / W, 1 / H); this.run(this.bright, this.b1);
       const B = this.blur.uniforms;
       B.t.value = this.b1.texture; B.d.value.set(1 / this.b1.width, 0); this.run(this.blur, this.b2);
@@ -93,7 +94,7 @@ export class Post {
       B.t.value = this.b3.texture; B.d.value.set(0, 1.2 / this.b3.height); this.run(this.blur, this.b4);
       u.tB.value = this.b1.texture; u.tB2.value = this.b4.texture; u.bloom.value = 0.35;
     } else { u.tB.value = u.tB2.value = this.black; u.bloom.value = 0; }
-    if (this.q.ao) {
+    if (this.q.ao && fx > 1) {
       const A = this.aoMat.uniforms; A.tD.value = this.rt.depthTexture; A.px.value.set(1 / W, 1 / H); A.nf.value.set(camera.near, camera.far);
       A.proj.value.set(camera.aspect, 1 / Math.tan(camera.fov * Math.PI / 360) * 0.5); this.run(this.aoMat, this.ao);
       u.tA.value = this.ao.texture; u.ao.value = 0.75;

@@ -148,9 +148,13 @@ export class InstanceSet {
 // does this material take a colour per instance?
 export const tinted = (m) => !!m.userData.tint || (m.vertexColors && m.customProgramCacheKey().startsWith('surface'));
 const DUMMY = new THREE.Group(), ANYWHERE = new THREE.Sphere(new THREE.Vector3(), 1e6);
+// All copies of one thing at one level of detail. The ones near enough to throw a shadow come first in the list, so one mesh
+// serves both: the shadow map draws the first `cast` copies, the picture draws all of them.
+function shadowCount() { this.count = this.userData.batch.cast; }
+function fullCount() { this.count = this.userData.batch.n; }
 class Batch {
-  constructor(parent, proto, li, cast) {
-    this.parent = parent; this.proto = proto; this.li = li; this.cast = cast; this.n = 0; this.cap = 0; this.meshes = [];
+  constructor(parent, proto, li) {
+    this.parent = parent; this.proto = proto; this.li = li; this.cast = 0; this.n = 0; this.cap = 0; this.meshes = [];
     this.grow(16);
   }
   grow(cap) {
@@ -165,7 +169,7 @@ class Batch {
       m.instanceMatrix = new THREE.InstancedBufferAttribute(this.mat, 16); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       if (tinted(p.mat)) { m.instanceColor = new THREE.InstancedBufferAttribute(this.col, 3); m.instanceColor.setUsage(THREE.DynamicDrawUsage); }
       if (p.depth) m.customDepthMaterial = p.depth;
-      m.castShadow = this.cast && !p.noShadow; m.receiveShadow = true; m.frustumCulled = false; m.matrixAutoUpdate = false; m.visible = false;
+      m.castShadow = false; m.userData.shadow = !!this.proto.shadow && !p.noShadow; m.userData.batch = this; m.onBeforeShadow = shadowCount; m.onAfterShadow = fullCount; m.receiveShadow = true; m.frustumCulled = false; m.matrixAutoUpdate = false; m.visible = false;
       m.boundingSphere = ANYWHERE; // visibility is decided per instance before it gets here
       m.userData.proto = this.proto.name;
       this.parent.add(m);
@@ -173,18 +177,23 @@ class Batch {
     });
     for (const m of old) { this.parent.remove(m); if (m.instanceMatrix) m.dispose(); }
   }
-  push(src, i, extra) {
+  push(src, i, extra, cast) {
     if (this.n >= this.cap) this.grow(this.cap * 2);
-    const d = this.mat, o = this.n * 16, k = i * 16;
+    const d = this.mat; let at = this.n;
+    if (cast) { // takes the first place after the other shadow casters; whoever stood there moves to the end
+      at = this.cast++;
+      if (at < this.n) { d.copyWithin(this.n * 16, at * 16, at * 16 + 16); this.col.copyWithin(this.n * 3, at * 3, at * 3 + 3); this.anim.copyWithin(this.n * 2, at * 2, at * 2 + 2); }
+    }
+    const o = at * 16, k = i * 16;
     for (let j = 0; j < 16; j++) d[o + j] = src[k + j];
-    const e = i * 5, c = this.n * 3, a = this.n * 2;
+    const e = i * 5, c = at * 3, a = at * 2;
     this.col[c] = extra[e]; this.col[c + 1] = extra[e + 1]; this.col[c + 2] = extra[e + 2];
     this.anim[a] = extra[e + 3]; this.anim[a + 1] = extra[e + 4];
     this.n++;
   }
   commit() {
     for (const m of this.meshes) {
-      m.count = this.n; m.visible = this.n > 0;
+      m.count = this.n; m.visible = this.n > 0; m.castShadow = m.userData.shadow && this.cast > 0;
       if (!this.n) continue;
       const im = m.instanceMatrix; im.clearUpdateRanges(); im.addUpdateRange(0, this.n * 16); im.needsUpdate = true;
       if (m.instanceColor) { const ic = m.instanceColor; ic.clearUpdateRanges(); ic.addUpdateRange(0, this.n * 3); ic.needsUpdate = true; }
@@ -195,23 +204,25 @@ class Batch {
 
 export class Instancer {
   constructor(scene) { this.group = new THREE.Group(); this.group.matrixAutoUpdate = false; scene.add(this.group); this.batches = new Map(); this.shown = 0; }
-  batch(proto, li, cast) {
+  batch(proto, li) {
     let b = this.batches.get(proto);
     if (!b) this.batches.set(proto, b = []);
-    const k = li * 2 + (cast ? 1 : 0);
-    return b[k] || (b[k] = new Batch(this.group, proto, li, cast));
+    return b[li] || (b[li] = new Batch(this.group, proto, li));
   }
-  begin() { this.shown = 0; for (const l of this.batches.values()) for (const b of l) if (b) b.n = 0; }
-  // copy every visible instance of a set; q: { lod, shadowDist }
-  addSet(set, cx, cz, q) {
+  begin() { this.shown = 0; for (const l of this.batches.values()) for (const b of l) if (b) b.n = b.cast = 0; }
+  // copy every visible instance of a set; q: { lod, shadowDist }; v: the view from above, { x, z: forward, sin, cos: of half its
+  // width }, or null. What is outside them is kept only when its shadow may fall into the picture.
+  addSet(set, cx, cz, q, v) {
     const sd2 = q.shadowDist * q.shadowDist;
     for (const [proto, e] of set.byProto) {
-      const m = e.m, view2 = Math.min(1e9, (proto.view * q.lod) ** 2), lv = proto.levels;
+      const m = e.m, view2 = Math.min(1e9, (proto.view * q.lod) ** 2), lv = proto.levels, room = proto.radius * 1.4 + 5;
       for (let i = 0; i < e.n; i++) {
         const dx = m[i * 16 + 12] - cx, dz = m[i * 16 + 14] - cz, d2 = dx * dx + dz * dz;
         if (d2 > view2) continue;
         let li = 0; while (li < lv.length - 1 && d2 > (lv[li].dist * q.lod) ** 2) li++;
-        this.batch(proto, li, proto.shadow && d2 < sd2).push(m, i, e.extra);
+        const cast = proto.shadow && d2 < sd2;
+        if (v && !cast) { const f = dx * v.x + dz * v.z, side = Math.abs(dx * v.z - dz * v.x); if (f * v.sin - side * v.cos < -room) continue; }
+        this.batch(proto, li).push(m, i, e.extra, cast);
         this.shown++;
       }
     }
@@ -220,7 +231,7 @@ export class Instancer {
   addOne(h, d2, q) {
     const lv = h.proto.levels; let li = 0;
     while (li < lv.length - 1 && d2 > (lv[li].dist * q.lod) ** 2) li++;
-    this.batch(h.proto, li, h.proto.shadow && d2 < q.shadowDist * q.shadowDist).push(h.m, 0, h.extra);
+    this.batch(h.proto, li).push(h.m, 0, h.extra, h.proto.shadow && d2 < q.shadowDist * q.shadowDist);
     this.shown++;
     if (h.also) { // a part that rides along, such as a roof sign: y up and z forward from the origin of the main one
       const a = h.also, m = a.h.m; m.set(h.m);
