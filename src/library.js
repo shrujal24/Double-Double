@@ -34,7 +34,7 @@ export function libraryJobs() {
   core.push(() => defineProto('tower', [{ parts: [{ geo: new THREE.BoxGeometry(1, 1, 1).translate(0, 0, 0), mat: towerMaterial() }] }], { shadow: false }));
   put(core, 'mailbox', () => M.mailbox());
   [['#1c3f94', 'THE DAILY EH'], ['#c8102e', 'LA PRESSE-ISH'], ['#2a9d8f', 'METRO NEWS']].forEach(([c, l], i) => put(core, 'news:' + i, () => M.newsBox(c, l)));
-  const ads = { toronto: [['Tim-bitz', 'Now in Maple!'], '#b4121b'], montreal: [['Poutine', 'Festival'], '#1a5fb4'], calgary: [['Stampede', 'July 2026'], '#7a4a21'], vancouver: [['Rain?', 'What rain?'], '#2a9d8f'] };
+  const ads = { toronto: [['Tom-bitz', 'Now in Maple!'], '#b4121b'], montreal: [['Poutine', 'Festival'], '#1a5fb4'], calgary: [['Stampede', 'July 2026'], '#7a4a21'], vancouver: [['Rain?', 'What rain?'], '#2a9d8f'] };
   for (const z in ads) put(z === 'toronto' ? core : later, 'shelter:' + z, () => M.busShelter(...ads[z]), mid);
   ['#c8102e', '#1a5fb4', '#2a9d8f'].forEach((c, i) => put(core, 'patio:' + i, () => M.patio(rng(5 + i), c), mid));
   for (const i of [0, 1]) put(core, 'fruit:' + i, () => M.fruitStand(rng(9 + i)), mid);

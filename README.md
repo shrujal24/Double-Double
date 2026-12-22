@@ -4,7 +4,7 @@ A cross-Canada arcade racer. Drive a **moose-antlered pickup truck** from downto
 **Montréal** (fall) and **Calgary** (winter) to **Vancouver** (rainy spring) against the clock, with the cops on your tail.
 
 - Knock over cones, cyclists, delivery riders, geese and raccoons for combo points.
-- Grab ☕ Double Doubles and 🍩 Timbits to refill your boost.
+- Grab ☕ Double Doubles and 🍩 Tom-bitz to refill your boost.
 - Dodge red streetcars, GO buses, STM buses, snowplows and the moose.
 - Sign in with Google to get on the **Top 50** leaderboard.
 - Works on phones, tablets, laptops and desktops (touch controls + keyboard).
