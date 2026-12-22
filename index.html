@@ -57,23 +57,17 @@
   <!-- Title screen -->
   <section id="title" class="screen">
     <div class="title-art" id="titleArt"><i class="glint" id="glintL"></i><i class="glint" id="glintR"></i></div>
-    <!-- the credits, as a vintage road-trip ticket stub -->
-    <div class="credits" aria-label="Created by Shrujal, with Claude and ChatGPT">
-      <div class="c-top">A Cross-Canada Road Trip</div>
-      <div class="c-by">dreamed up &amp; driven by</div>
-      <div class="c-name">Shrujal</div>
-      <div class="c-crew"><span>🧭 Claude</span> riding shotgun <i>·</i> <span>🎨 ChatGPT</span> on the paint job</div>
-      <div class="c-bot">Admit one · No refunds, eh</div>
-    </div>
+    <img class="logo-layer" id="titleLogo" alt="">
+    <div class="leaves" id="titleLeaves" aria-hidden="true"></div>
     <div class="title-card">
       <h1 class="logo"><span class="l1">Double</span><span class="l2">Double</span></h1>
       <p class="tag">Toronto <b>→</b> Niagara Falls <b>→</b> Montréal <b>→</b> Calgary <b>→</b> Vancouver</p>
-      <label class="guest" id="guestBox"><span>Driver name</span><input id="guestName" maxlength="20" placeholder="Guest driver" autocomplete="nickname" spellcheck="false"></label>
       <button class="btn primary big" id="startBtn">Start Race</button>
       <button class="btn dark" id="lbBtn">🏆<span class="lbl"> Leaderboard</span></button>
       <button class="btn ghost" id="howBtn">?<span class="lbl"> How to play</span></button>
       <button class="btn ghost" id="fsBtn2">⛶<span class="lbl"> Full screen</span></button>
       <div class="whoami" id="whoami"></div>
+      <p class="madeby">Made by <b>Shrujal</b>, <b>Claude</b> &amp; <b>ChatGPT</b></p>
       <p class="fine">A Canadian road-trip racer. All brands are parodies. Sorry!</p>
     </div>
   </section>

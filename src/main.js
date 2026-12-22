@@ -257,7 +257,7 @@ function drawSpeedo(kmh, boosting) {
   g.clearRect(0, 0, W, W);
   g.fillStyle = '#13293d'; g.strokeStyle = '#fff4dc'; g.lineWidth = 6;
   g.beginPath(); g.arc(cx, cy, R, 0, 7); g.fill(); g.stroke();
-  const a0 = Math.PI * 0.75, a1 = Math.PI * 2.25, max = 200;
+  const a0 = Math.PI * 0.75, a1 = Math.PI * 2.25, max = 240;
   g.strokeStyle = '#fff4dc'; g.lineWidth = 3; g.font = '16px "Lilita One", sans-serif'; g.fillStyle = '#fff4dc'; g.textAlign = 'center'; g.textBaseline = 'middle';
   for (let k = 0; k <= max; k += 20) {
     const a = a0 + (a1 - a0) * (k / max);
@@ -391,13 +391,8 @@ async function openLeaderboard() {
   } catch (e) { list.innerHTML = `<li>Could not load the leaderboard (${esc(e.message)})</li>`; }
 }
 function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]); }
-lb.onUser((u) => { $('whoami').textContent = u ? `Signed in as ${u.name}` : ''; $('guestBox').classList.toggle('hidden', !!u); });
-// guest driver name, remembered on this device
-const guestInput = $('guestName');
-guestInput.value = localStorage.getItem('ddd_guest') || '';
-guestInput.addEventListener('input', () => localStorage.setItem('ddd_guest', guestInput.value));
-guestInput.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') $('startBtn').click(); });
-function guestName() { return cleanName(guestInput.value); }
+lb.onUser((u) => { $('whoami').textContent = u ? `Signed in as ${u.name}` : ''; });
+function guestName() { return cleanName(''); } // guests post as 'Guest Driver'
 
 // ---------- Screens ----------
 const screens = ['title', 'how', 'pause', 'results', 'leaderboard'];
@@ -446,30 +441,46 @@ function syncToggles() {
 $('musicToggle').onclick = () => { audio.init(); audio.setMusic(!audio.musicOn); syncToggles(); };
 $('soundToggle').onclick = () => { audio.init(); audio.setMuted(!audio.muted); syncToggles(); };
 
-// Title poster: landscape art on wide screens, the tall cover on portrait phones. Cover-fit, with
+// Title poster: landscape art on wide screens; on phones the tall cover sits at the top (Meter Down style)
+// with the "Double Double" logo on its own layer so it can sway, maple leaves drifting down, and
 // sparkling headlights pinned to the art.
 {
   const ARTS = {
-    wide: { src: 'assets/title-art.jpg', w: 1672, h: 941, lights: [[672, 662], [975, 655]] },
-    tall: { src: 'assets/title-art-mobile.jpg', w: 941, h: 1672, lights: [[126, 1102], [392, 1090]] },
+    wide: { src: 'assets/title-art.jpg', w: 1672, h: 941, lights: [[672, 662], [975, 655]], fit: 'cover' },
+    tall: { src: 'assets/title-art-mobile.webp', w: 941, h: 1672, lights: [[126, 1102], [392, 1090]], fit: 'width', logo: { src: 'assets/title-logo-mobile.webp', x: 87, y: 8, w: 804, h: 409 } },
   };
   let cur = null;
+  const logo = $('titleLogo');
   const place = () => {
     const a = innerHeight > innerWidth * 1.1 ? ARTS.tall : ARTS.wide;
     if (a !== cur) {
       cur = a; const img = new Image();
       img.onload = () => { if (cur === a) { $('titleArt').style.backgroundImage = `url(${a.src})`; $('title').classList.add('poster'); $('title').classList.toggle('tall', a === ARTS.tall); } };
       img.src = a.src;
+      if (a.logo && !logo.src) logo.src = a.logo.src;
     }
-    const W = innerWidth, Hh = innerHeight, k = Math.max(W / a.w, Hh / a.h);
-    const ox = (W - a.w * k) / 2, oy = (Hh - a.h * k) / 2;
+    const W = innerWidth, Hh = innerHeight;
+    const k = a.fit === 'width' ? W / a.w : Math.max(W / a.w, Hh / a.h);
+    const ox = a.fit === 'width' ? 0 : (W - a.w * k) / 2, oy = a.fit === 'width' ? 0 : (Hh - a.h * k) / 2;
     ['glintL', 'glintR'].forEach((id, i) => { const el = $(id); el.style.left = `${ox + a.lights[i][0] * k}px`; el.style.top = `${oy + a.lights[i][1] * k}px`; el.style.fontSize = `${k * (a === ARTS.tall ? 16 : 22)}px`; });
+    if (a.logo) Object.assign(logo.style, { left: `${ox + a.logo.x * k}px`, top: `${oy + a.logo.y * k}px`, width: `${a.logo.w * k}px`, height: `${a.logo.h * k}px` });
   };
   place(); addEventListener('resize', place);
+  // drifting maple leaves
+  const box = $('titleLeaves');
+  for (let i = 0; i < 9; i++) {
+    const l = document.createElement('i');
+    l.textContent = '🍁';
+    l.style.left = `${(i * 11 + Math.random() * 8) % 100}%`;
+    l.style.fontSize = `${14 + Math.random() * 14}px`;
+    l.style.animationDuration = `${7 + Math.random() * 6}s, ${2.5 + Math.random() * 2}s`;
+    l.style.animationDelay = `${-Math.random() * 12}s, ${-Math.random() * 3}s`;
+    box.appendChild(l);
+  }
 }
 
 // ---------- Physics ----------
-const V_MAX = 58, V_BOOST = 84, ACC = 17;
+const V_MAX = 70, V_BOOST = 100, ACC = 23; // Dec 22: faster
 function updatePlayer(dt, inp) {
   const f = frame(P.s);
   const vmax = P.boosting ? V_BOOST : V_MAX;
@@ -693,10 +704,10 @@ function cameraTarget(out, look) {
   const fx = Math.sin(_w.h), fz = Math.cos(_w.h);
   // close chase cam: stays tight behind the truck even at top speed
   // closer chase cam (Dec 22): still high enough to read the road ahead; pulled back on narrow portrait phones
-  const pt = innerHeight > innerWidth ? 1.55 : 1; // portrait is narrow: pull back so the road fits
-  const back = (7.3 + P.v * 0.012) * pt, up = (3.9 + P.v * 0.004) * pt;
+  const pt = innerHeight > innerWidth ? 1.25 : 1; // portrait is narrow: pull back so the road fits
+  const back = (5.9 + P.v * 0.01) * pt, up = (3.25 + P.v * 0.004) * pt;
   out.set(_w.x - fx * back, up + P.y * 0.9, _w.z - fz * back);
-  const ahead = toWorld(P.s + 20, P.d * 0.75);
+  const ahead = toWorld(P.s + 18, P.d * 0.75);
   look.set(ahead.x, 0.9 + P.y * 0.8, ahead.z);
 }
 const _cp = new THREE.Vector3(), _cl = new THREE.Vector3();
