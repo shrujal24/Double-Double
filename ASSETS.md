@@ -26,6 +26,14 @@ No paid services, subscriptions or paid APIs are used.
 | textures/square_concrete_pavers_* | https://polyhaven.com/a/square_concrete_pavers | Poly Haven | CC0 | 1k JPG → 512 px |
 | hdri/kloofendal_48d_partly_cloudy_puresky_1k.hdr | https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky | Greg Zaal, Jarod Guest | CC0 | 1k HDR, used for reflections |
 
+## Third-party models
+
+| File(s) in assets/ | Source | Author | License | Processing |
+|---|---|---|---|---|
+| models/pony.glb, models/open_car.glb | [Generic passenger car pack](https://sketchfab.com/3d-models/20f9af9b8a404d5cb022ac6fe87f21f5) | Comrade1280 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | One coupe taken from the pack, repainted blue; stripes added (pony) or roof removed and seats added (open_car); compressed. Built by `tools/blender/fun_cars.py` |
+
+textures/jokes.jpg (the joke road signs) is original, drawn by `tools/street/jokes.cjs`.
+
 ## Original textures (made for this project with Python/PIL, CC0)
 
 interior_room.jpg, interior_shop.jpg, interior_office.jpg (lit window interiors), glass_reflect.jpg,

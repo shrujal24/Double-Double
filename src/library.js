@@ -7,6 +7,7 @@ import { model, hasModel, protoWithLods, whenLoaded } from './assets.js';
 import { bake, defineProto, defineAnimated, LITE } from './instancer.js';
 import { groundProtos } from './entities.js';
 import { towerMaterial } from './towers.js';
+import { openCar, ponyCar } from './gags.js';
 
 const small = [[1, 30], [0.3, Infinity]], mid = [[1, 45], [0.3, 110], [0.12, Infinity]];
 export const PEOPLE = 8, RIDERS = 3;
@@ -71,6 +72,7 @@ export function libraryJobs() {
   for (const s of seasons) for (const b of FOOD) ped(`cour:${s}:${b}`, () => M.cyclist(M.BRANDS[b].bg, '#333', { name: M.BRANDS[b].name, color: M.BRANDS[b].bg }, { season: s }), s === 'summer' ? core : later);
   for (const b of Object.keys(M.BRANDS)) for (let i = 0; i < 5; i++) put(core, `dcar:${b}:${i}`, () => M.deliveryCar(b, i), mid, { view: Infinity });
   for (const b of FOOD) for (let i = 0; i < 3; i++) put(core, `moped:${b}:${i}`, () => M.moped(b, i), [[0.5, 22], [0.2, 60], [0.07, Infinity]], { view: Infinity });
+  for (const [n, file, make] of [['vip', 'open_car', openCar], ['pony', 'pony', ponyCar]]) core.push(() => afterModels([file], function* () { protoWithLods(n, make(), [[1, 45], [0.35, Infinity]], { view: Infinity }); }));
   put(core, 'police', () => M.policeCar(), mid, { view: Infinity });
   core.push(groundProtos);
   return { core, later };
