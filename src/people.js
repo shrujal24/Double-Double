@@ -1,6 +1,7 @@
 // People on the pavements: eighteen different walkers with real clothes, faces and a real walk. The twelve poses of the walk
 // lie in a small picture that the graphics card reads, so a full street costs no JavaScript. Shirts, coats, umbrellas and
 // toques take the colour of the instance. Made by tools/people/build_people.py.
+import { via } from './unpack.js';
 import * as THREE from 'three';
 import { defineProto, LITE } from './instancer.js';
 import { animTime } from './surface.js';
@@ -13,7 +14,7 @@ const unpack = (b) => { const n = new DataView(b).getUint32(0, true); return { b
 export function loadPeople(upload) {
   up = upload;
   const pic = new THREE.TextureLoader().loadAsync('assets/textures/people.webp').then((t) => { t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.premultiplyAlpha = false; t.anisotropy = 4; map = t; up(t); });
-  const get = (name) => new THREE.FileLoader().setResponseType('arraybuffer').loadAsync(`assets/models/${name}.bin`).then(unpack);
+  const get = (name) => via(`assets/models/${name}.bin`, (u) => new THREE.FileLoader().setResponseType('arraybuffer').loadAsync(u)).then(unpack);
   const bin = get('people').then((f) => { file = f; }), sat = get('riders').then((f) => { riders = f; });
   return Promise.all([pic, bin, sat]);
 }
