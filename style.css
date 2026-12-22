@@ -141,3 +141,14 @@ body.touch #hint { display: none; }
   :root { --u: clamp(8px, 2.4vh, 14px); }
   .logo .l2 { font-size: calc(var(--u) * 5); }
 }
+
+/* full screen button and GTA-style wanted stars */
+.fs { top: calc(0.8em + var(--safe-t)); left: calc(50% + 2.6em); pointer-events: auto; cursor: pointer; font: inherit; font-size: 1.3em; padding: 0.2em 0.55em; }
+#wanted { position: absolute; top: calc(3.6em + var(--safe-t)); left: 50%; transform: translateX(-50%); display: flex; gap: 0.15em; font-size: 1.7em; pointer-events: none; opacity: 0; transition: opacity 0.3s; }
+#wanted.on { opacity: 1; }
+#wanted i { font-style: normal; color: rgba(255,255,255,0.25); text-shadow: 0 0.08em 0 var(--ink), 0 0 0.2em rgba(0,0,0,0.5); -webkit-text-stroke: 2px var(--ink); }
+#wanted i.lit { color: var(--gold); }
+#wanted.flash i.lit { animation: starflash 0.5s steps(2) infinite; }
+@keyframes starflash { 50% { color: #fff; } }
+.popup.cop { color: #8fb8ff; }
+#rotate.block { top: 0; left: 0; right: 0; bottom: 0; transform: none; border-radius: 0; border: 0; display: flex; align-items: center; justify-content: center; font-size: 22px; white-space: normal; text-align: center; padding: 2em; background: rgba(15,27,45,0.94); color: var(--cream); }

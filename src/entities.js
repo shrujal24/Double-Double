@@ -21,6 +21,13 @@ const COURIERS = [
   { name: 'Instacrt', color: '#43b02a' },
 ];
 
+// rush-hour stretches packed with delivery riders: plough through them without losing speed
+export const SWARM_LEN = 230;
+export const SWARMS = ZONES.filter((z) => ['toronto', 'montreal', 'vancouver'].includes(z.id)).map((z) => ({ zone: z.id, s0: z.start + (z.id === 'toronto' ? 1150 : 1300), s1: z.start + (z.id === 'toronto' ? 1150 : 1300) + SWARM_LEN }));
+export const inSwarm = (s) => SWARMS.find((w) => s >= w.s0 - 10 && s <= w.s1 + 10);
+const BRAND_IDS = ['ubr', 'yeets', 'dosh', 'skip'];
+const FOOD = ['yeets', 'dosh', 'skip'];
+
 const SEASON = { montreal: 'fall', prairies: 'fall', calgary: 'winter', rockies: 'winter', vancouver: 'rain' };
 
 // kind -> size (len along road, width) and behaviour
@@ -32,18 +39,21 @@ const KINDS = {
   raccoon: { len: 1.1, wid: 0.6, light: true, pts: 180, label: 'TRASH PANDA!' },
   hay: { len: 1.4, wid: 1.4, light: true, pts: 80, label: 'YEEHAW!' },
   couch: { len: 1.0, wid: 2.2, light: true, pts: 250, label: 'MOVING DAY!' },
-  moose: { len: 3.0, wid: 1.4, heavy: true, label: 'MOOSE WINS' },
-  streetcar: { len: 30, wid: 2.6, heavy: true, label: 'SORRY!' },
-  ctrain: { len: 30, wid: 2.6, heavy: true, label: 'SORRY!' },
+  // everything but buses goes flying now; big things give big points but cost a little speed
+  moose: { len: 3.0, wid: 1.4, light: true, big: true, pts: 400, label: 'MOOSE MISSILE!' },
+  streetcar: { len: 30, wid: 2.6, light: true, big: true, pts: 800, label: 'STREETCAR SURFING!' },
+  ctrain: { len: 30, wid: 2.6, light: true, big: true, pts: 800, label: 'C-TRAIN TOSS!' },
+  dcar: { len: 4.4, wid: 1.95, light: true, pts: 350, label: 'RIDE CANCELLED!' },
+  moped: { len: 1.9, wid: 0.8, light: true, pts: 220, label: 'ORDER DELAYED!' },
   pizzacoon: { len: 0.9, wid: 0.7, light: true, pts: 250, label: 'PIZZA PANDA!' },
-  arrowboard: { len: 2.6, wid: 2.6, heavy: true, label: 'ROAD WORK!' },
-  jersey: { len: 3.8, wid: 0.7, heavy: true, label: 'BONK!' },
+  arrowboard: { len: 2.6, wid: 2.6, light: true, big: true, pts: 300, label: 'ROAD WORK!' },
+  jersey: { len: 3.8, wid: 0.7, light: true, big: true, pts: 150, label: 'BONK!' },
   water: { len: 1.8, wid: 0.7, light: true, pts: 90, label: 'SPLASH!' },
   barricade: { len: 0.7, wid: 2.1, light: true, pts: 120, label: 'BARRICADE!' },
   bollard: { len: 0.4, wid: 0.4, light: true, pts: 40, label: 'BOLLARD!' },
   chevron: { len: 0.8, wid: 1.3, light: true, pts: 80, label: 'CHEVRON!' },
   bus: { len: 12, wid: 2.6, heavy: true, label: 'SORRY!' },
-  plow: { len: 8, wid: 3.4, heavy: true, label: 'SORRY!' },
+  plow: { len: 8, wid: 3.4, light: true, big: true, pts: 600, label: 'PLOW YEET!' },
   pothole: { len: 2.2, wid: 2.2, ground: true },
   ice: { len: 14, wid: 6, ground: true },
   puddle: { len: 4, wid: 3.5, ground: true },
@@ -172,7 +182,42 @@ export class Entities {
         }
       }
     }
+    // delivery traffic everywhere: rideshare / food cars in the lanes, scooters in lanes and bike lanes
+    for (const z of ZONES) {
+      const s0 = Math.max(z.start + 20, START_S + 120), s1 = Math.min(z.end - 10, FINISH_S - 80);
+      for (let s = s0; s < s1; s += (z.city ? 28 : 55) + r() * 40) {
+        if (inSwarm(s)) continue;
+        const li = (r() * 4) | 0;
+        if (r() < 0.55) add('dcar', s, LANES[li], { vs: (z.city ? 9 : 17) + r() * 5, brand: pick(r, BRAND_IDS), ci: (r() * 5) | 0 });
+        else add('moped', s, r() < 0.5 && z.city ? (r() < 0.5 ? -1 : 1) * BIKE_LANE_D : LANES[li], { vs: 8 + r() * 4, brand: pick(r, FOOD), var: (r() * 3) | 0 });
+      }
+      // potholes, potholes everywhere (it's a Canadian spring)
+      for (let s = s0 + 60; s < s1; s += 110 + r() * 120) if (!inSwarm(s)) add('pothole', s, LANES[(r() * 4) | 0], r() < 0.3 ? { len: 3.2, wid: 3.2 } : {});
+    }
+    // the rush-hour swarms
+    for (const w of SWARMS) {
+      for (let s = w.s0; s < w.s1; s += 3.6) for (let li = 0; li < 4; li++) {
+        if (r() > 0.68) continue;
+        const sw = { swarm: true, vs: 6 + r() * 3, trigger: 160 };
+        if (r() < 0.12) add('dcar', s + r() * 2, LANES[li] + (r() - 0.5), { ...sw, brand: pick(r, BRAND_IDS), ci: (r() * 5) | 0 });
+        else add('moped', s + r() * 2, LANES[li] + (r() - 0.5) * 2.4, { ...sw, brand: pick(r, FOOD), var: (r() * 3) | 0 });
+      }
+    }
     this.list.sort((a, b) => a.s - b.s);
+  }
+
+  // a flyover went up here: ground clutter in its footprint is removed (traffic keeps driving over it)
+  clearRange(s0, s1) {
+    for (const e of this.list) {
+      if (e.s < s0) continue; if (e.s > s1) break;
+      if (e.hit || e.swarm) continue;
+      if (e.ground || e.pickup || !e.vs) { e.hit = true; e.gone = true; this.removeObj(e); }
+    }
+  }
+
+  // throw any object (e.g. a police cruiser) into the air
+  launchObj(obj, s, d, speed, fromD) {
+    const e = { obj, s, d, hit: false }; this.launch(e, speed, fromD);
   }
 
   makeObj(e) {
@@ -197,6 +242,8 @@ export class Entities {
       case 'streetcar': o = model('streetcar') || M.streetcar(); break;
       case 'bus': o = (e.go ? model('bus_go') : e.brand !== 'TTC' ? model('bus_city') : null) || M.bus(e.color, e.label, e.go, e.brand); break;
       case 'plow': o = M.snowplow(); break;
+      case 'dcar': o = M.deliveryCar(e.brand, e.ci); break;
+      case 'moped': o = M.moped(e.brand, e.var); break;
       case 'coffee': o = M.coffeeCup(); break;
       case 'timbits': o = M.timbits(); break;
       default: {
@@ -212,7 +259,7 @@ export class Entities {
   }
 
   // Player state p: {s, d, v}. Returns events array.
-  update(dt, p, time, events) {
+  update(dt, p, time, events, fly) {
     const near0 = p.s - 60, near1 = p.s + this.q.entityView;
     for (const e of this.list) {
       if (e.s > near1 + 200) break;
@@ -235,7 +282,7 @@ export class Entities {
           e.obj.position.set(w.x, e.kind === 'ice' ? 0.04 : 0.035, w.z);
           e.obj.rotation.set(-Math.PI / 2, w.h, 0);
         } else {
-          e.obj.position.set(w.x, 0, w.z);
+          e.obj.position.set(w.x, fly ? fly.arcY(e.s) : 0, w.z);
           let face = 0;
           if (e.vd && Math.abs(e.vd) > Math.abs(e.vs)) face = e.vd > 0 ? -Math.PI / 2 : Math.PI / 2;
           e.obj.rotation.y = w.h + face + (e.obj.userData.turn || 0);
@@ -247,7 +294,8 @@ export class Entities {
       }
       // collision with player
       const ds = Math.abs(e.s - p.s), dd = Math.abs(e.d - p.d);
-      if (ds < (e.len + p.len) / 2 && dd < (e.wid + p.wid) / 2) this.collide(e, p, events, true);
+      const ey = e.obj ? e.obj.position.y : 0;
+      if (Math.abs((p.y || 0) - ey) < 1.6 && ds < (e.len + p.len) / 2 && dd < (e.wid + p.wid) / 2) this.collide(e, p, events, true);
       // rivals knock things too
       for (const rv of this.rivals) {
         if (e.hit || e.ground || e.heavy) continue;
@@ -303,7 +351,7 @@ export class Entities {
       return;
     }
     this.launch(e, p.v, p.d);
-    events.push({ type: 'knock', kind: e.kind, pts: e.pts, label: e.label });
+    events.push({ type: 'knock', kind: e.kind, pts: e.pts, label: e.label, big: e.big, swarm: e.swarm });
   }
 }
 

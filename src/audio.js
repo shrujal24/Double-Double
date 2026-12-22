@@ -50,6 +50,23 @@ export class Audio {
     this.amb2 = bed('highpass', 5000, 0.5);
     this.gear = 1; this.evtT = 0;
   }
+  // continuous police siren (wail), vol 0..1 by how close the cruisers are
+  sirenLoop(vol, dt) {
+    if (!this.ctx) return;
+    if (!this.sir) {
+      const c = this.ctx, o = c.createOscillator(), g = c.createGain();
+      o.type = 'triangle'; g.gain.value = 0; o.connect(g); g.connect(this.sfx); o.start();
+      this.sir = { o, g, ph: 0 };
+    }
+    this.sir.ph += dt;
+    const f = 760 + 380 * (0.5 + 0.5 * Math.sin(this.sir.ph * 2.6));
+    const t = this.ctx.currentTime;
+    this.sir.o.frequency.setTargetAtTime(f, t, 0.03);
+    this.sir.g.gain.setTargetAtTime(vol * 0.05, t, 0.15);
+  }
+  busted() { [392, 330, 262, 196].forEach((f, i) => this.tone(f, 0.25, 'square', 0.15, 0, i * 0.18)); }
+  whoosh() { this.burst(0.5, 700, 0.3, 'bandpass'); }
+  land() { this.tone(60, 0.3, 'sine', 0.6, 0.4); this.burst(0.2, 400, 0.4); }
   setMuted(m) { this.muted = m; localStorage.setItem('ddd_muted', m ? '1' : '0'); if (this.master) this.master.gain.value = m ? 0 : 0.6; }
   setMusic(on) { this.musicOn = on; localStorage.setItem('ddd_music', on ? '1' : '0'); if (this.musicGain) this.musicGain.gain.value = on ? 0.16 : 0; }
 

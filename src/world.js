@@ -6,6 +6,7 @@ import { PROPS, makeProp, preloadProps } from './props.js';
 import { hasModel, model, modelSize } from './assets.js';
 import { crosswalkTexture, manholeTexture, riverTexture, chevronTexture, roadTexture, curbTexture, sidewalkTexture, facadeTexture, signTexture, checkerTexture, dotTexture, leafSpriteTexture } from './textures.js';
 import * as M from './models.js';
+import { SWARMS } from './entities.js';
 
 // ---------- Themes ----------
 function cnTowerAny(r) {
@@ -549,6 +550,7 @@ export class World {
     if (START_S >= s0 && START_S < s1) g.add(this.gate(START_S, ['START · DOWNTOWN TORONTO'], '#c8102e', '#fff', true));
     if (FINISH_S >= s0 && FINISH_S < s1) g.add(this.gate(FINISH_S, ['FINISH · VANCOUVER'], '#111', '#fff', true));
     { const tz = ZONES.find((z) => z.id === 'toronto'), ts = tz.start + TERM0 + 4; if (ts >= s0 && ts < s1) g.add(this.gate(ts, ['UNION STATION BUS TERMINAL'], '#1b7a3e', '#fff', false)); }
+    for (const w of SWARMS) if (w.s0 - 40 >= s0 && w.s0 - 40 < s1) g.add(this.gate(w.s0 - 40, ['DELIVERY RUSH HOUR'], '#06c167', '#fff', false));
     for (const z of ZONES) if (z.city && z.start > 0 && z.start >= s0 && z.start < s1) g.add(this.gate(z.start + 5, [z.welcome.toUpperCase()], '#c8102e', '#fff', false));
 
     g.userData.needsMerge = true; // merged on a later frame, so building and merging never land in the same frame

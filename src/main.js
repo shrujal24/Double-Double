@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { ZONES, zoneAt, frame, toWorld, sampleRoute, ROAD_HALF, START_S, FINISH_S, TOTAL, LANES } from './track.js';
 import { World } from './world.js';
-import { Entities } from './entities.js';
+import { Entities, inSwarm, SWARMS } from './entities.js';
+import { Flyovers, FLY_LEN, H as FLY_H } from './flyover.js';
+import { Police } from './police.js';
 import { pickupTruck, flagPole } from './models.js';
 import { flagTexture } from './textures.js';
 import { Audio } from './audio.js';
@@ -111,6 +113,8 @@ function render(boostAmt) {
 loadAssets(renderer, scene, Q);
 const world = new World(scene, Q);
 const ents = new Entities(scene, Q);
+const fly = new Flyovers(scene);
+const police = new Police(scene);
 const audio = new Audio();
 const lb = new Leaderboard();
 const truck = pickupTruck('#c8102e');
@@ -146,7 +150,7 @@ whenLoaded(['truck', 'truck_wheel'], () => {
 });
 scene.add(truck);
 
-const P = { s: START_S - 8, d: LANES[0], v: 0, vd: 0, len: 5.2, wid: 2.2, boost: 0.6, boosting: false, grip: 1, iceT: 0, hitCooldown: 0, shake: 0, bump: 0 };
+const P = { s: START_S - 8, d: LANES[0], v: 0, vd: 0, y: 0, vy: 0, air: false, len: 5.2, wid: 2.2, boost: 0.6, boosting: false, grip: 1, iceT: 0, hitCooldown: 0, shake: 0, bump: 0 };
 const G = { state: 'menu', time: 0, raceTime: 0, countdown: 0, knocks: 0, knockPts: 0, pickupPts: 0, combo: 0, comboT: 0, bestCombo: 0, zone: null, finished: false, finishTime: 0, place: 1, results: null, autoGas: isTouch };
 
 // ---------- Input ----------
@@ -271,14 +275,17 @@ function drawSpeedo(kmh, boosting) {
 
 // ---------- Race flow ----------
 function resetRace() {
-  world.reset(); ents.reset();
-  Object.assign(P, { s: START_S - 8, d: LANES[0], v: 0, vd: 0, boost: 0.6, boosting: false, grip: 1, iceT: 0, hitCooldown: 0, shake: 0, bump: 0 });
+  world.reset(); ents.reset(); fly.reset(); police.reset();
+  G.nextFly = 12; G.flyWarn = null; G.swarmShown = null;
+  Object.assign(P, { s: START_S - 8, d: LANES[0], v: 0, vd: 0, y: 0, vy: 0, air: false, boost: 0.6, boosting: false, grip: 1, iceT: 0, hitCooldown: 0, shake: 0, bump: 0 });
   Object.assign(G, { time: 0, raceTime: 0, knocks: 0, knockPts: 0, pickupPts: 0, combo: 0, comboT: 0, bestCombo: 0, zone: null, finished: false, finishTime: 0, place: 8 });
   hud.popups.innerHTML = '';
 }
 
 function startRace() {
   audio.init();
+  if (isTouch && fsOK && !document.fullscreenElement) goFull(); // phones: full screen, locked sideways
+  setTimeout(resize, 400);
   resetRace();
   showScreen(null);
   $('hud').classList.remove('hidden');
@@ -291,7 +298,7 @@ function startRace() {
 function pause() { if (G.state !== 'race' && G.state !== 'countdown') return; G.prevState = G.state; G.state = 'paused'; syncToggles(); showScreen('pause'); }
 function resume() { if (G.state !== 'paused') return; G.state = G.prevState || 'race'; showScreen(null); last = performance.now(); }
 function toMenu() {
-  G.state = 'menu'; showScreen('title');
+  G.state = 'menu'; showScreen('title'); $('rotate').classList.remove('block');
   $('hud').classList.add('hidden'); $('touch').classList.add('hidden'); $('countdown').classList.add('hidden');
   resetRace(); snapCamera();
 }
@@ -400,6 +407,20 @@ $('startBtn').onclick = startRace;
 $('lbBtn').onclick = () => openLeaderboard();
 $('howBtn').onclick = () => showScreen('how', true);
 $('pauseBtn').onclick = pause;
+// ---------- Full screen + landscape ----------
+const fsOK = document.fullscreenEnabled || document.webkitFullscreenEnabled;
+function goFull() {
+  const el = document.documentElement;
+  const req = el.requestFullscreen || el.webkitRequestFullscreen;
+  if (!req) return Promise.resolve();
+  return Promise.resolve(req.call(el, { navigationUI: 'hide' })).then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape')).catch(() => {});
+}
+function toggleFull() {
+  if (document.fullscreenElement || document.webkitFullscreenElement) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+  else goFull();
+}
+for (const id of ['fsBtn', 'fsBtn2']) { const b = $(id); if (!fsOK) b.style.display = 'none'; else b.onclick = (e) => { e.stopPropagation(); toggleFull(); }; }
+addEventListener('keydown', (e) => { if (e.code === 'KeyF' && fsOK) toggleFull(); });
 $('resumeBtn').onclick = resume;
 $('restartBtn').onclick = startRace;
 $('menuBtn').onclick = toMenu;
@@ -453,6 +474,7 @@ function updatePlayer(dt, inp) {
   const drift = f.k * P.v * P.v * 0.22;
   P.d += (P.vd + drift) * dt;
   P.s += P.v * dt;
+  updateVertical(dt);
 
   // can't leave the road: bounce off the curbs
   const lim = ROAD_HALF - P.wid / 2 - 0.1;
@@ -468,7 +490,7 @@ function updatePlayer(dt, inp) {
   // rivals contact
   for (const r of ents.rivals) {
     const ds = r.s - P.s, dd = r.d - P.d;
-    if (Math.abs(ds) < 4.6 && Math.abs(dd) < 2.05) {
+    if (Math.abs(P.y - fly.arcY(r.s)) < 1.5 && Math.abs(ds) < 4.6 && Math.abs(dd) < 2.05) {
       const push = (2.05 - Math.abs(dd)) * 0.5 * (Math.sign(dd) || 1);
       P.d -= push; r.d += push; r.targetD = r.d;
       if (ds > 0 && Math.abs(dd) < 1.4) { P.v = Math.min(P.v, r.v * 0.97); }
@@ -476,6 +498,36 @@ function updatePlayer(dt, inp) {
       if (P.hitCooldown <= 0) { audio.thud(); P.shake = 0.25; P.hitCooldown = 0.4; if (Math.random() < 0.5) popup('Sorry!', ''); }
     }
   }
+}
+
+// flyovers: follow the deck, take off at the broken end, land or drop into the gap
+function updateVertical(dt) {
+  const sf = fly.at(P.s);
+  if (!P.air) {
+    if (sf) { P.y = sf.h; P.vy = P.v * sf.k; return; }
+    P.air = true; G.airT = 0; audio.whoosh(); // off the kicker!
+  }
+  G.airT += dt;
+  P.vy -= 24 * dt;
+  P.y += P.vy * dt;
+  if (sf && P.y <= sf.h + 0.02) {
+    if (P.y >= sf.h - 1.6) { // landed
+      P.air = false; P.y = sf.h; P.vy = P.v * sf.k;
+      if (G.airT > 0.35 && G.state === 'race') {
+        const pts = Math.round(300 + G.airT * 400);
+        G.knockPts += pts; P.boost = Math.min(1, P.boost + 0.15);
+        popup(`BIG AIR! +${pts}`, 'good'); audio.land(); P.shake = 0.5; P.bump = 0.4;
+      }
+    } else wipeout();
+  } else if (!sf && P.y < FLY_H - 3) wipeout();
+}
+function wipeout() {
+  const f = fly.gapAt(P.s) || fly.list.find((x) => P.s > x.a && P.s < x.a + FLY_LEN);
+  P.air = false; P.vy = 0;
+  if (f) { P.s = fly.gapEnd(f) + 4; P.y = FLY_H; }
+  P.v = 22; P.vd = 0; P.shake = 0.9; P.hitCooldown = 1.2;
+  G.combo = 0; G.comboT = 0;
+  audio.crash(); popup('FELL IN THE GAP! TOO SLOW', 'bad');
 }
 
 function updateRivals(dt) {
@@ -505,7 +557,7 @@ function updateRivals(dt) {
       if (e.heavy && !e.hit && Math.abs(e.s - r.s) < (e.len + 4.3) / 2 && Math.abs(e.d - r.d) < (e.wid + 2) / 2) { r.v *= 0.5; r.targetD = LANES[(Math.random() * 4) | 0]; }
     }
     if (!r.done && r.s >= FINISH_S) { r.done = true; r.finishTime = G.raceTime; }
-    placeCar(r.obj, r.s, r.d, r.v, (r.targetD - r.d) * 0.6, dt);
+    placeCar(r.obj, r.s, r.d, r.v, (r.targetD - r.d) * 0.6, dt, fly.arcY(r.s));
   }
 }
 
@@ -530,7 +582,9 @@ function handleEvents(events) {
       G.knocks++;
       const pts = ev.pts * G.combo;
       G.knockPts += pts;
-      P.v *= ev.kind === 'cone' ? 0.98 : 0.94;
+      // in a rush-hour swarm you plough on at full speed; big things cost a bit more
+      if (!ev.swarm && !inSwarm(P.s)) P.v *= ev.kind === 'cone' ? 0.98 : ev.big ? 0.88 : 0.94;
+      if (police.knock(ev.kind, ev.swarm)) { popup(`WANTED ${'★'.repeat(police.stars)}`, 'cop'); audio.siren(); }
       P.boost = Math.min(1, P.boost + 0.03);
       P.shake = Math.max(P.shake, 0.12);
       audio.knock(G.combo);
@@ -554,11 +608,56 @@ function handleEvents(events) {
       P.v *= 0.86; P.shake = 0.45; P.bump = 0.5; audio.thud(); popup('POTHOLE!', 'bad');
     } else if (ev.type === 'puddle') {
       P.v *= 0.93; P.shake = 0.2; audio.splash(); popup('SPLASH!', 'good');
+    } else if (ev.type === 'police') {
+      popup('POLICE! LOSE THEM!', 'cop');
+    } else if (ev.type === 'copDown') {
+      G.knockPts += 1000; popup('COP FELL IN THE GAP! +1000', 'good');
+    } else if (ev.type === 'copYeet') {
+      ents.launchObj(ev.obj, ev.s, ev.d, ev.v, P.d);
+      G.knockPts += 1500; P.v *= 0.85; P.shake = 0.5; audio.crash(); popup('COP YEET! +1500', 'cop');
+    } else if (ev.type === 'busted') {
+      const fine = Math.min(G.knockPts, 1000 + Math.round(G.knockPts * 0.1));
+      G.knockPts -= fine; P.v *= 0.15; P.shake = 0.8; G.combo = 0; G.comboT = 0;
+      audio.busted(); showBanner('BUSTED!', `−${fine.toLocaleString()} pts fine`);
+    } else if (ev.type === 'evade') {
+      popup(ev.stars ? `LOST A STAR ${'★'.repeat(ev.stars)}` : 'YOU LOST THE COPS!', 'good');
     } else if (ev.type === 'ice') {
       if (P.iceT <= 0) popup('BLACK ICE!', 'bad');
       P.iceT = 1.3;
     }
   }
+}
+
+// ---------- Flyovers: first one ~12 s in, then every 30 s ----------
+function scheduleFlyover() {
+  if (G.raceTime < G.nextFly - 6.5) {
+    const f = G.flyWarn;
+    if (f && !f.warned && P.s > f.a - 140) { f.warned = true; popup('BRIDGE OUT AHEAD! BOOST!', 'bad'); }
+    return;
+  }
+  let a = P.s + Math.max(240, Math.min(470, P.v * 6.5));
+  for (const w of SWARMS) if (a + FLY_LEN + 30 > w.s0 && a - 30 < w.s1) a = w.s1 + 40;
+  G.nextFly = G.raceTime + 6.5 + 30;
+  if (a + FLY_LEN > FINISH_S - 150 || a - P.s > 900) return;
+  ents.clearRange(a - 15, a + FLY_LEN + 15);
+  G.flyWarn = fly.spawn(a);
+}
+
+// ---------- Wanted stars HUD + siren ----------
+const wantedEl = $('wanted'), starEls = [...wantedEl.children];
+let shownStars = -1;
+function updateWanted(dt) {
+  if (police.stars !== shownStars) {
+    shownStars = police.stars;
+    starEls.forEach((el, i) => el.classList.toggle('lit', i < shownStars));
+    wantedEl.classList.toggle('on', shownStars > 0);
+  }
+  const near = police.nearestGap(P.s);
+  wantedEl.classList.toggle('flash', near < 120);
+  audio.sirenLoop(G.state === 'race' && police.cops.length ? Math.max(0, 1 - near / 260) : 0, dt);
+  // the swarm banner
+  const sw = inSwarm(P.s + 60);
+  if (sw && G.swarmShown !== sw && G.state === 'race') { G.swarmShown = sw; showBanner('DELIVERY RUSH HOUR', 'Plough through, you will not slow down!'); }
 }
 
 // ---------- Camera ----------
@@ -568,9 +667,9 @@ function cameraTarget(out, look) {
   const fx = Math.sin(_w.h), fz = Math.cos(_w.h);
   // close chase cam: stays tight behind the truck even at top speed
   const back = 9.6 + P.v * 0.012, up = 4.7 + P.v * 0.004;
-  out.set(_w.x - fx * back, up, _w.z - fz * back);
+  out.set(_w.x - fx * back, up + P.y * 0.9, _w.z - fz * back);
   const ahead = toWorld(P.s + 24, P.d * 0.75);
-  look.set(ahead.x, 0.9, ahead.z);
+  look.set(ahead.x, 0.9 + P.y * 0.8, ahead.z);
 }
 const _cp = new THREE.Vector3(), _cl = new THREE.Vector3();
 function snapCamera() { cameraTarget(camPos, camLook); camera.position.copy(camPos); camera.lookAt(camLook); }
@@ -605,8 +704,11 @@ function loop(now) {
     updatePlayer(dt, inp);
     updateRivals(dt);
     const events = [];
-    ents.update(dt, P, G.time, events);
+    ents.update(dt, P, G.time, events, fly);
+    fly.update(P, events, G.time);
+    if (G.state === 'race') { police.update(dt, P, V_MAX, fly, events, G.time); scheduleFlyover(); }
     if (G.state === 'race') handleEvents(events);
+    updateWanted(dt);
     G.comboT -= dt;
     if (G.comboT <= 0 && G.combo) { G.combo = 0; hud.combo.classList.remove('show'); }
     if (!G.finished && P.s >= FINISH_S && G.state === 'race') finishRace();
@@ -634,7 +736,10 @@ function loop(now) {
     audio.ambience(z.id, dt, { falls: Math.max(0, 1 - Math.abs(P.s - fallsS) / 600) });
     audio.music(z.id, true);
 
-    placeCar(truck, P.s, P.d, P.v, P.vd, dt, Math.sin(G.time * 40) * 0.05 * P.bump);
+    placeCar(truck, P.s, P.d, P.v, P.vd, dt, P.y + Math.sin(G.time * 40) * 0.05 * P.bump);
+    // nose follows the ramp, and tips with the jump arc
+    const pitch = P.air ? Math.atan2(P.vy, Math.max(P.v, 8)) : Math.atan(fly.at(P.s)?.k || 0);
+    truck.rotation.order = 'YXZ'; truck.rotation.x += (-pitch - truck.rotation.x) * Math.min(1, dt * 10);
     truckFlag.userData.update(G.time * (1 + P.v / 30));
     if (P.iceT > 0) truck.rotation.y += Math.sin(G.time * 9) * 0.12;
 
@@ -697,7 +802,9 @@ function resize() {
   renderer.setSize(innerWidth, innerHeight);
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
   setupPost();
-  $('rotate').classList.toggle('hidden', !(isTouch && innerHeight > innerWidth));
+  const portrait = isTouch && innerHeight > innerWidth;
+  $('rotate').classList.toggle('hidden', !portrait);
+  $('rotate').classList.toggle('block', portrait && G.state !== 'menu');
 }
 addEventListener('resize', resize);
 resize();
@@ -710,4 +817,4 @@ setTimeout(() => { $('loading').style.opacity = 0; setTimeout(() => $('loading')
 syncToggles();
 
 // debugging / testing hook
-window.__ddd = { G, P, ents, world, startRace, finishRace, Q, camera, truck, sun, renderer };
+window.__ddd = { G, P, ents, world, fly, police, startRace, finishRace, Q, camera, truck, sun, renderer };

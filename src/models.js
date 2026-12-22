@@ -1,6 +1,7 @@
 // Low-poly models built from simple shapes. Everything faces +Z (forward) and sits on y = 0.
 import * as THREE from 'three';
 import { model } from './assets.js';
+import { rng } from './track.js';
 import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
 import { signTexture, labelTexture, waterfallTexture, riverTexture, dotTexture, flagTexture, adTexture } from './textures.js';
 
@@ -1020,4 +1021,138 @@ export function streetPerson(r, theme) {
     dog.position.set(0.6, 0, 0.7); g.add(dog);
   }
   return g;
+}
+
+// ---------- Delivery traffic, police (built once per look, then cloned: shared geometry, few draw calls) ----------
+export const BRANDS = {
+  ubr: { name: 'Ubr', bg: '#111111', fg: '#ffffff' },
+  yeets: { name: 'Ubr Yeets', bg: '#06c167', fg: '#ffffff' },
+  dosh: { name: 'DoorDosh', bg: '#ff4f1a', fg: '#ffffff' },
+  skip: { name: 'Skip the Dashes', bg: '#ffa400', fg: '#3a1a00' },
+};
+const VC_MAT = new THREE.MeshLambertMaterial({ vertexColors: true });
+// Bake every plain coloured mesh of a group into ONE vertex-coloured mesh (textured / live meshes stay separate).
+export function bakeVC(group) {
+  group.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(group.matrixWorld).invert();
+  const geos = [], keep = [];
+  group.traverse((o) => {
+    if (!o.isMesh) return;
+    const m = o.material;
+    let p = o, live = false; while (p) { if (p.userData.live) { live = true; break; } p = p.parent; }
+    if (live || m.map || m.transparent || !m.color) { keep.push(o); return; }
+    const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+    for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
+    g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld));
+    const n = g.attributes.position.count, col = new Float32Array(n * 3), c = m.color;
+    for (let i = 0; i < n; i++) { col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    geos.push(g);
+  });
+  const out = new THREE.Group();
+  if (geos.length) { const mesh = new THREE.Mesh(mergeGeometries(geos, false), VC_MAT); mesh.castShadow = true; out.add(mesh); for (const g of geos) g.dispose(); }
+  const byMat = new Map(), lives = new Set();
+  for (const o of keep) {
+    let p = o, live = null; while (p && p !== group) { if (p.userData.live) live = p; p = p.parent; }
+    if (live) { lives.add(live); continue; }
+    const g = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone());
+    for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k);
+    g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld));
+    if (!byMat.has(o.material)) byMat.set(o.material, []);
+    byMat.get(o.material).push(g);
+  }
+  for (const [m, list] of byMat) { const mesh = new THREE.Mesh(mergeGeometries(list, false), m); out.add(mesh); for (const g of list) g.dispose(); }
+  for (const l of lives) { const mw = new THREE.Matrix4().multiplyMatrices(inv, l.matrixWorld); l.removeFromParent(); mw.decompose(l.position, l.quaternion, l.scale); out.add(l); }
+  out.userData = { ...group.userData };
+  return out;
+}
+const templates = new Map();
+function fromTemplate(key, build) {
+  if (!templates.has(key)) templates.set(key, bakeVC(build()));
+  const t = templates.get(key), c = t.clone();
+  c.userData = { ...t.userData };
+  return c;
+}
+
+function sedan(g, color) {
+  box(g, 1.9, 0.7, 4.4, color, 0, 0.75, 0);
+  box(g, 1.72, 0.62, 2.3, color, 0, 1.4, -0.2);
+  box(g, 1.74, 0.42, 2.1, '#2b3a48', 0, 1.42, -0.2);
+  box(g, 1.55, 0.5, 0.06, '#3d5568', 0, 1.42, 0.98, { rx: -0.35 });
+  box(g, 0.34, 0.18, 0.06, '#fff6c8', -0.62, 0.9, 2.21); box(g, 0.34, 0.18, 0.06, '#fff6c8', 0.62, 0.9, 2.21);
+  box(g, 0.36, 0.2, 0.06, '#ff2b2b', -0.66, 0.95, -2.21); box(g, 0.36, 0.2, 0.06, '#ff2b2b', 0.66, 0.95, -2.21);
+  box(g, 1.92, 0.22, 0.2, '#222', 0, 0.48, 2.2); box(g, 1.92, 0.22, 0.2, '#222', 0, 0.48, -2.2);
+  for (const x of [-0.98, 0.98]) for (const z of [1.38, -1.38]) {
+    cyl(g, 0.36, 0.3, '#151515', x, 0.36, z, { rz: Math.PI / 2 });
+    cyl(g, 0.2, 0.32, '#b9bec4', x, 0.36, z, { rz: Math.PI / 2 });
+  }
+}
+
+const CAR_COLORS = ['#f2f2f2', '#1b1b1b', '#8d949b', '#24406b', '#7a1d22'];
+export function deliveryCar(brandId, colorIdx = 0) {
+  return fromTemplate(`dcar:${brandId}:${colorIdx}`, () => {
+    const b = BRANDS[brandId], g = new THREE.Group();
+    sedan(g, CAR_COLORS[colorIdx % CAR_COLORS.length]);
+    // the roof topper with the brand on every face
+    box(g, 1.25, 0.42, 0.5, b.bg, 0, 1.95, -0.2);
+    box(g, 0.12, 0.1, 0.3, '#333', -0.45, 1.75, -0.2); box(g, 0.12, 0.1, 0.3, '#333', 0.45, 1.75, -0.2);
+    const st = signTexture([b.name], b.bg, b.fg, { w: 384, h: 128 });
+    const m = new THREE.MeshBasicMaterial({ map: st.tex, fog: true });
+    for (const [z, ry] of [[-0.2 + 0.26, 0], [-0.2 - 0.26, Math.PI]]) { const p = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.4), m); p.position.set(0, 1.95, z); p.rotation.y = ry; g.add(p); }
+    // door decal
+    for (const s of [-1, 1]) { const p = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.47), m); p.position.set(s * 0.96, 0.8, 0.1); p.rotation.y = s * Math.PI / 2; g.add(p); }
+    return g;
+  });
+}
+
+// a delivery scooter with a seated rider in brand colours and a branded box
+export function moped(brandId, variant = 0) {
+  return fromTemplate(`moped:${brandId}:${variant}`, () => {
+    const b = BRANDS[brandId], g = new THREE.Group();
+    const r = rng(variant * 977 + brandId.length * 31);
+    cyl(g, 0.27, 0.13, '#151515', 0, 0.27, 0.62, { rz: Math.PI / 2 });
+    cyl(g, 0.27, 0.13, '#151515', 0, 0.27, -0.6, { rz: Math.PI / 2 });
+    cyl(g, 0.13, 0.15, '#9aa0a6', 0, 0.27, 0.62, { rz: Math.PI / 2 });
+    cyl(g, 0.13, 0.15, '#9aa0a6', 0, 0.27, -0.6, { rz: Math.PI / 2 });
+    box(g, 0.34, 0.12, 1.0, '#222', 0, 0.36, 0);             // floor
+    box(g, 0.42, 0.5, 0.9, b.bg, 0, 0.62, -0.38);            // rear body
+    box(g, 0.36, 0.1, 0.7, '#1b1b1b', 0, 0.92, -0.32);       // seat
+    box(g, 0.4, 0.75, 0.16, b.bg, 0, 0.78, 0.5, { rx: -0.25 }); // leg shield
+    box(g, 0.08, 0.7, 0.08, '#333', 0, 1.0, 0.62, { rx: -0.3 });
+    box(g, 0.66, 0.06, 0.06, '#222', 0, 1.33, 0.72);          // bars
+    box(g, 0.2, 0.12, 0.06, '#fff6c8', 0, 0.98, 0.62);        // lamp
+    box(g, 0.16, 0.08, 0.05, '#ff2b2b', 0, 0.75, -0.84);
+    const rider = human(r, { top: b.bg, bottom: '#222' });
+    rider.position.set(0, 0.0, -0.3); rider.rotation.x = 0.12; g.add(rider);
+    const [l0, l1] = rider.userData.legs || [];
+    if (l0) for (const L of [l0, l1]) { L.rotation.x = -1.35; L.userData.shin.rotation.x = 1.45; }
+    for (const a of rider.userData.arms || []) a.rotation.x = -1.15;
+    const h = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 8), smat(b.bg)); h.scale.set(1, 1, 1.12); h.position.set(0, 1.72, 0); rider.add(h);
+    box(rider, 0.26, 0.08, 0.04, '#222', 0, 1.7, 0.17);
+    // the delivery box on the back
+    const bx = new THREE.Group(); bx.position.set(0, 1.35, -0.78); g.add(bx);
+    box(bx, 0.62, 0.56, 0.5, b.bg, 0, 0, 0);
+    const st = signTexture([b.name], b.bg, b.fg, { w: 256, h: 192 });
+    const m = new THREE.MeshBasicMaterial({ map: st.tex, fog: true });
+    for (const [x, z, ry, w] of [[0, -0.26, Math.PI, 0.6], [0.32, 0, Math.PI / 2, 0.48], [-0.32, 0, -Math.PI / 2, 0.48]]) { const p = new THREE.Mesh(new THREE.PlaneGeometry(w, w * 0.75), m); p.position.set(x, 0, z); p.rotation.y = ry; bx.add(p); }
+    return g;
+  });
+}
+
+// police cruiser: the light bar meshes are shared, so every cruiser flashes together for free
+export const POLICE_LIGHTS = { red: new THREE.MeshBasicMaterial({ color: '#ff1a1a' }), blue: new THREE.MeshBasicMaterial({ color: '#1a4dff' }) };
+export function policeCar() {
+  return fromTemplate('police', () => {
+    const g = new THREE.Group();
+    sedan(g, '#f4f4f4');
+    box(g, 1.92, 0.42, 2.0, '#111', 0, 0.78, 0.05);          // dark doors
+    box(g, 1.1, 0.12, 0.5, '#222', 0, 1.78, -0.1);
+    const live = new THREE.Group(); live.userData.live = true; g.add(live);
+    const lr = new THREE.Mesh(BOX, POLICE_LIGHTS.red); lr.scale.set(0.5, 0.16, 0.36); lr.position.set(-0.28, 1.9, -0.1); live.add(lr);
+    const lb = new THREE.Mesh(BOX, POLICE_LIGHTS.blue); lb.scale.set(0.5, 0.16, 0.36); lb.position.set(0.28, 1.9, -0.1); live.add(lb);
+    const st = signTexture(['POLICE'], '#111', '#ffffff', { w: 384, h: 96 });
+    const m = new THREE.MeshBasicMaterial({ map: st.tex, fog: true });
+    for (const s of [-1, 1]) { const p = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.4), m); p.position.set(s * 0.965, 0.8, 0.05); p.rotation.y = s * Math.PI / 2; g.add(p); }
+    return g;
+  });
 }
