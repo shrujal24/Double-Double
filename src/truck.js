@@ -1,6 +1,6 @@
 // The player's pickup: body on springs, spinning wheels, steering front wheels, brake lights, flag.
 import * as THREE from 'three';
-import { toWorld } from './track.js';
+import { toWorld, slopeAt } from './track.js';
 import { flagTexture } from './textures.js';
 import { model, whenLoaded } from './assets.js';
 
@@ -35,9 +35,9 @@ export class Truck {
   update(dt, R, P, slope, time) {
     toWorld(R.s, R.d, _w);
     const o = this.root, sp = Math.max(P.v, 6);
-    o.position.set(_w.x, R.y, _w.z);
+    o.position.set(_w.x, _w.y + R.y, _w.z);
     o.rotation.y = _w.h - Math.atan2(P.vd, sp) + (P.iceT > 0 ? Math.sin(time * 9) * 0.12 : 0);
-    const pitch = P.air ? Math.atan2(P.vy, Math.max(P.v, 8)) : Math.atan(slope || 0);
+    const pitch = P.air ? Math.atan2(P.vy, Math.max(P.v, 8)) : Math.atan((slope || 0) + slopeAt(R.s));
     o.rotation.x += (-pitch - o.rotation.x) * (1 - Math.exp(-dt * 10));
     // springs: lean in corners, squat on the gas, dive on the brakes, bounce on bumps and landings
     const acc = dt > 0 ? Math.max(-45, Math.min(30, (P.v - this.lastV) / dt)) : 0; this.lastV = P.v;

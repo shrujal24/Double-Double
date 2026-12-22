@@ -41,6 +41,8 @@ awning_red.jpg, awning_yellow.jpg, livery_city.jpg, livery_go.jpg, dest_sign.jpg
 
 ## Models (original, procedural, CC0)
 
+- **Ballpark in the big turn** (`src/stadium.js`) and **Mount Royal with the city view** (`src/royal.js`): drawn in code for this game. "Rodgers Centre" and the team name are parodies; no real logos. The lookout's paving and walls use the Poly Haven pictures listed on this page.
+
 Sizes are listed by the build script when it runs (`EXPORTED name: tris, KB`).
 
 | Model | What | Approx. tris |

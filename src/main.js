@@ -1,6 +1,6 @@
 import './version.js';
 import * as THREE from 'three';
-import { ZONES, zoneAt, frame, toWorld, sampleRoute, ROAD_HALF, START_S, FINISH_S, TOTAL, LANES } from './track.js';
+import { ZONES, zoneAt, frame, toWorld, sampleRoute, SCENIC, inScenic, hillView, ROAD_HALF, START_S, FINISH_S, TOTAL, LANES } from './track.js';
 import { World } from './world.js';
 import { Entities, inSwarm, SWARMS, DRIVE_THRUS, DT_LEN } from './entities.js';
 import { Flyovers, FLY_LEN, H as FLY_H } from './flyover.js';
@@ -463,7 +463,7 @@ function updatePlayer(dt, inp) {
   const target = inp.steer * steerPow;
   P.vd += (target - P.vd) * Math.min(1, dt * 7 * P.grip);
   // centrifugal drift on curves (positive curvature = left bend pushes you right)
-  const drift = f.k * P.v * P.v * 0.148; // tuned so bends pull as hard at top speed as they did before it was raised
+  const drift = f.k * P.v * P.v * (inScenic(P.s) ? 0.055 : 0.148); // tuned so bends pull as hard at top speed as they did before it was raised
   P.d += (P.vd + drift) * dt;
   P.s += P.v * dt;
   updateVertical(dt);
@@ -656,6 +656,7 @@ function scheduleFlyover() {
   }
   let a = P.s + Math.max(240, Math.min(560, P.v * 6.5));
   for (const w of SWARMS) if (a + FLY_LEN + 30 > w.s0 && a - 30 < w.s1) a = w.s1 + 40;
+  for (const w of SCENIC) if (a + FLY_LEN + 60 > w.s0 && a - 30 < w.s1) a = w.s1 + 40;
   for (const t of DRIVE_THRUS) if (a + FLY_LEN + 30 > t && a - 30 < t + DT_LEN) a = t + DT_LEN + 40;
   G.nextFly = G.raceTime + 6.5 + 30;
   if (a + FLY_LEN > FINISH_S - 150 || a - P.s > 900) return;
@@ -781,9 +782,10 @@ function draw(dt, alpha) {
   toWorld(R.s, R.d, _view);
   _sunDir.set(_sf.x - _view.x, 41, _sf.z - _view.z).normalize();
   const texel = (Q.shadowDist * 2) / Q.shadowSize * 4;
-  sun.target.position.set(Math.round(_w.x / texel) * texel, 0, Math.round(_w.z / texel) * texel); sun.position.copy(sun.target.position).addScaledVector(_sunDir, 120);
+  sun.target.position.set(Math.round(_w.x / texel) * texel, _w.y, Math.round(_w.z / texel) * texel); sun.position.copy(sun.target.position).addScaledVector(_sunDir, 120);
   sun.color.lerp(SUN_TINT[zone.id], dt ? Math.min(1, dt * 0.8) : 1);
   if (driving) skyBanner.update(dt, R.s);
+  { const w = driving ? hillView(R.s) : 0; scene.fog.near = 130 + w * 420; scene.fog.far = Q.view * 0.95 + w * 1500; } // clear air on the mountain: the whole city shows
   world.update(dt, R.s, camera, driving ? P.v : 0, _sunDir);
   sunK += (LIGHT.sun[zone.id === 'toronto' ? 0 : 1] - sunK) * (dt ? Math.min(1, dt * 0.8) : 1);
   hemi.intensity = LIGHT.hemi * world.env.light; sun.intensity = sunK * world.env.light; scene.environmentIntensity = LIGHT.sky;

@@ -1,7 +1,7 @@
 // Everything that moves or can be hit: rivals, traffic, cyclists, couriers, geese, cones, pickups...
 import * as THREE from 'three';
 import { carHandle, busHandle } from './traffic.js';
-import { ZONES, zoneAt, toWorld, rng, ROAD_HALF, BIKE_LANE_D, LANES, START_S, FINISH_S } from './track.js';
+import { ZONES, zoneAt, toWorld, slopeAt, inScenic, SCENIC, rng, ROAD_HALF, BIKE_LANE_D, LANES, START_S, FINISH_S } from './track.js';
 import * as M from './models.js';
 import { getProto, defineProto, makeHandle } from './instancer.js';
 import { RIDERS } from './library.js';
@@ -28,12 +28,13 @@ const COURIERS = [
 
 // rush-hour stretches packed with delivery riders: plough through them without losing speed
 export const SWARM_LEN = 230;
-export const SWARMS = ZONES.filter((z) => ['toronto', 'montreal', 'vancouver'].includes(z.id)).map((z) => ({ zone: z.id, s0: z.start + (z.id === 'toronto' ? 1150 : 1300), s1: z.start + (z.id === 'toronto' ? 1150 : 1300) + SWARM_LEN }));
+const SWARM_AT = { toronto: 1150, montreal: 2230, vancouver: 1150 };
+export const SWARMS = ZONES.filter((z) => ['toronto', 'montreal', 'vancouver'].includes(z.id)).map((z) => ({ zone: z.id, s0: z.start + SWARM_AT[z.id], s1: z.start + SWARM_AT[z.id] + SWARM_LEN }));
 export const inSwarm = (s) => SWARMS.find((w) => s >= w.s0 - 10 && s <= w.s1 + 10);
 // Tim's drive-thru lanes over the right lane in the cities: drive under the canopy for a full boost
 export const DT_LEN = 26;
 export const DRIVE_THRUS = [];
-for (const z of ZONES) if (z.city) for (let s = Math.max(z.start + 420, START_S + 300); s < z.end - 200; s += 850) if (!inSwarm(s) && !inSwarm(s + DT_LEN)) DRIVE_THRUS.push(s);
+for (const z of ZONES) if (z.city) for (let s = Math.max(z.start + 420, START_S + 300); s < z.end - 200; s += 850) if (!inSwarm(s) && !inSwarm(s + DT_LEN) && !inScenic(s, 60)) DRIVE_THRUS.push(s);
 const BRAND_IDS = ['ubr', 'yeets', 'dosh', 'skip'];
 const FOOD = ['yeets', 'dosh', 'skip'];
 
@@ -293,7 +294,7 @@ export class Entities {
       const f = this.flying[i];
       f.t += dt; f.vel.y -= 22 * dt; f.pos.addScaledVector(f.vel, dt);
       f.rot.x += f.spin.x * dt; f.rot.z += f.spin.z * dt;
-      if (f.pos.y < -2 || f.t > 3.5) { this.flying.splice(i, 1); this.free.push(f); }
+      if (f.pos.y < f.floor - 2 || f.t > 3.5) { this.flying.splice(i, 1); this.free.push(f); }
     }
   }
 
@@ -307,17 +308,17 @@ export class Entities {
       const mv = e.moving ? back : 0; toWorld(e.s - e.vs * mv, e.d - e.vd * mv, _w);
       const dx = _w.x - cx, dz = _w.z - cz;
       if (e.kind === 'ice' || e.kind === 'puddle' || e.kind === 'syrup' || e.kind === 'pothole') {
-        setYaw(h.m, _w.x, e.kind === 'pothole' ? 0.03 : 0.045, _w.z, _w.h);
+        setYaw(h.m, _w.x, _w.y + (e.kind === 'pothole' ? 0.03 : 0.045), _w.z, _w.h, 1, slopeAt(e.s));
         const sx = e.kind === 'pothole' ? e.wid / 2.2 : e.wid, sz = e.kind === 'pothole' ? e.wid / 2.2 : e.len;
         for (let i = 0; i < 3; i++) { h.m[i] *= sx; h.m[8 + i] *= sz; }
       } else {
-        let y = fly ? fly.arcY(e.s) : 0, ry = _w.h;
+        let y = _w.y + (fly ? fly.arcY(e.s) : 0), ry = _w.h;
         if (e.vd && Math.abs(e.vd) > Math.abs(e.vs)) ry += e.vd > 0 ? -Math.PI / 2 : Math.PI / 2;
         if (e.kind === 'pizzacoon') ry += Math.PI;
         if (e.yaw) ry += e.yaw;
         if (e.pickup) { ry = time * 2.5; y += Math.sin(time * 3) * 0.2; }
-        else if (e.kind === 'goose') y = Math.abs(Math.sin(time * 8 + e.s)) * 0.1;
-        setYaw(h.m, _w.x, y, _w.z, ry);
+        else if (e.kind === 'goose') y = _w.y + Math.abs(Math.sin(time * 8 + e.s)) * 0.1;
+        setYaw(h.m, _w.x, y, _w.z, ry, 1, e.pickup || ry !== _w.h ? 0 : slopeAt(e.s));
       }
       dyn.addOne(h, dx * dx + dz * dz, q);
     }
@@ -337,7 +338,7 @@ export class Entities {
     const f = this.free.pop() || { pos: new THREE.Vector3(), vel: new THREE.Vector3(), rot: new THREE.Euler(0, 0, 0, 'YXZ'), spin: { x: 0, z: 0 } };
     toWorld(s, d, _w);
     const side = Math.sign(d - fromD) || (Math.random() < 0.5 ? -1 : 1), fw = speed * 0.9 + 4, sw = side * (4 + Math.random() * 5);
-    f.h = h; f.t = 0; f.sc = sc; f.pos.set(_w.x, h.m[13], _w.z);
+    f.h = h; f.t = 0; f.floor = _w.y; f.sc = sc; f.pos.set(_w.x, h.m[13], _w.z);
     f.vel.set(Math.sin(_w.h) * fw - Math.cos(_w.h) * sw, 9 + speed * 0.22 + Math.random() * 4, Math.cos(_w.h) * fw + Math.sin(_w.h) * sw);
     f.rot.set(0, _w.h, 0); f.spin.x = (Math.random() - 0.5) * 14; f.spin.z = (Math.random() - 0.5) * 14;
     this.flying.push(f);

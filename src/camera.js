@@ -1,7 +1,7 @@
 // Third-person chase camera: critically damped follow, speed-sensitive field of view, a slight lean in
 // corners, a small kick on impacts. "Reduce camera effects" turns the lean, kick and FOV changes off.
 import * as THREE from 'three';
-import { toWorld } from './track.js';
+import { toWorld, elev, loopView, hillView } from './track.js';
 
 const _w = {}, _a = {}, _t = new THREE.Vector3(), _l = new THREE.Vector3();
 const DISTANCE = { close: 0.82, normal: 1, far: 1.18 };
@@ -16,9 +16,11 @@ export class ChaseCamera {
   target(R, P) {
     toWorld(R.s, R.d, _w);
     const fx = Math.sin(_w.h), fz = Math.cos(_w.h), portrait = innerHeight > innerWidth ? 1.25 : 1, near = DISTANCE[this.distance]; // narrow screens: pull back so the road fits
-    const back = (8.3 + P.v * 0.009 + this.back) * portrait * near, up = (3.05 + P.v * 0.004) * portrait * (0.4 + 0.6 * near);
-    _t.set(_w.x - fx * back, up + R.y * 0.9, _w.z - fz * back);
-    toWorld(R.s + 16, R.d * 0.8, _a); _l.set(_a.x, 0.75 + R.y * 0.8, _a.z);
+    // cinematic stretches: around the stadium and over the mountain the camera rises, drops back and leans its view to the right
+    const lw = this.reduced ? 0 : loopView(R.s), hw = this.reduced ? 0 : hillView(R.s), lean = portrait > 1 ? 0.28 : 1; this.wide = lw + hw;
+    const back = (8.3 + P.v * 0.009 + this.back + lw * 7 + hw * 3.5) * portrait * near, up = (3.05 + P.v * 0.004 + lw * 5.5 + hw * 7) * portrait * (0.4 + 0.6 * near), out = Math.min((lw * 9 + hw * 7) * lean, Math.max(0, R.d + 11.5));
+    _t.set(_w.x - fx * back + fz * out, Math.max(elev(R.s - back), _w.y - 3) + up + R.y * 0.9, _w.z - fz * back - fx * out);
+    toWorld(R.s + 16, R.d * 0.8 + (lw * 16 + hw * 13) * lean, _a); _l.set(_a.x, _a.y + 0.75 + R.y * 0.8 + lw * 6 - hw * 0.8, _a.z);
   }
   snap(R, P) { this.back = 0; this.target(R, P); this.pos.copy(_t); this.look.copy(_l); this.c.position.copy(_t); this.c.lookAt(_l); }
   update(dt, R, P, vBoost) {
@@ -33,7 +35,7 @@ export class ChaseCamera {
     if (sh > 0.001) { const t = this.t; this.c.position.x += Math.sin(t * 47) * sh; this.c.position.y += Math.sin(t * 61 + 1) * sh * 0.8; this.c.position.z += Math.sin(t * 53 + 2) * sh; }
     this.c.lookAt(this.look);
     this.roll += (fx * P.vd * -0.0024 - this.roll) * (1 - Math.exp(-dt * 5)); this.c.rotateZ(this.roll);
-    const fov = 50 + fx * ((P.boosting ? 7 : 0) + (P.v / vBoost) * 4); this.fov += (fov - this.fov) * (1 - Math.exp(-dt * 3.5));
+    const fov = 50 + (this.wide || 0) * 13 + fx * ((P.boosting ? 7 : 0) + (P.v / vBoost) * 4); this.fov += (fov - this.fov) * (1 - Math.exp(-dt * 3.5));
     if (Math.abs(this.c.fov - this.fov) > 0.01) { this.c.fov = this.fov; this.c.updateProjectionMatrix(); }
   }
 }

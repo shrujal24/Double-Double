@@ -18,13 +18,13 @@ export const GAG_KINDS = {
   spot: { len: 1, wid: 1, ghost: true },     // an invisible place on the road that says something
 };
 // [zone, metres into it, side, picture in jokes.jpg]
-export const JOKE_BOARDS = [['qew', 60, 1, 1], ['hwy401', 130, 1, 1], ['montreal', 90, -1, 0], ['montreal', 1130, 1, 0]].map(([z, o, side, pic]) => ({ s: at(z, o), side, pic, joke: true }));
+export const JOKE_BOARDS = [['qew', 60, 1, 1], ['hwy401', 130, 1, 1], ['montreal', 90, -1, 0], ['montreal', 2165, 1, 0]].map(([z, o, side, pic]) => ({ s: at(z, o), side, pic, joke: true }));
 export function addGags(add) {
   for (const [z, o] of [['toronto', 480], ['montreal', 500]]) add('vip', at(z, o), LANES[2], { vs: 46, text: z === 'toronto' ? 'JUSTIN SAYS HI! +500' : 'KATY SAYS BONJOUR! +500', pts: 500 });
   // the great maple syrup heist: a getaway truck that sheds barrels
   for (const [z, o] of [['toronto', 860], ['hwy401', 30], ['montreal', 1540], ['calgary', 620]]) add('heist', at(z, o), LANES[1], { t: -1 });
   // long lines of cones in Montréal, for the Mayor of Construction
-  for (const [o, l] of [[300, 1], [545, 2], [1010, 1], [1660, 2]]) for (let i = 0; i < 14; i++) add('cone', at('montreal', o + i * 4.5), LANES[l] + Math.sin(i * 0.45) * 0.9);
+  for (const [o, l] of [[300, 1], [545, 2], [2170, 1], [2480, 2]]) for (let i = 0; i < 14; i++) add('cone', at('montreal', o + i * 4.5), LANES[l] + Math.sin(i * 0.45) * 0.9);
   add('spot', at('montreal', 648), 0, { text: 'CONCORDIA! CLASS IS IN SESSION', pts: 0 });
   add('diploma', at('montreal', 760), LANES[1]); add('diploma', at('montreal', 860), LANES[2]);
   for (const b of JOKE_BOARDS) {
@@ -162,7 +162,7 @@ export class Goose {
     const proto = getProto('goose'); if (!proto) return; if (!this.h) this.h = makeHandle(proto);
     toWorld(this.s - p.v * back, this.d, _w); const run = this.phase === 'lunge' ? 26 : 15, hop = Math.abs(Math.sin(time * run)) * (this.phase === 'lunge' ? 1.1 : 0.55);
     const face = this.phase === 'aim' ? this.side * 0.95 : this.phase === 'lunge' ? this.side * 1.1 : 0; // turns its beak towards you
-    setYaw(this.h.m, _w.x, (fly ? Math.max(0, fly.arcY(this.s)) : 0) + hop, _w.z, _w.h + face + Math.sin(time * run) * 0.08, SIZE * (this.phase === 'aim' ? 1 + Math.sin(this.t * 22) * 0.05 : 1));
+    setYaw(this.h.m, _w.x, _w.y + (fly ? Math.max(0, fly.arcY(this.s)) : 0) + hop, _w.z, _w.h + face + Math.sin(time * run) * 0.08, SIZE * (this.phase === 'aim' ? 1 + Math.sin(this.t * 22) * 0.05 : 1));
     dyn.addOne(this.h, (_w.x - cx) ** 2 + (_w.z - cz) ** 2, q);
   }
 }

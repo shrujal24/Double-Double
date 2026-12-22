@@ -6,7 +6,7 @@ import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { HDRLoader } from '../vendor/HDRLoader.js';
 import { MeshoptDecoder } from '../vendor/meshopt_decoder.module.js';
 import { MeshoptSimplifier } from '../vendor/meshopt_simplifier.module.js';
-import { bake, defineProto } from './instancer.js';
+import { bake, defineProto, getProto, LITE } from './instancer.js';
 import { trafficMaterial, trafficReady } from './traffic.js';
 import { MODEL_DEFS, CORE } from './model-list.js';
 import { dress } from './street.js';
@@ -90,6 +90,7 @@ function loadModel(name, jobs, renderer) {
         for (const part of [...root.children]) { const b = new THREE.Box3().setFromObject(part); protoWithLods(part.name, new THREE.Group().add(part), def.lods, { ...def, meta: { w: 2 * Math.round(b.max.x) } }); yield; }
         if (name === 'traffic') for (const k of ['map', 'metalnessMap']) { renderer.initTexture(trafficMaterial()[k]); yield; }
       } else if (!def.raw) protoWithLods(name, root, def.lods || [[1, 40], [0.35, Infinity]], def);
+      if (name === 'tree_fall') farCrown = thinCrown(getProto(name));
       yield;
       // upload textures now, one per slice, instead of on the frame the model first appears
       const seen = new Set();
@@ -131,3 +132,20 @@ export function hasModel(name) { return loaded.has(name); }
 export function modelSize(name) { return sizes.get(name); }
 export function model(name) { const m = loaded.get(name); return m ? m.clone(true) : null; } // shares geometry and materials
 export function whenLoaded(names, cb) { if (names.every((n) => loaded.has(n) || failed.has(n))) cb(); else waiters.push({ names, cb }); }
+
+// A tree seen from far off: every third leaf card of the real one, made larger. Used by the thousand for the woods on
+// Mount Royal, in one draw call. Taken here, before the full model's copy in memory is let go.
+export let farCrown = null;
+function thinCrown(proto) {
+  const part = proto?.levels.at(-1).parts.find((p) => p.mat.name === 'leafcard'); if (!part) return null;
+  const src = part.geo.index ? part.geo.toNonIndexed() : part.geo, pos = src.attributes.position, n = Math.floor(pos.count / 6), geo = new THREE.BufferGeometry(), pick = LITE ? 4 : 3, grow = LITE ? 1.9 : 1.7, c = new THREE.Vector3(), v = new THREE.Vector3();
+  for (const [name, a] of Object.entries(src.attributes)) {
+    const out = new Float32Array(Math.ceil(n / pick) * 6 * a.itemSize);
+    for (let q = 0, o = 0; q < n; q += pick) {
+      if (name === 'position') { c.set(0, 0, 0); for (let i = 0; i < 6; i++) c.add(v.fromBufferAttribute(a, q * 6 + i)); c.divideScalar(6); }
+      for (let i = 0; i < 6; i++, o++) { if (name === 'position') { v.fromBufferAttribute(a, q * 6 + i).sub(c).multiplyScalar(grow).add(c); v.toArray(out, o * 3); } else for (let k = 0; k < a.itemSize; k++) out[o * a.itemSize + k] = a.getComponent(q * 6 + i, k); }
+    }
+    geo.setAttribute(name, new THREE.BufferAttribute(out, a.itemSize));
+  }
+  geo.computeBoundingSphere(); return { geo, mat: part.mat };
+}
