@@ -110,3 +110,7 @@ Decal textures come from `tools/textures/make_props_textures.py` (Pillow, origin
 | water_barrier | 43 KB | |
 
 Rebuild everything: `python3 tools/textures/make_props_textures.py && blender -b --factory-startup -P tools/blender/build_assets.py -- assets/textures assets/models`
+
+## Music
+
+The radio's songs are not files in this project. They play in YouTube's own embedded player from the videos listed in `src/radio.js` (artists' and labels' uploads), with the player visible as YouTube's rules ask. The built-in tune is synthesised in `src/audio.js`.
