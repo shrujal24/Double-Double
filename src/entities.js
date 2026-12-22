@@ -290,6 +290,11 @@ export class Entities {
       }
       if (GAG_KINDS[e.kind] && stepGag(e, dt, p, events, this.drop)) continue;
       const ds = Math.abs(e.s - p.s);
+      // a close call: something big passes within a hand's breadth, untouched
+      if (e.len > 2.6 && ds < 30 && !e.pickup && !e.ground && !e.swarm) {
+        if (e.s > p.s) e.ahead = true;
+        else if (e.ahead) { e.ahead = false; const gap = Math.abs(e.d - p.d) - (e.wid + p.wid) / 2; if (gap > 0 && gap < 0.85 && p.v - e.vs > 24 && Math.abs((p.y || 0) - (fly ? fly.arcY(e.s) : 0)) < 1) events.push({ type: 'near', side: Math.sign(e.d - p.d) }); }
+      }
       if (ds < 24 && ds < (e.len + p.len) / 2 && Math.abs(e.d - p.d) < (e.wid + p.wid) / 2) {
         const ey = e.ground || !fly ? 0 : fly.arcY(e.s);
         if (Math.abs((p.y || 0) - ey) < 1.6) this.collide(e, p, events, true);

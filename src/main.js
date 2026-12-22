@@ -23,6 +23,8 @@ import { Recorder, GhostTruck, GhostBoard, ghostId, ghostLink } from './ghost.js
 import { TowerFlags } from './flag.js';
 import { xSignIn } from './firebase-config.js';
 import { landMaterial } from './land.js';
+import { Garage } from './garage.js';
+import { PhotoMode } from './photo.js';
 import { loadPeople } from './people.js';
 import { loadAssets, loadEnvironment, whenLoaded, model, CORE, progress, failedCore, retryFailed } from './assets.js';
 import { libraryJobs, buildLibrary } from './library.js';
@@ -80,7 +82,7 @@ const lb = new Leaderboard();
 const home = new HomeScreen(store);
 const schools = new SchoolBoard(lb, store), daily = new DailyBoard(lb, store), ghosts = new GhostBoard(lb), purse = new Purse(lb, schools, store);
 const rec = new Recorder(), ghost = new GhostTruck(scene), flags = new TowerFlags(scene), finale = new Finale(scene);
-const truck = new Truck();
+const truck = new Truck(), garage = new Garage({ store, truck, purse, schools });
 scene.add(truck.root);
 const skyBanner = new SkyBanner(scene); jobs.add('jet', 45, function* () { yield; skyBanner.build(); }); // Shrujal Airlines
 const goose = new Goose(); // the boss that comes when you hit too many geese
@@ -216,7 +218,7 @@ function resetRace() {
   world.reset(0); ents.reset(G.race); world.weatherNow = G.race.twist?.weather || null; G.plan = G.rival?.fly?.length ? G.rival.fly : G.race.kind === 'daily' ? bridgePlan(G.race) : null; G.flown = []; rec.reset(); ghost.set(G.rival); G.gapT = 0; fly.reset(); police.reset(); goose.reset(); bikers.reset(); skyBanner.reset(); G.cones = 0; G.coneT = 0; G.mayor = false;
   G.nextFly = 12; G.flyWarn = null; G.swarmShown = null; G.dtUsed = new Set();
   Object.assign(P, { s: START_S - 8, d: LANES[0], v: 0, vd: 0, y: 0, vy: 0, air: false, boost: 0.6, boosting: false, grip: 1, iceT: 0, hitCooldown: 0, shake: 0, bump: 0 });
-  Object.assign(G, { time: 0, raceTime: 0, knocks: 0, knockPts: 0, pickupPts: 0, combo: 0, comboT: 0, bestCombo: 0, zone: null, finished: false, finishTime: 0, place: 8 });
+  Object.assign(G, { nears: 0, nearAt: -9, slowAt: -99, time: 0, raceTime: 0, knocks: 0, knockPts: 0, pickupPts: 0, combo: 0, comboT: 0, bestCombo: 0, zone: null, finished: false, finishTime: 0, place: 8 });
   if (G.race.twist?.stars) police.start(G.race.twist.stars);
   hud.popups.innerHTML = ''; clearTimeout(G.endT); G.shown = false; document.body.classList.remove('party');
 }
@@ -263,7 +265,7 @@ function quietLoops() { audio.fx.quiet(); audio.engine(0, false, false); audio.s
 function pause() { if (G.state !== 'race' && G.state !== 'countdown') return; quietLoops(); G.prevState = G.state; G.state = 'paused'; syncToggles(); showScreen('pause'); }
 function resume() { if (G.state !== 'paused') return; G.state = G.prevState || 'race'; showScreen(null); last = performance.now(); acc = 0; }
 // a race that is left before Vancouver still gives its coins
-function leaveRace() { const r = purse.end(false, G.raceTime); if (r) purse.flush().catch((e) => console.warn('points', e)); }
+function leaveRace() { const r = purse.end(false, G.raceTime); if (r) garage.add(r.coins); if (r) purse.flush().catch((e) => console.warn('points', e)); }
 function toMenu() {
   leaveRace(); clearSnapshot();
   G.race = NORMAL; G.rival = null; schools.watch(false); quietLoops(); G.state = 'menu'; showScreen('title'); leaveFull();
@@ -283,7 +285,7 @@ function computeScore() {
 
 function finishRace() {
   clearSnapshot();
-  document.body.classList.add('party'); G.finished = true; G.finishTime = G.raceTime; G.purse = purse.end(true, G.finishTime); police.reset(); $('ghostChip').classList.add('hidden');
+  document.body.classList.add('party'); G.finished = true; G.finishTime = G.raceTime; G.purse = purse.end(true, G.finishTime); G.paint = G.purse && garage.add(G.purse.coins + G.purse.bonus); police.reset(); $('ghostChip').classList.add('hidden');
   G.place = 1 + ents.rivals.filter((r) => r.done && r.finishTime < G.finishTime).length;
   audio.oCanada(); for (const t of [0, 3600, 7400]) setTimeout(() => { if (G.finished) audio.fx.play('cheer', { vol: t ? 0.26 : 0.4 }); }, t);
   finale.start(); G.brake = Math.max(8, P.v * P.v / 2 / Math.max(20, STOP_S - P.s)); G.shown = false; ents.list = ents.list.filter((e) => e.s < P.s - 6);
@@ -293,7 +295,7 @@ function finishRace() {
 function ordinal(n) { return n + (['th', 'st', 'nd', 'rd'][(n % 100 - 20) % 10] || ['th', 'st', 'nd', 'rd'][n % 100] || 'th'); }
 
 // the results come after a moment with the crowd; a tap or a key brings them sooner
-function endParty() { clearTimeout(G.endT); if (!G.finished || G.shown || G.state !== 'race') return; G.shown = true; showResults(); }
+function endParty() { clearTimeout(G.endT); if (!G.finished || G.shown || G.state !== 'race') return; G.shown = true; showResults(); if (G.paint) { showBanner('NEW PAINT!', `${G.paint} is in the garage`); G.paint = null; } }
 for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => { if (G.finished && finale.t > 2) endParty(); });
 let lastRun = null;
 function showResults() {
@@ -501,7 +503,7 @@ lb.onUser(() => { purse.profile = null; renderProfile(); }); purse.onChange(rend
 function guestName() { return cleanName(''); } // guests post as 'Guest Driver'
 
 // ---------- Screens ----------
-const screens = ['title', 'how', 'pause', 'results', 'leaderboard', 'settings'];
+const screens = ['title', 'how', 'pause', 'results', 'leaderboard', 'settings', 'garage'];
 let overlayReturn = null;
 function showScreen(id, overlay = false) {
   if (overlay) { overlayReturn = screens.find((s) => !$(s).classList.contains('hidden')) || null; }
@@ -515,6 +517,10 @@ $('startBtn').onclick = () => first(() => begin());
 $('continueBtn').onclick = continueRace;
 $('lbBtn').onclick = () => openLeaderboard();
 $('howBtn').onclick = () => showScreen('how', true);
+$('garageBtn').onclick = () => { garage.open = true; garage.render($('garage')); showScreen('garage'); };
+$('garageDone').onclick = () => { garage.open = false; showScreen('title'); };
+const photo = new PhotoMode({ canvas: renderer.domElement, draw: () => { renderer.info.reset(); draw(0, 0); }, redraw: () => { needPausedFrame = true; }, done: () => { needPausedFrame = true; snapCamera(); showScreen('pause'); } });
+$('photoBtn').onclick = () => { showScreen(null); photo.open(); };
 let refreshSettings = null;
 for (const id of ['setBtn', 'setBtn2']) $(id).onclick = () => { refreshSettings?.(); showScreen('settings', true); };
 $('pauseBtn').onclick = pause;
@@ -721,6 +727,9 @@ function updateRivals(dt) {
   }
 }
 
+// a hard crash plays slower for a moment, and not again for a while
+let slowT = 0, pace = 1;
+function slowMotion(t) { if (chase.reduced || G.raceTime - G.slowAt < 14) return; G.slowAt = G.raceTime; slowT = t; }
 const _w = {};
 // ---------- Events from collisions ----------
 function handleEvents(events) {
@@ -741,8 +750,14 @@ function handleEvents(events) {
       P.shake = Math.max(P.shake, 0.12);
       audio.fx.hit(ev.kind, G.combo, (ev.d - P.d) * -0.15);
       popup(`${ev.label} +${pts}`);
+      if (ev.big && !ev.swarm && P.v > 60) slowMotion(0.7);
       if (G.combo > 1) { hud.combo.textContent = `${G.combo}X`; hud.combo.classList.remove('show'); void hud.combo.offsetWidth; hud.combo.classList.add('show'); }
+    } else if (ev.type === 'near') {
+      G.nears = G.raceTime - G.nearAt < 5 ? G.nears + 1 : 1; G.nearAt = G.raceTime;
+      const pts = 150 * Math.min(5, G.nears); G.pickupPts += pts; P.boost = Math.min(1, P.boost + 0.06);
+      audio.fx.play('takeoff', { vol: 0.3, rate: 1.6 }); popup(`CLOSE CALL${G.nears > 1 ? ` x${Math.min(5, G.nears)}` : ''}! +${pts}`, 'good');
     } else if (ev.type === 'crash') {
+      if (P.v > 45) slowMotion(1);
       P.hitCooldown = 1.0;
       P.v *= ev.kind === 'moose' ? 0.15 : 0.35;
       P.vd = ev.dir * 6;
@@ -944,7 +959,8 @@ function loop(now) {
   if (G.state === 'paused' || document.hidden) { if (needPausedFrame) { needPausedFrame = false; draw(0, 0); } acc = 0; return; } // nothing moves: no work
   needPausedFrame = true;
   renderer.info.reset(); prof.begin('frame');
-  const dt = Math.min(real, 0.1), driving = G.state !== 'menu';
+  const driving = G.state !== 'menu'; let dt = Math.min(real, 0.1);
+  slowT = driving ? Math.max(0, slowT - dt) : 0; pace += ((slowT > 0 ? 0.24 : 1) - pace) * (1 - Math.exp(-dt * (slowT > 0 ? 22 : 5))); if (pace > 0.98 && !slowT) pace = 1; dt *= pace;
   if (driving) {
     prof.begin('sim'); inp = input(); acc += dt; let n = 0;
     while (acc >= STEP && n < MAX_STEPS) { simulate(STEP); acc -= STEP; n++; }
@@ -966,7 +982,7 @@ function draw(dt, alpha) {
   if (driving) {
     R.s = prev.s + (P.s - prev.s) * alpha; R.d = prev.d + (P.d - prev.d) * alpha; R.y = prev.y + (P.y - prev.y) * alpha;
     truck.update(dt, R, P, P.air ? 0 : fly.at(P.s)?.k, G.time - back);
-    chase.update(dt, R, P, V_BOOST);
+    chase.update(dt, R, P, V_BOOST); if (photo.on) { toWorld(R.s, R.d, _w); photo.aim(camera, truck.root.position, _w.h); }
     if (G.finished && finale.ready) finale.camera(camera, R, innerWidth > innerHeight * 1.2 && G.state === 'results' ? 2.6 : 0);
     if (dt) { hudFrame(dt); }
   } else {
@@ -975,8 +991,8 @@ function draw(dt, alpha) {
     audio.engine(0, false, false);
     truck.update(dt, R, P, 0, attractT);
     toWorld(P.s, P.d, _w);
-    const a = attractT * 0.15 + 2.2, rad = 14 * Math.max(1, (innerHeight / innerWidth) * 1.4);
-    camera.position.set(_w.x + Math.cos(a) * rad, 5 + Math.sin(attractT * 0.3) * 1.2, _w.z + Math.sin(a) * rad); camera.lookAt(_w.x, 1.8, _w.z + 4);
+    const tall = innerHeight > innerWidth, g = garage.open, a = attractT * (g ? 0.35 : 0.15) + 2.2, rad = g ? (tall ? 9.5 : 7) : 14 * Math.max(1, (innerHeight / innerWidth) * 1.4);
+    camera.position.set(_w.x + Math.cos(a) * rad, g ? 2.6 : 5 + Math.sin(attractT * 0.3) * 1.2, _w.z + Math.sin(a) * rad); if (g) camera.lookAt(_w.x, tall ? -0.9 : -0.35, _w.z); else camera.lookAt(_w.x, 1.8, _w.z + 4);
     if (camera.fov !== 55) { camera.fov = 55; camera.updateProjectionMatrix(); }
   }
   prof.begin('world');
@@ -1153,4 +1169,4 @@ requestAnimationFrame(loop);
 boot().catch((e) => { console.error(e); $('loading').classList.add('error'); $('retryBtn').onclick = () => location.reload(); });
 
 // debugging / testing hook
-window.__ddd = { LIGHT, finale, simulate, endParty, lb, schools, purse, daily, ghosts, ghost, flags, rec, begin, dailyRace, saveRun, get lastRun() { return lastRun; }, skyBanner, home, radio, goose, bikers, audio, G, P, R, ents, world, fly, police, startRace, finishRace, Q, quality, camera, truck, sun, hemi, scene, renderer, jobs, prof, post, dyn, chase, draw, warmUp };
+window.__ddd = { LIGHT, handleEvents, garage, photo, finale, simulate, endParty, lb, schools, purse, daily, ghosts, ghost, flags, rec, begin, dailyRace, saveRun, get lastRun() { return lastRun; }, skyBanner, home, radio, goose, bikers, audio, G, P, R, ents, world, fly, police, startRace, finishRace, Q, quality, camera, truck, sun, hemi, scene, renderer, jobs, prof, post, dyn, chase, draw, warmUp };

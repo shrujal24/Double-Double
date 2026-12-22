@@ -460,3 +460,18 @@ body.touch #ghostChip { top: calc(var(--u) * 4.4 + var(--safe-t)); right: auto; 
 #homeBox ol svg { width: 1.25em; height: 1.25em; vertical-align: -.25em; }
 @keyframes homeIn { from { transform: translateY(30px) scale(.94); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { #homeBox .card { animation: none; } }
+
+/* garage and photo mode */
+#garage { justify-content: center; align-items: flex-end; background: none; padding-bottom: calc(0.8em + var(--safe-b)); pointer-events: none; }
+#garage .card { pointer-events: auto; width: min(94vw, 620px); max-width: none; padding: 0.7em 1em 0.9em; text-align: center; font-size: clamp(13px, 1.9vh, 16px); } #garage h2 { margin: 0 0 0.35em; font-size: 1.5em; } #garage .next { margin: 0.55em 0; font-size: 0.9em; }
+.swatches { display: flex; flex-wrap: wrap; gap: 0.5em; justify-content: center; }
+.swatch { width: 5.2em; padding: 0.3em 0.1em; background: none; border: 2px solid transparent; border-radius: 0.7em; font: inherit; color: var(--ink); cursor: pointer; } .swatch i { display: grid; place-items: center; width: 2.4em; height: 2.4em; margin: 0 auto 0.2em; border-radius: 50%; background: var(--c); border: 3px solid var(--ink); font-style: normal; } .swatch span { display: block; font-size: 0.72em; line-height: 1.1; }
+.swatch[aria-pressed="true"] { border-color: var(--red); background: rgba(200,16,46,0.1); } .swatch:disabled { cursor: default; opacity: 0.6; }
+#photoPad { position: fixed; inset: 0; z-index: 30; touch-action: none; cursor: grab; } #photoPad:active { cursor: grabbing; }
+#photoBar { position: fixed; z-index: 31; left: 0; right: 0; bottom: calc(1em + var(--safe-b)); display: flex; flex-wrap: wrap; gap: 0.7em; justify-content: center; align-items: center; font-size: 15px; } #photoBar.hidden { display: none; } #photoBar span { flex-basis: 100%; text-align: center; color: #fff; text-shadow: 0 1px 3px #000; }
+body.photo #hud, body.photo #touch { display: none; }
+#title.poster.tall .title-card { grid-template-columns: repeat(12, minmax(0, 1fr)); } #title.poster.tall .title-card :is(#dailyBtn, #schoolBtn) { grid-column: span 6; } #title.poster.tall .title-card :is(#lbBtn, #setBtn, #garageBtn) { grid-column: span 4; }
+#title.poster.tall .title-card:has(#profileBtn.hidden) :is(#lbBtn, #setBtn) { grid-column: span 4; } #title.poster.tall .title-card #profileBtn { grid-column: 1 / -1; }
+#title.poster.tall #garageBtn { font-size: 0.74em; padding: 0.4em 0.15em; margin: 0; background: var(--cream); color: var(--red); } #title.poster.tall #garageBtn .lbl { display: inline; }
+#title.poster.side .title-card #lbBtn { grid-column: span 2; } #title.poster.side .title-card #garageBtn { grid-column: auto; } #title.poster.side .title-card :is(#lbBtn, #garageBtn) { font-size: 0.98em; padding: 0.6em 0.1em; min-width: 0; gap: 0.25em; }
+#garage .next { text-align: center; } #title.poster.side .title-card #garageBtn { font-size: 0.9em; }

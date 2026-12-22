@@ -30,11 +30,14 @@ export class Truck {
         const pivot = new THREE.Group(), w = model('truck_wheel'); pivot.position.set(x, 0.358, z); if (x < 0) w.rotation.y = Math.PI;
         const hub = new THREE.Group(); hub.add(w); pivot.add(hub); this.root.add(pivot); this.wheels.push({ pivot, hub, front: z > 0, y: 0.358 });
       }
-      m.traverse((o) => { if (o.isMesh && o.material.name === 'paint') { const k = o.material; k.color.setRGB(0.66, 0.004, 0.003); k.clearcoat = 0.35; k.specularIntensity = 0.45; } });
+      m.traverse((o) => { if (o.isMesh && o.material.name === 'paint') { const k = this.paint = o.material; k.clearcoat = 0.35; k.specularIntensity = 0.45; } });
+      this.setPaint(this.color);
       m.traverse((o) => { if (o.isMesh && /tail|brake/i.test(o.material.name)) { o.material = o.material.clone(); this.brake = o.material; } });
       this.root.traverse((o) => { if (o.isMesh) { o.castShadow = !o.material.transparent; o.receiveShadow = true; } });
     });
   }
+  // c: linear red, green and blue, or a colour as in a style sheet
+  setPaint(c = [0.66, 0.004, 0.003]) { this.color = c; if (this.paint) { if (Array.isArray(c)) this.paint.color.setRGB(...c); else this.paint.color.set(c); } }
   addFlag() {
     const f = new THREE.Group(); f.position.set(-0.78, 1.28, -2.05); f.rotation.y = Math.PI / 2 - 0.75; f.scale.setScalar(0.36);
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.4, 6), new THREE.MeshStandardMaterial({ color: '#d8d8d8', metalness: 0.8, roughness: 0.3 })); pole.position.y = 1.2; f.add(pole);
