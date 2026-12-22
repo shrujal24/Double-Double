@@ -81,11 +81,14 @@ export function bake(root) {
 const boundsOf = (parts) => { const b = new THREE.Box3(); for (const p of parts) { p.geo.computeBoundingBox(); b.union(p.geo.boundingBox); } return b; };
 
 // lods: [{ obj | parts, dist }] nearest first; dist = metres up to which that level is used (scaled by quality).
+// The street is sorted into this many groups of objects; each frame one group is copied to the graphics card, so the cost is
+// the same every frame.
+export const TURNS = 4;
 export function defineProto(name, lods, opts = {}) {
   const levels = lods.map((l) => ({ parts: l.parts || bake(l.obj), dist: l.dist ?? Infinity }));
   for (const l of levels) freeAfterUpload(l.parts);
   const box = boundsOf(levels[0].parts), size = box.getSize(new THREE.Vector3());
-  const p = { name, levels, box, size, radius: box.getBoundingSphere(_s).radius + _s.center.length(), shadow: opts.shadow !== false, view: opts.view ?? Infinity, meta: opts.meta || {}, anim: null };
+  const p = { name, turn: protos.size % TURNS, levels, box, size, radius: box.getBoundingSphere(_s).radius + _s.center.length(), shadow: opts.shadow !== false, view: opts.view ?? Infinity, meta: opts.meta || {}, anim: null };
   protos.set(name, p);
   return p;
 }
@@ -152,6 +155,9 @@ const DUMMY = new THREE.Group(), ANYWHERE = new THREE.Sphere(new THREE.Vector3()
 // serves both: the shadow map draws the first `cast` copies, the picture draws all of them.
 function shadowCount() { this.count = this.userData.batch.cast; }
 function fullCount() { this.count = this.userData.batch.n; }
+// Shadows: one material for the copies with a colour of their own and one for the rest. Shared by both, three.js would look
+// for the right shader again at every change.
+const DEPTH = [new THREE.MeshDepthMaterial(), new THREE.MeshDepthMaterial()];
 class Batch {
   constructor(parent, proto, li) {
     this.parent = parent; this.proto = proto; this.li = li; this.cast = 0; this.n = 0; this.cap = 0; this.meshes = [];
@@ -168,7 +174,7 @@ class Batch {
       const m = new THREE.InstancedMesh(geo, p.mat, 0);
       m.instanceMatrix = new THREE.InstancedBufferAttribute(this.mat, 16); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       if (tinted(p.mat)) { m.instanceColor = new THREE.InstancedBufferAttribute(this.col, 3); m.instanceColor.setUsage(THREE.DynamicDrawUsage); }
-      if (p.depth) m.customDepthMaterial = p.depth;
+      m.customDepthMaterial = p.depth || (m.instanceColor ? DEPTH[1] : DEPTH[0]);
       m.castShadow = false; m.userData.shadow = !!this.proto.shadow && !p.noShadow; m.userData.batch = this; m.onBeforeShadow = shadowCount; m.onAfterShadow = fullCount; m.receiveShadow = true; m.frustumCulled = false; m.matrixAutoUpdate = false; m.visible = false;
       m.boundingSphere = ANYWHERE; // visibility is decided per instance before it gets here
       m.userData.proto = this.proto.name;
@@ -209,13 +215,14 @@ export class Instancer {
     if (!b) this.batches.set(proto, b = []);
     return b[li] || (b[li] = new Batch(this.group, proto, li));
   }
-  begin() { this.shown = 0; for (const l of this.batches.values()) for (const b of l) if (b) b.n = b.cast = 0; }
+  begin(turn = -1) { this.shown = 0; for (const [p, l] of this.batches) if (turn < 0 || p.turn === turn) for (const b of l) if (b) b.n = b.cast = 0; }
   // copy every visible instance of a set; q: { lod, shadowDist }; v: the view from above, { x, z: forward, sin, cos: of half its
   // width }, or null. What is outside them is kept only when its shadow may fall into the picture.
-  addSet(set, cx, cz, q, v) {
+  addSet(set, cx, cz, q, v, turn = -1) {
     const sd2 = q.shadowDist * q.shadowDist;
     for (const [proto, e] of set.byProto) {
-      const m = e.m, view2 = Math.min(1e9, (proto.view * q.lod) ** 2), lv = proto.levels, room = proto.radius * 1.4 + 5;
+      if (turn >= 0 && proto.turn !== turn) continue;
+      const m = e.m, view2 = Math.min(1e9, (proto.view * q.lod) ** 2), lv = proto.levels, room = proto.radius * 1.4 + 8;
       for (let i = 0; i < e.n; i++) {
         const dx = m[i * 16 + 12] - cx, dz = m[i * 16 + 14] - cz, d2 = dx * dx + dz * dz;
         if (d2 > view2) continue;
@@ -239,7 +246,7 @@ export class Instancer {
       this.addOne(a.h, d2, q);
     }
   }
-  commit() { for (const l of this.batches.values()) for (const b of l) if (b) b.commit(); }
+  commit(turn = -1) { for (const [p, l] of this.batches) if (turn < 0 || p.turn === turn) for (const b of l) if (b) b.commit(); }
 }
 
 export function makeHandle(proto, tint = 0xffffff, phase = 0, speed = 0) {
