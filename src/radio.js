@@ -6,8 +6,8 @@ export const SONGS = [
   ['Maple Mornings', 'maple-mornings'], ['Queen Street Glide', 'queen-street-glide'], ['Blue Line Groove', 'blue-line-groove'],
   ['Slow Snow', 'slow-snow'], ['Dhol on the 401', 'dhol-on-the-401'], ['Mount Royal Sunset', 'mount-royal-sunset'], ['Prairie Gold', 'prairie-gold'], ['Dance in Old Québec', 'dance-in-old-quebec'], ['Brampton Nights', 'brampton-nights'], ['Pacific Rain', 'pacific-rain'],
 ];
-// on the loading and home pages: only the soft ones
-const HOME = SONGS.filter((s) => ['slow-snow', 'maple-mornings', 'mount-royal-sunset', 'pacific-rain'].includes(s[1])).sort((a, b) => (b[1] === 'slow-snow') - (a[1] === 'slow-snow'));
+// on the loading and home pages (by Zane Little Music, CC0), over and over until the race starts
+const HOME = [['Midnight Cruiser', 'midnight-cruiser']];
 const url = (song) => { if (song[2]) return song[2]; const u = `assets/music/${song[1]}.mp3`, v = globalThis.__versions?.[u]; return v ? `${u}?v=${v}` : u; };
 const $ = (id) => document.getElementById(id);
 
@@ -44,7 +44,7 @@ export class Radio {
   toggle() { this.on = !this.on; this.fails = 0; this.sync(); this.onchange?.(); }
   next() { this.on = true; this.fails = 0; this.go(1); this.onchange?.(); }
   go(step) { this.i = (this.i + step) % this.list.length; if (!this.own && !this.home) store.setItem('ddd_track', (this.track = this.i)); this.sync(); }
-  // soft songs until the race starts, then the driving songs from where the player left them; a player's own songs just play on
+  // the home song until the race starts, then the driving songs from where the player left them; a player's own songs just play on
   setHome(v) { if (this.home === v) return; this.home = v; if (this.own) return; this.list = v ? HOME : SONGS; this.i = v ? 0 : this.track; this.fails = 0; this.sync(); }
   get heard() { return !this.el.paused && this.audio.ctx?.state === 'running'; }
   setActive(v) { if (this.active !== v) { this.active = v; this.sync(); } } // everywhere but in a pause

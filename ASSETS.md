@@ -107,7 +107,9 @@ Rebuild everything: `python3 tools/textures/make_props_textures.py && blender -b
 
 ## Music
 
-The ten songs in `assets/music/` are original, composed and synthesised for this game by `tools/music/compose.py` (no samples, recordings or outside melodies), so there is nothing to license. Rebuild: `python3 tools/music/compose.py` (numpy, scipy, ffmpeg).
+Ten songs in `assets/music/` (played while driving) are original, composed and synthesised for this game by `tools/music/compose.py` (no samples, recordings or outside melodies), so there is nothing to license. Rebuild: `python3 tools/music/compose.py` (numpy, scipy, ffmpeg).
+
+`midnight-cruiser.mp3` (loading and home page): "Midnight Cruiser" by Zane Little Music, CC0 1.0, https://opengameart.org/content/midnight-cruiser (licence read on the page on Dec 22, 2026). Changed: 320 to 96 kb/s, volume matched to the other songs, short fade at the end.
 
 ## Vehicles (modelled)
 
