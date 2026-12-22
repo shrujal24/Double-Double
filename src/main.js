@@ -5,6 +5,8 @@ import { Entities, inSwarm, SWARMS, DRIVE_THRUS, DT_LEN } from './entities.js';
 import { Flyovers, FLY_LEN, H as FLY_H } from './flyover.js';
 import { Police } from './police.js';
 import { Goose } from './gags.js';
+import { SkyBanner } from './plane.js';
+import { Radio } from './radio.js';
 import { Truck } from './truck.js';
 import { ChaseCamera } from './camera.js';
 import { Audio } from './audio.js';
@@ -62,6 +64,7 @@ const audio = new Audio();
 const lb = new Leaderboard();
 const truck = new Truck();
 scene.add(truck.root);
+const skyBanner = new SkyBanner(scene); jobs.add('jet', 45, function* () { yield; skyBanner.build(); }); // Shrujal Airlines
 const goose = new Goose(); // the boss that comes when you hit too many geese
 
 const P = { s: START_S - 8, d: LANES[0], v: 0, vd: 0, y: 0, vy: 0, air: false, len: 5.2, wid: 2.2, boost: 0.6, boosting: false, grip: 1, iceT: 0, hitCooldown: 0, shake: 0, bump: 0 };
@@ -74,7 +77,8 @@ addEventListener('keydown', (e) => {
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) e.preventDefault();
   keys[e.code] = true;
   audio.init();
-  if (e.code === 'KeyM') { audio.setMuted(!audio.muted); syncToggles(); }
+  if (e.code === 'KeyM') { audio.setMuted(!audio.muted); radio.setMuted(audio.muted); syncToggles(); }
+  if (e.code === 'KeyN' && !e.repeat && G.state === 'race') radio.next();
   if (e.code === 'KeyH' && G.state === 'race') audio.horn();
   if ((e.code === 'KeyP' || e.code === 'Escape') && (G.state === 'race' || G.state === 'countdown')) pause();
   else if ((e.code === 'KeyP' || e.code === 'Escape') && G.state === 'paused') resume();
@@ -189,7 +193,7 @@ function drawSpeedo(kmh, boosting) {
 
 // ---------- Race flow ----------
 function resetRace() {
-  world.reset(0); ents.reset(); fly.reset(); police.reset(); goose.reset(); coneHat.visible = false; G.cones = 0; G.coneT = 0; G.mayor = false;
+  world.reset(0); ents.reset(); fly.reset(); police.reset(); goose.reset(); skyBanner.reset(); coneHat.visible = false; G.cones = 0; G.coneT = 0; G.mayor = false;
   G.nextFly = 12; G.flyWarn = null; G.swarmShown = null; G.dtUsed = new Set();
   Object.assign(P, { s: START_S - 8, d: LANES[0], v: 0, vd: 0, y: 0, vy: 0, air: false, boost: 0.6, boosting: false, grip: 1, iceT: 0, hitCooldown: 0, shake: 0, bump: 0 });
   Object.assign(G, { time: 0, raceTime: 0, knocks: 0, knockPts: 0, pickupPts: 0, combo: 0, comboT: 0, bestCombo: 0, zone: null, finished: false, finishTime: 0, place: 8 });
@@ -210,7 +214,7 @@ function readSnapshot() {
 }
 function continueRace() {
   const o = readSnapshot(); startRace(); if (!o) return;
-  Object.assign(G, o.G); P.s = Math.max(START_S - 8, o.s - 20); P.boost = o.boost; G.nextFly = G.raceTime + 15;
+  Object.assign(G, o.G); P.s = Math.max(START_S - 8, o.s - 20); P.boost = o.boost; G.nextFly = G.raceTime + 15; skyBanner.reset(P.s);
   world.request(P.s); snapCamera();
 }
 
@@ -224,7 +228,7 @@ function startRace() {
   $('hud').classList.remove('hidden');
   if (isTouch) $('touch').classList.remove('hidden');
   hud.hint.style.opacity = 1;
-  G.state = 'countdown'; G.countdown = 3.6;
+  G.state = 'countdown'; G.countdown = 3.6; radio.setActive(true);
   snapCamera();
 }
 
@@ -292,11 +296,10 @@ async function saveRun() {
 }
 const G_ICON = '<svg class="gi" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.7 1.2 9.2 3.6l6.9-6.9C35.9 2.4 30.5 0 24 0 14.6 0 6.5 5.4 2.6 13.2l8 6.2C12.4 13.700 17.700 9.500 24 9.500z"/><path fill="#4285F4" d="M47 24.500c0-1.600-.1-3.100-.4-4.500H24v9h12.900c-.6 3-2.300 5.500-4.800 7.200l7.700 6C44.400 38 47 31.900 47 24.500z"/><path fill="#FBBC05" d="M10.500 28.600a14.500 14.500 0 0 1 0-9.200l-8-6.200a24 24 0 0 0 0 21.600z"/><path fill="#34A853" d="M24 48c6.500 0 11.900-2.100 15.900-5.800l-7.700-6c-2.200 1.500-4.900 2.300-8.200 2.300-6.300 0-11.600-4.200-13.500-9.900l-8 6.200C6.500 42.600 14.600 48 24 48z"/></svg>';
 const SIGN_IN = `<button class="btn google sm" data-signin="google">${G_ICON}Continue with Google</button>` + (xSignIn ? '<button class="btn x sm" data-signin="twitter">𝕏&nbsp; Continue with X</button>' : '');
-const X_SOON = xSignIn ? '' : '<button class="btn x sm soon" disabled>𝕏&nbsp; X sign-in coming soon</button>';
 // the home page offers sign-in before the first race
 function renderTitleSignin(u) {
   $('titleSignin').innerHTML = u ? `<div class="me">${u.photo ? `<img src="${esc(u.photo)}" alt="" referrerpolicy="no-referrer">` : `<span class="av">${esc((u.name || '?')[0])}</span>`}<span>Racing as<b>${esc(u.name)}</b></span><button class="lnk" id="titleOut">Sign out</button></div>`
-    : `<p>Sign in to save your scores online</p>${SIGN_IN}${X_SOON}`;
+    : `<p>Sign in to save your scores online</p>${SIGN_IN}`;
   if (u) $('titleOut').onclick = () => lb.signOut();
 }
 function renderSaveBox() {
@@ -378,12 +381,13 @@ $('shareBtn').onclick = async () => {
   const text = `I drove Toronto → Vancouver in ${fmt(lastRun.time)} and knocked over ${lastRun.knocks} things in Double Double! 🍁 Score: ${lastRun.score.toLocaleString()}`;
   try { if (navigator.share) await navigator.share({ text, url: location.href }); else { await navigator.clipboard.writeText(text + ' ' + location.href); popup('Copied to clipboard!', 'good'); } } catch { /* cancelled */ }
 };
+const radio = new Radio(audio, matchMedia('(hover: hover) and (min-width: 900px)').matches); radio.onchange = syncToggles;
 function syncToggles() {
-  $('musicToggle').textContent = audio.musicOn ? 'Music on' : 'Music off';
+  $('musicToggle').textContent = radio.on ? 'Music on' : 'Music off';
   $('soundToggle').textContent = audio.muted ? 'Sound off' : 'Sound on';
 }
-$('musicToggle').onclick = () => { audio.init(); audio.setMusic(!audio.musicOn); syncToggles(); };
-$('soundToggle').onclick = () => { audio.init(); audio.setMuted(!audio.muted); syncToggles(); };
+$('musicToggle').onclick = () => { radio.toggle(); };
+$('soundToggle').onclick = () => { audio.init(); audio.setMuted(!audio.muted); radio.setMuted(audio.muted); syncToggles(); };
 
 // Title poster: landscape art on wide screens; on phones the tall cover sits at the top (Meter Down style)
 // with the "Double Double" logo on its own layer so it can sway, maple leaves drifting down, and
@@ -744,6 +748,7 @@ function loop(now) {
 }
 
 function draw(dt, alpha) {
+  radio.setActive(G.state === 'race' || G.state === 'countdown');
   const driving = G.state !== 'menu', back = driving ? (1 - alpha) * STEP : 0;
   animTime.value = G.time - back; frameNo++;
   if (driving) {
@@ -769,6 +774,7 @@ function draw(dt, alpha) {
   const texel = (Q.shadowDist * 2) / Q.shadowSize * 4;
   sun.target.position.set(Math.round(_w.x / texel) * texel, 0, Math.round(_w.z / texel) * texel); sun.position.copy(sun.target.position).addScaledVector(_sunDir, 120);
   sun.color.lerp(SUN_TINT[zone.id], dt ? Math.min(1, dt * 0.8) : 1);
+  if (driving) skyBanner.update(dt, R.s);
   world.update(dt, R.s, camera, driving ? P.v : 0);
   hemi.intensity = 0.42 * world.env.light; sun.intensity = 3.4 * world.env.light;
   camera.updateMatrixWorld();
@@ -898,4 +904,4 @@ requestAnimationFrame(loop);
 boot().catch((e) => { console.error(e); $('loading').classList.add('error'); $('retryBtn').onclick = () => location.reload(); });
 
 // debugging / testing hook
-window.__ddd = { goose, coneHat, audio, G, P, R, ents, world, fly, police, startRace, finishRace, Q, quality, camera, truck, sun, hemi, scene, renderer, jobs, prof, post, dyn, chase, draw, warmUp };
+window.__ddd = { skyBanner, radio, goose, coneHat, audio, G, P, R, ents, world, fly, police, startRace, finishRace, Q, quality, camera, truck, sun, hemi, scene, renderer, jobs, prof, post, dyn, chase, draw, warmUp };

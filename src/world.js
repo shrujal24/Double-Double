@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { ZONES, zoneAt, frame, toWorld, rng, ROAD_HALF, START_S, FINISH_S, TOTAL, LANES } from './track.js';
 import { JOKE_BOARDS } from './gags.js';
 import { CAMPUS_LANDMARKS, campusBlock, onCampus } from './campus.js';
+import { niagaraGorge, CLIFTON, RIVER_Y, BANK, CLOCK_S, bankHeight } from './niagara.js';
 import { PROPS, makeProp, preloadProps } from './props.js';
 import { hasModel, model } from './assets.js';
 import { bake, defineProto, getProto, InstanceSet, Instancer, makeHandle } from './instancer.js';
@@ -87,18 +88,19 @@ const BOARDS = [['toronto', 150, 1, 0], ['toronto', 390, -1, 1], ['toronto', 700
 const hidesBoard = (s, side) => BOARDS.some((b) => b.side === side && s > b.s - 34 && s < b.s + 5);
 
 // Landmarks: [zone, offset s into zone, side d, builder, scale]
-const GORGE = 44; // depth of the Niagara gorge below the Parkway
+const GORGE = -RIVER_Y; // depth of the Niagara gorge below the Parkway
 const glbOr = (name, fb) => { const o = model(name); if (!o) return null; /* not loaded yet: try again next frame */ const g = new THREE.Group(); g.add(o); return g; };
 // offsets that lie beyond what a shortened stretch has left are pulled in, in proportion
 const LONG = { toronto: 2800, montreal: 3000, calgary: 3000, vancouver: 3000, prairies: 1000, rockies: 1000 };
 const LANDMARKS = [...CAMPUS_LANDMARKS,
   // [zone, metres into zone, side offset d, builder, scale, {rot, view, behind}]
-  ['niagara', 980, -190, M.niagaraFalls, 1.1, { faceS: 500, view: 1800, behind: 700, y: -GORGE }],
-  ['niagara', 300, 70, M.ferrisWheel, 1, { rot: -Math.PI / 2 }],
+  ['niagara', 600, 0, niagaraGorge, 1, { world: true, view: 1500, behind: 620 }],
+  ...CLIFTON.map(([off, d, build]) => ['niagara', off, ROAD_HALF + d, build, 1, { rot: Math.PI / 2 + 0.38, view: 520, behind: 60 }]),
+  ['niagara', 312, 52, M.ferrisWheel, 1, { rot: -Math.PI / 2 + 0.5 }],
   ['niagara', 700, 150, M.skylonTower, 1.1, { view: 2200 }],
-  ['niagara', 150, 32, () => M.bigSign(['Clifton Hilarious', 'Wax Museum · Fudge · Arcade'], '#8338ec', '#ffd23f', 16), 1, { rot: -2.2 }],
-  ['niagara', 560, 32, () => M.bigSign(['Niagara Parkway', 'Montréal 650 km'], '#1b6e3a', '#fff', 14), 1, { rot: -2.2 }],
-  ['niagara', 880, 34, () => M.bigSign(['Honeymoon Capital', 'of the World!'], '#e63946', '#fff', 15), 1, { rot: -2.2 }],
+  ['niagara', 20, 24, () => M.bigSign(['Clifton Hilarious', 'Wax Museum · Fudge · Arcade'], '#8338ec', '#ffd23f', 16), 1, { rot: 2.6 }],
+  ['niagara', 545, 25, () => M.bigSign(['Niagara Parkway', 'Montréal 650 km'], '#1b6e3a', '#fff', 14), 1, { rot: 2.6 }],
+  ['niagara', 880, 25, () => M.bigSign(['Honeymoon Capital', 'of the World!'], '#e63946', '#fff', 15), 1, { rot: 2.6 }],
   ['toronto', 230, 46, () => glbOr('mall', M.domeStadium), 1, { rot: -Math.PI / 2 }],
   ['toronto', 520, -95, () => glbOr('twist_towers', M.domeStadium), 1, { view: 2500, rot: 0.4 }],
   ['toronto', 1300, -260, M.rollerCoaster, 1.3],
@@ -134,7 +136,7 @@ export class World {
     this.frustum = new THREE.Frustum(); this._pm = new THREE.Matrix4(); this._sph = new THREE.Sphere(new THREE.Vector3(), 62);
     this.landmarks = LANDMARKS.map(([zid, off, d, build, scale, o = {}], i) => {
       const z = ZONES.find((zz) => zz.id === zid);
-      return { i, s: z.start + (LONG[zid] && off > 900 | zid === 'prairies' | zid === 'rockies' ? off * z.len / LONG[zid] : off), d, build, scale, seed: 77 + i, obj: null, rot: o.rot ?? Math.PI, view: o.view ?? 1500, behind: o.behind ?? 500, faceS: o.faceS !== undefined ? z.start + o.faceS : undefined, y: o.y || 0 };
+      return { i, s: z.start + (LONG[zid] && off > 900 | zid === 'prairies' | zid === 'rockies' ? off * z.len / LONG[zid] : off), d, build, scale, seed: 77 + i, obj: null, rot: o.rot ?? Math.PI, view: o.view ?? 1500, behind: o.behind ?? 500, faceS: o.faceS !== undefined ? z.start + o.faceS : undefined, y: o.y || 0, world: o.world };
     });
     this.matCache = new Map();
     this.time = 0;
@@ -416,10 +418,12 @@ export class World {
     const g = c.g;
     const rm = this.getMat('river', () => { const t = riverTexture('#1f6f73', 'rgba(255,255,255,0.45)').clone(); t.needsUpdate = true; t.repeat.set(1, 1); this.riverTex = t; return new THREE.MeshStandardMaterial({ map: t, roughness: 0.25 }); });
     const rockM = this.getMat('gorgeRock', () => new THREE.MeshLambertMaterial({ color: '#8b7f6c', side: THREE.DoubleSide, map: sidewalkTexture('#8b7f6c', 'stone') }));
-    const grassM = this.getMat('parkGrass', () => new THREE.MeshLambertMaterial({ color: '#5f9e45' }));
-    g.add(this.ribbon(s0, s1, -620, -ROAD_HALF - 8, -GORGE + 0.5, rm, 1, false, 40), this.wallStrip(s0, s1, -ROAD_HALF - 7.9, -GORGE, 0, rockM), this.wallStrip(s0, s1, -330, -GORGE, 6, rockM),
-      this.ribbon(s0, s1, -900, -330, 6, grassM, 1, false, 40), this.ribbon(s0, s1, ROAD_HALF + 4, ROAD_HALF + 700, -0.22, grassM, 1, false, 40));
-    for (let s = s0 + r() * 20; s < s1; s += 14 + r() * 10) this.inst(c, r() < 0.7 ? 'tree_summer' : 'pine', s, -335 - r() * 40, r() * 6, 2 + r(), 6);
+    const grassM = this.getMat('parkGrass', () => new THREE.MeshLambertMaterial({ color: '#2f6424' }));
+    g.add(this.ribbon(s0, s1, -190, -ROAD_HALF - 8, -GORGE, rm, 1, false, 40), this.wallStrip(s0, s1, -ROAD_HALF - 7.9, -GORGE, 0, rockM), this.ribbon(s0, s1, ROAD_HALF + 4, ROAD_HALF + 700, -0.22, grassM, 1, false, 40));
+    if (s1 > BANK[0] && s0 < BANK[1]) for (let s = Math.max(s0, BANK[0]); s < Math.min(s1, BANK[1]); s += 4 + r() * 4) { // woods on the bank past the Horseshoe
+      const d = -ROAD_HALF - 25 - r() * 24; this.inst(c, r() < 0.7 ? 'tree_summer' : 'pine', s, d, r() * 6, 1.1 + r() * 0.8, bankHeight(s, d) - 0.3);
+      if (r() < 0.6 && Math.abs(s - CLOCK_S) > 16) this.inst(c, 'flowerbed', s, -ROAD_HALF - 11 - r() * 4, r() * 6, 1, bankHeight(s, -ROAD_HALF - 12) - 0.1);
+    }
     for (let s = s0; s < s1; s += 6) this.inst(c, 'balpost', s, -ROAD_HALF - 7.2);
     for (let s = s0 + 5; s < s1; s += 18) for (const side of [-1, 1]) {
       const dd = side < 0 ? -ROAD_HALF - 6.2 : ROAD_HALF + 1.0;
@@ -427,10 +431,11 @@ export class World {
     }
     for (let s = s0 + r() * 8; s < s1; s += 5 + r() * 9) this.inst(c, 'stand:' + ((r() * 4) | 0), s, -ROAD_HALF - 6.1 + r() * 0.6, Math.PI / 2 + (r() - 0.5) * 0.8, 1, 0.16);
     for (let s = s0 + r() * 8; s < s1; s += 7 + r() * 6) {
-      if (r() < 0.6) this.inst(c, r() < 0.8 ? 'tree_summer' : 'pine', s, ROAD_HALF + 9 + r() * 30, r() * 6, 1.4 + r() * 0.6);
+      if (r() < 0.85) this.inst(c, r() < 0.8 ? 'tree_summer' : 'pine', s, ROAD_HALF + 48 + r() * 26, r() * 6, 1.6 + r() * 0.8);
+      if (r() < 0.12) this.inst(c, 'tree_summer', s, ROAD_HALF + 7.5, r() * 6, 0.8);
       if (r() < 0.7) this.inst(c, 'flowerbed', s, ROAD_HALF + 5.5, r() < 0.5 ? 0 : Math.PI);
     }
-    if (ci % 3 === 0) this.tower(c, s0 + 15, ROAD_HALF + 120 + r() * 60, 24 + r() * 14, 40 + r() * 70, 20, [0xe9e2d0, 0xcfd8dc, 0xd8c3a5][(r() * 3) | 0]);
+    this.tower(c, s0 + 15 + r() * 30, ROAD_HALF + 84 + r() * 34, 24 + r() * 14, 34 + r() * 60, 20, [0xe9e2d0, 0xcfd8dc, 0xd8c3a5][(r() * 3) | 0]);
     const wk = this.getMat('walk' + th.walk, () => new THREE.MeshLambertMaterial({ map: sidewalkTexture(th.walk, th.walkStyle) }));
     g.add(this.ribbon(s0, s1, ROAD_HALF + 0.8, ROAD_HALF + 4, 0.16, wk, 6, false, 3), this.ribbon(s0, s1, -ROAD_HALF - 7.9, -ROAD_HALF - 0.8, 0.16, wk, 6, false, 3));
   }
@@ -638,8 +643,12 @@ export class World {
   queueLandmark(l, prio) {
     const self = this;
     this.jobs.add('land:' + l.i, prio, function* () {
-      let o = l.build(rng(l.seed)); if (!o) return null;
+      let o = l.build(rng(l.seed)); if (o?.next) o = yield* o; if (!o) return null;
       yield;
+      if (l.world) { // comes in world coordinates already, in a still part to merge and a part that moves
+        const b = new THREE.Group(); yield; for (const p of bake(o.still)) b.add(new THREE.Mesh(p.geo, p.mat)); yield;
+        b.add(o.move); b.userData.update = o.update; return b;
+      }
       if (!o.userData.update && !o.userData.beam) { const b = new THREE.Group(); for (const p of bake(o)) { const m = new THREE.Mesh(p.geo, p.mat); m.receiveShadow = true; b.add(m); } o = b; }
       o.scale.setScalar(l.scale); self.place(o, l.s, l.d, l.rot); o.position.y += l.y;
       if (l.faceS !== undefined) { const t = toWorld(l.faceS, 0); o.rotation.y = Math.atan2(t.x - o.position.x, t.z - o.position.z); }
