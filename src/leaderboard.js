@@ -41,6 +41,7 @@ export class Leaderboard {
     await this.ready;
     if (!this.online) throw new Error('Online leaderboard is not set up yet (see README).');
     const P = which === 'twitter' ? new this.A.TwitterAuthProvider() : new this.A.GoogleAuthProvider();
+    if (which !== 'twitter') P.setCustomParameters({ prompt: 'select_account' }); // always show the list of signed-in Google accounts
     try {
       this.user = toUser((await this.A.signInWithPopup(this.auth, P)).user);
     } catch (e) {
