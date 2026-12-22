@@ -6,17 +6,17 @@ export const ROAD_HALF = 11;          // half width of the drivable asphalt (4 l
 export const BIKE_LANE_D = 9.2;       // bike lane centre, both sides
 export const LANES = [-6.6, -2.2, 2.2, 6.6];
 
-// Zones, in order. `city` zones get a welcome banner.
+// Zones, in order. The whole route takes about two minutes at normal speed. `city` zones get a welcome banner.
 export const ZONES = [
-  { id: 'toronto',   city: 'Toronto',   welcome: 'Welcome to Toronto',      sub: 'The 6ix · Summer',          len: 2800 },
-  { id: 'qew',       road: 'QEW to Niagara Falls',                                                                  len: 500 },
+  { id: 'toronto',   city: 'Toronto',   welcome: 'Welcome to Toronto',      sub: 'The 6ix · Summer',          len: 1920 },
+  { id: 'qew',       road: 'QEW to Niagara Falls',                                                                  len: 260 },
   { id: 'niagara',   city: 'Niagara Falls', welcome: 'Welcome to Niagara Falls', sub: 'Ontario · Summer',        len: 1100 },
-  { id: 'hwy401',    road: 'QEW & Highway 401 East to Montréal',                                                    len: 800 },
-  { id: 'montreal',  city: 'Montréal',  welcome: 'Bienvenue à Montréal',     sub: 'Welcome to Montreal · Fall', len: 3000 },
-  { id: 'prairies',  road: 'Trans-Canada Highway · The Prairies',                                                  len: 1000 },
-  { id: 'calgary',   city: 'Calgary',   welcome: 'Welcome to Calgary',       sub: 'Cowtown · Winter',          len: 3000 },
-  { id: 'rockies',   road: 'The Rockies · Banff',                                                                  len: 1000 },
-  { id: 'vancouver', city: 'Vancouver', welcome: 'Welcome to Vancouver',     sub: 'Rain City · Spring',        len: 3000 },
+  { id: 'hwy401',    road: 'QEW & Highway 401 East to Montréal',                                                    len: 400 },
+  { id: 'montreal',  city: 'Montréal',  welcome: 'Bienvenue à Montréal',     sub: 'Welcome to Montreal · Fall', len: 1920 },
+  { id: 'prairies',  road: 'Trans-Canada Highway · The Prairies',                                                  len: 460 },
+  { id: 'calgary',   city: 'Calgary',   welcome: 'Welcome to Calgary',       sub: 'Cowtown · Winter',          len: 1920 },
+  { id: 'rockies',   road: 'The Rockies · Banff',                                                                  len: 460 },
+  { id: 'vancouver', city: 'Vancouver', welcome: 'Welcome to Vancouver',     sub: 'Rain City · Spring',        len: 2100 },
 ];
 let acc = 0;
 for (const z of ZONES) { z.start = acc; acc += z.len; z.end = acc; }

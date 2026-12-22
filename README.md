@@ -6,7 +6,7 @@ A cross-Canada arcade racer. Drive a **moose-antlered pickup truck** from downto
 - Knock over cones, cyclists, delivery riders, geese and raccoons for combo points.
 - Grab ☕ Double Doubles and 🍩 Timbits to refill your boost.
 - Dodge red streetcars, GO buses, STM buses, snowplows and the moose.
-- Sign in with Google or X (Twitter) to get on the **Top 50** leaderboard.
+- Sign in with Google to get on the **Top 50** leaderboard.
 - Works on phones, tablets, laptops and desktops (touch controls + keyboard).
 
 All brand names in the game are parodies. Game ideas and future features are in [IDEAS.md](IDEAS.md).
@@ -45,11 +45,12 @@ Any static host works. The easiest options are:
 
 ## Set up the online leaderboard (Google + X sign-in)
 
-Until you do this, the game keeps a leaderboard on each player's own device.
+The live game already uses the free Firebase project `double-double-game` (Google sign-in on, database in Toronto).
+The steps below are how it was set up, for a copy of the game. X is still to do: once its provider is enabled in
+Firebase, set `xSignIn` to `true` in `src/firebase-config.js`. When you change `firestore.rules`, publish them in the console too.
 
 1. Go to https://console.firebase.google.com and create a project (e.g. `double-double`).
 2. **Build → Authentication → Get started.** Under *Sign-in method*:
-   - Enable **Anonymous** (lets guests post a score under the name they type, no sign-in needed).
    - Enable **Google**.
    - Enable **Twitter**. It asks for an API key and secret. Create an app at https://developer.x.com, turn on
      *User authentication* (OAuth 1.0a, "Request email" optional), and paste the **callback URL** Firebase shows you
@@ -59,7 +60,7 @@ Until you do this, the game keeps a leaderboard on each player's own device.
 4. **Build → Firestore Database → Create database** (production mode). Open the **Rules** tab, paste the
    contents of [`firestore.rules`](firestore.rules), and publish.
 5. **Project settings → Your apps → Web app (</>)**: register an app and copy the `firebaseConfig` object.
-   Paste it into [`src/firebase-config.js`](src/firebase-config.js) in place of `null`.
+   Put it in [`src/firebase-config.js`](src/firebase-config.js).
 6. Reload the game. The Leaderboard now shows the online Top 50, and players can sign in after a race.
 
 Each player keeps one entry (their best score). The rules reject impossible scores, but any browser game's score can be
@@ -87,7 +88,7 @@ src/models.js         low-poly 3D models (truck, buses, moose, CN Tower…)
 src/textures.js       signs, road and building textures painted on canvases
 src/audio.js          synthesized engine, sound effects and music
 src/leaderboard.js    Firebase sign-in + Top 50 (local fallback)
-src/firebase-config.js  paste your Firebase config here
+src/firebase-config.js  Firebase project settings
 firestore.rules       security rules for the leaderboard
 vendor/               Three.js (MIT licence)
 ```

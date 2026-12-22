@@ -80,6 +80,8 @@ const BILLBOARDS = {
 // Landmarks: [zone, offset s into zone, side d, builder, scale]
 const GORGE = 44; // depth of the Niagara gorge below the Parkway
 const glbOr = (name, fb) => { const o = model(name); if (!o) return null; /* not loaded yet: try again next frame */ const g = new THREE.Group(); g.add(o); return g; };
+// offsets that lie beyond what a shortened stretch has left are pulled in, in proportion
+const LONG = { toronto: 2800, montreal: 3000, calgary: 3000, vancouver: 3000, prairies: 1000, rockies: 1000 };
 const LANDMARKS = [
   // [zone, metres into zone, side offset d, builder, scale, {rot, view, behind}]
   ['niagara', 980, -190, M.niagaraFalls, 1.1, { faceS: 500, view: 1800, behind: 700, y: -GORGE }],
@@ -123,7 +125,7 @@ export class World {
     this.frustum = new THREE.Frustum(); this._pm = new THREE.Matrix4(); this._sph = new THREE.Sphere(new THREE.Vector3(), 62);
     this.landmarks = LANDMARKS.map(([zid, off, d, build, scale, o = {}], i) => {
       const z = ZONES.find((zz) => zz.id === zid);
-      return { i, s: z.start + off, d, build, scale, seed: 77 + i, obj: null, rot: o.rot ?? Math.PI, view: o.view ?? 1500, behind: o.behind ?? 500, faceS: o.faceS !== undefined ? z.start + o.faceS : undefined, y: o.y || 0 };
+      return { i, s: z.start + (LONG[zid] && off > 900 | zid === 'prairies' | zid === 'rockies' ? off * z.len / LONG[zid] : off), d, build, scale, seed: 77 + i, obj: null, rot: o.rot ?? Math.PI, view: o.view ?? 1500, behind: o.behind ?? 500, faceS: o.faceS !== undefined ? z.start + o.faceS : undefined, y: o.y || 0 };
     });
     this.matCache = new Map();
     this.time = 0;
