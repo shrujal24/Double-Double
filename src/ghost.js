@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
 import { toWorld, slopeAt, TOTAL } from './track.js';
 import { model, whenLoaded } from './assets.js';
+import { trimAntlers } from './truck.js';
 
 // ---------- recording: five times a second, four bytes each: distance, place on the road, height above it ----------
 const EVERY = 12, DT = EVERY / 60, MOST = 1800; // up to six minutes; also a limit in firestore.rules
@@ -43,7 +44,7 @@ export class GhostTruck {
       fragmentShader: 'uniform float a; uniform vec3 tint; varying vec3 n, v; void main(){ float f = 1.0 - abs(dot(normalize(n), normalize(v))); gl_FragColor = vec4(tint * (0.35 + 1.1 * f), a * (0.42 + 0.58 * f)); }' }); // brighter at the edges
     whenLoaded(['truck', 'truck_wheel'], () => {
       const list = [], put = (o) => { o.updateMatrixWorld(true); o.traverse((m) => { if (!m.isMesh) return; let g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone(); const c = new THREE.BufferGeometry(); for (const k of ['position', 'normal']) { const src = g.attributes[k], a = new Float32Array(src.count * 3); for (let i = 0; i < src.count; i++) { a[i * 3] = src.getX(i); a[i * 3 + 1] = src.getY(i); a[i * 3 + 2] = src.getZ(i); } c.setAttribute(k, new THREE.BufferAttribute(a, 3)); } c.applyMatrix4(m.matrixWorld); list.push(c); }); };
-      const t = model('truck'); if (!t) return; put(t);
+      const t = model('truck'); if (!t) return; put(trimAntlers(t));
       for (const x of [-0.747, 0.747]) for (const z of [1.706, -1.286]) { const w = model('truck_wheel'), g = new THREE.Group(); if (x < 0) w.rotation.y = Math.PI; g.position.set(x, 0.358, z); g.add(w); put(g); }
       this.mesh = new THREE.Mesh(mergeGeometries(list, false), this.mat); this.mesh.renderOrder = 8; list.forEach((g) => g.dispose()); this.root.add(this.mesh);
     });

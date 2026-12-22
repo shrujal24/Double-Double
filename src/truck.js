@@ -5,6 +5,17 @@ import { flagTexture } from './textures.js';
 import { model, whenLoaded } from './assets.js';
 
 const _w = {};
+// The antlers, made smaller around the middle of their roof bar, so they stay strapped on and hide less of the road.
+const ANTLERS = 0.7, BAR_Y = 2.04;
+export function trimAntlers(m) {
+  m.updateMatrixWorld(true);
+  m.traverse((o) => {
+    if (!o.isMesh || o.material.name !== 'antler') return;
+    const b = new THREE.Box3().setFromObject(o), at = o.parent.worldToLocal(new THREE.Vector3((b.min.x + b.max.x) / 2, BAR_Y, (b.min.z + b.max.z) / 2));
+    o.position.sub(at).multiplyScalar(ANTLERS).add(at); o.scale.multiplyScalar(ANTLERS);
+  });
+  return m;
+}
 export class Truck {
   constructor() {
     this.root = new THREE.Group(); this.root.rotation.order = 'YXZ';
@@ -14,7 +25,7 @@ export class Truck {
     this.addFlag();
     whenLoaded(['truck', 'truck_wheel'], () => {
       const m = model('truck'); if (!m) return;
-      this.body.add(m);
+      this.body.add(trimAntlers(m));
       for (const x of [-0.747, 0.747]) for (const z of [1.706, -1.286]) {
         const pivot = new THREE.Group(), w = model('truck_wheel'); pivot.position.set(x, 0.358, z); if (x < 0) w.rotation.y = Math.PI;
         const hub = new THREE.Group(); hub.add(w); pivot.add(hub); this.root.add(pivot); this.wheels.push({ pivot, hub, front: z > 0, y: 0.358 });
