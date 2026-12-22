@@ -14,7 +14,7 @@ import { ChaseCamera } from './camera.js';
 import { Audio } from './audio.js';
 import { Leaderboard, cleanName } from './leaderboard.js';
 import { store } from './store.js';
-import { PORTAL, portal } from './edition.js';
+import { PORTAL, QUICK, portal } from './edition.js';
 import { night } from './night.js';
 import { SCHOOLS, SchoolBoard, school, plain, POINTS_A_DAY } from './schools.js';
 import { Purse } from './purse.js';
@@ -238,14 +238,18 @@ function readSnapshot() {
   try { const o = JSON.parse(localStorage.getItem(SNAP)); return o && Date.now() - o.at < 15 * 60e3 && o.G.raceTime > 5 && o.s < FINISH_S - 200 ? o : null; } catch { return null; }
 }
 function continueRace() {
+  if (!booted) { whenPrepared(continueRace); return; }
   const o = readSnapshot(); begin(o?.day ? dailyRace(o.day) : NORMAL); if (!o) return;
   rec.off = true; // half a race makes no ghost
   purse.start(o.coins || 0); Object.assign(G, o.G); P.s = Math.max(START_S - 8, o.s - 20); P.boost = o.boost; G.nextFly = G.raceTime + 15; skyBanner.reset(P.s); bikers.reset(P.s);
   world.request(P.s); snapCamera();
 }
 
+// Where the home page opens before the road is ready (QUICK), a race asked for early starts by itself as soon as it can.
+let wanted = null;
+function whenPrepared(go) { wanted = go; audio.init(); $('loading').classList.remove('away'); }
 // race: a normal race or the Daily Drive; rival: a friend's ghost
-function begin(race = NORMAL, rival = null) { G.race = race; G.rival = rival; startRace(); }
+function begin(race = NORMAL, rival = null) { if (!booted) { whenPrepared(() => begin(race, rival)); return; } G.race = race; G.rival = rival; startRace(); }
 function startRace() {
   leaveRace(); clearSnapshot(); purse.start();
   audio.init();
@@ -276,6 +280,8 @@ function toMenu() {
 addEventListener('blur', () => pause());
 document.addEventListener('visibilitychange', () => { if (document.hidden) { saveSnapshot(true); pause(); radio.setActive(false); } });
 addEventListener('pagehide', () => saveSnapshot(true));
+portal.onSleep(() => { saveSnapshot(true); pause(); asleep = true; radio.setActive(false); audio.ctx?.suspend(); },
+  () => { asleep = false; last = performance.now(); acc = 0; audio.ctx?.resume(); radio.setActive(G.state !== 'paused'); requestAnimationFrame(loop); });
 
 function computeScore() {
   const timeBonus = Math.max(0, Math.round((330 - G.finishTime) * 120));
@@ -327,6 +333,7 @@ async function saveRun() {
   if (lastRun.day) { await saveDaily(); await countForSchool(); return; } // a Daily Drive has a board of its own
   try {
     const res = await lb.submit(lastRun, guestName(), schools.mine?.id || '');
+    portal.best(Math.max(...lb.localList().map((r) => r.score)));
     const box = $('saveBox');
     if (res.saved === 'online') box.innerHTML = '✅ Score saved to the online leaderboard!';
     else if (res.saved === 'kept-best') box.innerHTML = `Your best is still ${res.best.toLocaleString()}. Keep going!`;
@@ -518,7 +525,7 @@ $('startBtn').onclick = () => first(() => begin());
 $('continueBtn').onclick = continueRace;
 $('lbBtn').onclick = () => openLeaderboard();
 $('howBtn').onclick = () => showScreen('how', true);
-$('garageBtn').onclick = () => { garage.open = true; garage.render($('garage')); showScreen('garage'); };
+$('garageBtn').onclick = function show() { if (!booted) { whenPrepared(show); return; } garage.open = true; garage.render($('garage')); showScreen('garage'); };
 $('garageDone').onclick = () => { garage.open = false; showScreen('title'); };
 const photo = new PhotoMode({ canvas: renderer.domElement, draw: () => { renderer.info.reset(); draw(0, 0); }, redraw: () => { needPausedFrame = true; }, done: () => { needPausedFrame = true; snapCamera(); showScreen('pause'); } });
 $('photoBtn').onclick = () => { showScreen(null); photo.open(); };
@@ -562,8 +569,8 @@ function syncToggles() {
   $('soundToggle').textContent = audio.muted ? 'Sound off' : 'Sound on';
 }
 // music starts with the first tap or key on the home page: browsers allow no sound before that
-for (const e of ['pointerup', 'keydown']) addEventListener(e, () => { if (!radio.heard && radio.on && G.state !== 'paused') radio.sync(); });
-radio.setActive(!document.hidden); // from the loading page on, where the browser lets a page make sound by itself
+for (const e of ['pointerup', 'keydown']) addEventListener(e, () => { if (QUICK && G.state !== 'paused') radio.setActive(true); if (!radio.heard && radio.on && G.state !== 'paused') radio.sync(); });
+if (!QUICK) radio.setActive(!document.hidden); // from the loading page on, where the browser lets a page make sound by itself
 { const tip = $('loadTip'), t = setInterval(() => { tip.classList.toggle('on', radio.on && !audio.muted && !radio.heard); if (!tip.isConnected) clearInterval(t); }, 400); tip.textContent = isTouch ? '♪ Tap for music' : '♪ Click for music'; }
 radio.onsongs = () => { $('songNote').textContent = radio.own ? `${radio.own} of your own song${radio.own === 1 ? '' : 's'}` : "The game's own songs"; $('songClear').classList.toggle('hidden', !radio.own); }; radio.onsongs();
 $('songAdd').onclick = () => $('songFile').click(); $('songClear').onclick = () => radio.clearSongs();
@@ -943,7 +950,9 @@ function countdown(dt) {
 // ---------- Main loop ----------
 let last = performance.now(), acc = 0, attractT = 0, frameNo = 0, needPausedFrame = true, contextLost = false, booted = false;
 const _sf = {}, _sunDir = new THREE.Vector3(), _view = new THREE.Vector3();
+let asleep = false; // the site the game runs on has paused all of it
 function loop(now) {
+  if (asleep) return;
   requestAnimationFrame(loop);
   const real = Math.max(0, (now - last) / 1000); last = now;
   if (contextLost || !booted) return;
@@ -1063,7 +1072,8 @@ renderer.domElement.addEventListener('webglcontextrestored', () => { saveSnapsho
 
 // ---------- Boot: load the start, prepare it in slices, warm up the graphics card, then show the menu ----------
 const ENV_URL = 'assets/hdri/kloofendal_48d_partly_cloudy_puresky_1k.hdr';
-const nextTick = () => new Promise((r) => setTimeout(r));
+const tick = new MessageChannel(); let ticked = null; tick.port1.onmessage = () => ticked();
+const nextTick = async () => { await portal.awake(); await new Promise((r) => { ticked = r; tick.port2.postMessage(0); }); }; // setTimeout would add 4 ms to every slice of work
 // A graphics card finishes a shader only when something is drawn with it, and that can take a quarter of a second. So one
 // triangle is drawn with each shader as soon as it is known, behind the loading screen or in the menu.
 const touched = new Set(), touches = new THREE.Group(); touches.name = 'touches'; scene.add(touches);
@@ -1111,6 +1121,15 @@ async function warmUp() {
   return () => { scene.remove(warm); for (const m of warm.children) m.dispose?.(); /* the geometry data stays: the real batches share it */ };
 }
 const warmLater = () => jobs.add('warm2', 90, function* () { const end = warmUp(); yield; end.then((f) => f()); });
+function homeReady() {
+  $('continueBtn').classList.toggle('hidden', !readSnapshot());
+  document.body.classList.add('ready'); portal.loaded();
+}
+// QUICK: the home page is a picture with buttons, so it can be used long before the road can. Its picture comes first, then the rest.
+async function openHome() {
+  const until = performance.now() + 4000; while (!$('title').classList.contains('poster') && performance.now() < until) await nextTick();
+  $('loading').classList.add('away'); homeReady();
+}
 async function boot() {
   const lib = libraryJobs(), stops = ['Toronto', 'Niagara Falls', 'Ottawa', 'Québec', 'Montréal', 'Calgary', 'Vancouver'];
   // real progress drives the truck across the country: Toronto at 0 %, Vancouver at 100 %
@@ -1121,13 +1140,14 @@ async function boot() {
     trip.style.transform = `translateX(${-p * Math.max(0, trip.offsetWidth - innerWidth - trip.offsetHeight * 0.35)}px)`;
   };
   applyQuality();
-  let env = false; loadEnvironment(renderer, scene, ENV_URL).then(() => { env = true; }, () => { env = true; });
+  if (QUICK) await openHome();
+  let env = false, roadReady = null; loadEnvironment(renderer, scene, ENV_URL).then(() => { env = true; }, () => { env = true; });
   const people = loadPeople((t) => renderer.initTexture(t)).catch((e) => console.warn('people failed', e));
-  Promise.all([loadAssets(renderer, scene, jobs, PORTAL && !readSnapshot()), people]).then(() => jobs.add('library', 4, () => buildLibrary(lib.core), () => { libDone = true; }));
+  Promise.all([loadAssets(renderer, scene, jobs, PORTAL && !readSnapshot(), QUICK && new Promise((r) => { roadReady = r; })), people]).then(() => jobs.add('library', 4, () => buildLibrary(lib.core), () => { libDone = true; }));
   let libDone = false, asked = false;
   resetRace(false);
   for (;;) {
-    jobs.run(10); await nextTick();
+    jobs.run($('loading').classList.contains('away') ? 10 : 24); await nextTick();
     const got = CORE.filter((n) => hasModelOrFailed(n)).length, bad = failedCore();
     const p = got / CORE.length * 0.7 + (libDone ? 0.15 : 0) + (env ? 0.05 : 0);
     show(p);
@@ -1146,18 +1166,17 @@ async function boot() {
   for (let i = 0; i < 8; i++) { if (i === 3) done(); /* everything has been uploaded; from here on measure what a race draws */ const t = performance.now(); draw(1 / 60, 1); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); if (i > 3) best = Math.min(best, performance.now() - t); await nextTick(); }
   quality.assess(best); show(1);
   const l = $('loading'); l.style.opacity = 0; setTimeout(() => l.remove(), 450);
-  $('continueBtn').classList.toggle('hidden', !readSnapshot());
-  document.body.classList.add('ready'); portal.loaded(); setupVisits(store, $('visits'), $('visitsRow'));
+  if (!QUICK) homeReady(); setupVisits(store, $('visits'), $('visitsRow'));
   // the rest of Canada is prepared while the menu is up and in spare moments of the first minutes
   jobs.add('library2', 50, () => buildLibrary(lib.later), warmLater);
-  world.prebuildLandmarks();
+  roadReady?.(); whenLoaded(['tree_fall'], () => world.prebuildLandmarks()); wanted?.(); wanted = null;
   jobs.add('finale', 70, () => finale.build(), () => { finale.root.visible = true; renderer.compileAsync(finale.root, camera, scene).then(() => firstDraw(finale.root)).catch(() => {}); finale.root.visible = false; });
 }
 let skip = false;
 const hasModelOrFailed = (n) => !!model0(n) || failedCore().includes(n);
 import { hasModel as model0 } from './assets.js';
 syncToggles(); openChallenge();
-jobs.add('sounds', 6, () => audio.fx.prepare());
+jobs.add('sounds', QUICK ? 45 : 6, () => audio.fx.prepare());
 addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b || b.closest('#touch')) return; audio.init(); audio.fx.play(/resume|start|again|continue/i.test(b.id) ? 'click' : /menu|close|back/i.test(b.id + b.className) ? 'back' : 'click', { vol: 0.35 }); }, true);
 requestAnimationFrame(loop);
 boot().catch((e) => { console.error(e); $('loading').classList.add('error'); $('retryBtn').onclick = () => location.reload(); });

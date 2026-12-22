@@ -12,6 +12,9 @@ import { trafficMaterial, trafficReady } from './traffic.js';
 import { MODEL_DEFS, CORE, FAR } from './model-list.js';
 import { dress } from './street.js';
 import { facade } from './facade.js';
+import { QUICK, portal } from './edition.js';
+import { via } from './unpack.js';
+import { knownLod, loadLods, lodKey } from './lods.js';
 
 export { CORE };
 const loaded = new Map(), sizes = new Map(), failed = new Set(), waiters = [];
@@ -22,15 +25,19 @@ export const progress = { total: 0, done: 0, failed: 0 };
 export function simplifyPart(part, ratio, error = 0.05) {
   const g = part.geo, n = g.attributes.position.count, tris = g.index.count;
   if (tris < 150) return part;
-  const P = g.attributes.position.array, N = g.attributes.normal.array, C = g.attributes.color, U = g.attributes.uv;
-  const A = new Float32Array(n * 6);
-  for (let i = 0; i < n; i++) {
-    A[i * 6] = N[i * 3]; A[i * 6 + 1] = N[i * 3 + 1]; A[i * 6 + 2] = N[i * 3 + 2];
-    if (C) { A[i * 6 + 3] = C.getX(i); A[i * 6 + 4] = C.getY(i); A[i * 6 + 5] = C.getZ(i); } else if (U) { A[i * 6 + 3] = U.getX(i); A[i * 6 + 4] = U.getY(i); }
-  }
   const target = Math.max(36, Math.floor((tris * ratio) / 3) * 3);
-  const ix = new Uint32Array(g.index.array);
-  let [out] = MeshoptSimplifier.simplifyWithAttributes(ix, P, 3, A, 6, C ? [0.2, 0.2, 0.2, 0.6, 0.6, 0.6] : [0.2, 0.2, 0.2, 1, 1, 0], null, target, error, ['Prune', 'Permissive']);
+  const ix = new Uint32Array(g.index.array), key = lodKey(ix, n, ratio, error);
+  let out = knownLod(key);
+  if (!out) {
+    const P = g.attributes.position.array, N = g.attributes.normal.array, C = g.attributes.color, U = g.attributes.uv;
+    const A = new Float32Array(n * 6);
+    for (let i = 0; i < n; i++) {
+      A[i * 6] = N[i * 3]; A[i * 6 + 1] = N[i * 3 + 1]; A[i * 6 + 2] = N[i * 3 + 2];
+      if (C) { A[i * 6 + 3] = C.getX(i); A[i * 6 + 4] = C.getY(i); A[i * 6 + 5] = C.getZ(i); } else if (U) { A[i * 6 + 3] = U.getX(i); A[i * 6 + 4] = U.getY(i); }
+    }
+    [out] = MeshoptSimplifier.simplifyWithAttributes(ix, P, 3, A, 6, C ? [0.2, 0.2, 0.2, 0.6, 0.6, 0.6] : [0.2, 0.2, 0.2, 1, 1, 0], null, target, error, ['Prune', 'Permissive']);
+    globalThis.__lods?.push([key, out]);
+  }
   if (out.length >= tris * 0.95) return part;
   // drop the vertices nobody uses any more
   const map = new Int32Array(n).fill(-1); let m = 0;
@@ -77,7 +84,7 @@ const inflight = new Map();
 function loadModel(name, jobs, renderer) {
   if (inflight.has(name)) return inflight.get(name);
   const def = MODEL_DEFS[name] || {};
-  const p = withRetry(() => Promise.all([gltf.loadAsync(`assets/models/${name}.glb`), name === 'traffic' && trafficReady()]).then(([g]) => g)).then((g) => new Promise((done) => {
+  const p = withRetry(() => Promise.all([via(`assets/models/${name}.glb`, (u) => gltf.loadAsync(u)), name === 'traffic' && trafficReady()]).then(([g]) => g)).then((g) => new Promise((done) => {
     const root = g.scene, images = new Set(), kept = new Set();
     root.traverse((o) => {
       if (!o.isMesh) return;
@@ -112,29 +119,30 @@ function loadModel(name, jobs, renderer) {
 
 let ctx = null;
 let held = null;
-export function loadAssets(renderer, scene, jobs, holdFar = false) {
+// ready: with QUICK, what the first streets do not need waits for this, so that the road is ready sooner
+export function loadAssets(renderer, scene, jobs, holdFar = false, ready = null) {
   ctx = { renderer, scene, jobs };
   const order = [...CORE, ...Object.keys(MODEL_DEFS).filter((n) => !CORE.includes(n) && !(holdFar && FAR.includes(n)))];
   held = holdFar ? FAR.slice() : null;
   progress.total = CORE.length;
-  return MeshoptSimplifier.ready.then(() => {
+  return Promise.all([MeshoptSimplifier.ready, loadLods()]).then(() => {
     const queue = order.slice();
-    const next = () => { const n = queue.shift(); if (n) loadModel(n, jobs, renderer).then(next); };
-    for (let i = 0; i < 4; i++) next();
+    const next = async () => { await portal.awake(); if (ready && queue.length <= order.length - CORE.length) await ready; const n = queue.shift(); if (n) loadModel(n, jobs, renderer).then(next); };
+    for (let i = 0; i < (QUICK ? 8 : 4); i++) next();
   });
 }
 // Fetches what was held back, two at a time so that the race keeps its share of the connection; then calls ready.
 export function loadFar(ready) {
   if (!held) return;
   const queue = held; held = null; whenLoaded(FAR, ready);
-  const next = () => { const n = queue.shift(); if (n) loadModel(n, ctx.jobs, ctx.renderer).then(next); };
+  const next = async () => { await portal.awake(); const n = queue.shift(); if (n) loadModel(n, ctx.jobs, ctx.renderer).then(next); };
   next(); next();
 }
 export function retryFailed() { for (const n of [...failed]) { failed.delete(n); progress.failed--; loadModel(n, ctx.jobs, ctx.renderer); } }
 export const failedCore = () => CORE.filter((n) => failed.has(n));
 
 export async function loadEnvironment(renderer, scene, url) {
-  const t = await withRetry(() => new HDRLoader().loadAsync(url));
+  const t = await withRetry(() => via(url, (u) => new HDRLoader().loadAsync(u)));
   t.mapping = THREE.EquirectangularReflectionMapping;
   const pm = new THREE.PMREMGenerator(renderer);
   scene.environment = pm.fromEquirectangular(t).texture;
