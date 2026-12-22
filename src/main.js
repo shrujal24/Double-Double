@@ -1026,7 +1026,7 @@ function hudFrame(dt) {
   if (!P.braking && G.wasBraking) audio.fx.play('brakeHiss', { vol: 0.22, gap: 0.3 });
   G.wasBraking = P.braking && (bite > 0 || G.wasBraking);
   audio.fx.level('squealLoop', bite * 0.22, Math.round((0.75 + bite * 0.35) * 20) / 20);
-  audio.fx.level('boostLoop', P.boosting ? 0.2 : 0);
+  audio.fx.level('boostLoop', P.boosting ? 0.1 : 0);
   audio.ambience(z.id, dt, { falls: Math.max(0, 1 - Math.abs(P.s - ZONES.find((q) => q.id === 'niagara').start - 980) / 600) });
 }
 

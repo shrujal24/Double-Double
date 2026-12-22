@@ -42,7 +42,8 @@ export class Audio {
     this.noise = c.createBuffer(1, len, c.sampleRate);
     const d = this.noise.getChannelData(0);
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
-    // looping noise beds: exhaust rumble, tyre screech, wind, ambience (city hum / waterfall / rain)
+    // looping noise beds, only where they mean something: exhaust rumble, tyre screech, the falls. No wind or street hiss:
+    // a "shhh" that never stops is tiring (Dec 22)
     const bed = (type, freq, q = 0.7) => {
       const src = c.createBufferSource(); src.buffer = this.noise; src.loop = true;
       const f = c.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
@@ -52,9 +53,7 @@ export class Audio {
     };
     this.rumble = bed('lowpass', 180, 1);
     this.screech = bed('bandpass', 1300, 1.6);
-    this.wind = bed('lowpass', 600, 0.5);
-    this.amb = bed('lowpass', 400, 0.5);
-    this.amb2 = bed('highpass', 5000, 0.5);
+    this.falls = bed('lowpass', 320, 0.5);
     this.gear = 1; this.evtT = 0;
   }
   // continuous police siren (wail), vol 0..1 by how close the cruisers are
@@ -125,24 +124,14 @@ export class Audio {
     this.tremGain.gain.setTargetAtTime(running ? 0.02 : 0, t, 0.1);
     this.rumble.g.gain.setTargetAtTime(running ? 0.08 + speed01 * 0.12 : 0, t, 0.1);
     this.rumble.f.frequency.setTargetAtTime(120 + rpm * 160, t, 0.1);
-    this.wind.g.gain.setTargetAtTime(running ? speed01 * speed01 * 0.12 + (boosting ? 0.06 : 0) : 0, t, 0.15);
-    this.wind.f.frequency.setTargetAtTime(400 + speed01 * 1400, t, 0.15);
     this.screech.g.gain.setTargetAtTime(running ? Math.min(0.14, slip * 0.1) : 0, t, 0.05);
     this.screech.f.frequency.setTargetAtTime(1150 + Math.random() * 250, t, 0.05);
   }
 
-  // Ambient soundscape per place: city hum, birds, horns, waterfall roar, rain, church bells, streetcar bells...
+  // Sounds of each place: birds, horns, church bells, streetcar bells, and the falls when you pass them
   ambience(zoneId, dt, near = {}) {
     if (!this.ctx) return;
-    const t = this.ctx.currentTime;
-    const beds = {
-      niagara: [0.05 + (near.falls || 0) * 0.35, 300 + (near.falls || 0) * 500, 0.0],
-      qew: [0.06, 250, 0], toronto: [0.09, 320, 0], hwy401: [0.05, 250, 0],
-      montreal: [0.08, 300, 0], prairies: [0.04, 500, 0], calgary: [0.07, 700, 0], rockies: [0.06, 800, 0], vancouver: [0.06, 350, 0.08],
-    }[zoneId] || [0.05, 300, 0];
-    this.amb.g.gain.setTargetAtTime(beds[0], t, 0.5);
-    this.amb.f.frequency.setTargetAtTime(beds[1], t, 0.5);
-    this.amb2.g.gain.setTargetAtTime(beds[2], t, 0.5);
+    this.falls.g.gain.setTargetAtTime((near.falls || 0) * 0.16, this.ctx.currentTime, 0.5);
     this.evtT -= dt;
     if (this.evtT > 0) return;
     this.evtT = 0.8 + Math.random() * 2.2;
@@ -153,7 +142,6 @@ export class Audio {
     else if (zoneId === 'toronto' && r < 0.62) this.streetcarBell();
     else if (zoneId === 'montreal' && r < 0.6) this.churchBell();
     else if ((zoneId === 'vancouver' || zoneId === 'niagara') && r < 0.75) this.seagull();
-    else if ((zoneId === 'calgary' || zoneId === 'rockies') && r < 0.7) this.windGust();
     else if (city && r < 0.7) this.siren();
   }
   bird() { const b = 2400 + Math.random() * 1600; for (let i = 0; i < 3 + Math.random() * 4; i++) this.tone(b + Math.random() * 600, 0.07, 'sine', 0.035, 1.3, i * 0.11); }
@@ -162,7 +150,6 @@ export class Audio {
   streetcarBell() { for (let i = 0; i < 2; i++) { this.tone(1568, 0.6, 'sine', 0.06, 0, i * 0.25); this.tone(3922, 0.4, 'sine', 0.02, 0, i * 0.25); } }
   churchBell() { for (const [f, v] of [[220, 0.07], [440, 0.04], [523, 0.03], [660, 0.02]]) this.tone(f, 3.0, 'sine', v); }
   siren() { const c = this.ctx, o = c.createOscillator(), g = c.createGain(), t = c.currentTime; o.type = 'triangle'; o.frequency.setValueAtTime(700, t); for (let i = 0; i < 4; i++) { o.frequency.linearRampToValueAtTime(1100, t + i * 0.8 + 0.4); o.frequency.linearRampToValueAtTime(700, t + i * 0.8 + 0.8); } g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.025, t + 1); g.gain.linearRampToValueAtTime(0.0001, t + 3.2); o.connect(g); g.connect(this.sfx); o.start(t); o.stop(t + 3.3); }
-  windGust() { const c = this.ctx, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), t = c.currentTime; s.buffer = this.noise; f.type = 'bandpass'; f.Q.value = 3; f.frequency.setValueAtTime(300, t); f.frequency.linearRampToValueAtTime(900, t + 1); f.frequency.linearRampToValueAtTime(400, t + 2); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.12, t + 0.8); g.gain.linearRampToValueAtTime(0.0001, t + 2); s.connect(f); f.connect(g); g.connect(this.sfx); s.start(t); s.stop(t + 2); }
 
   tone(freq, dur, type = 'square', vol = 0.2, slide = 0, when = 0) {
     if (!this.ctx) return;
