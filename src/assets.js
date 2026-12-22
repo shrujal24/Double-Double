@@ -9,7 +9,7 @@ import { MeshoptSimplifier } from '../vendor/meshopt_simplifier.module.js';
 import { bake, defineProto, getProto, LITE } from './instancer.js';
 import { lampPool } from './night.js';
 import { trafficMaterial, trafficReady } from './traffic.js';
-import { MODEL_DEFS, CORE } from './model-list.js';
+import { MODEL_DEFS, CORE, FAR } from './model-list.js';
 import { dress } from './street.js';
 import { facade } from './facade.js';
 
@@ -111,15 +111,24 @@ function loadModel(name, jobs, renderer) {
 }
 
 let ctx = null;
-export function loadAssets(renderer, scene, jobs) {
+let held = null;
+export function loadAssets(renderer, scene, jobs, holdFar = false) {
   ctx = { renderer, scene, jobs };
-  const order = [...CORE, ...Object.keys(MODEL_DEFS).filter((n) => !CORE.includes(n))];
+  const order = [...CORE, ...Object.keys(MODEL_DEFS).filter((n) => !CORE.includes(n) && !(holdFar && FAR.includes(n)))];
+  held = holdFar ? FAR.slice() : null;
   progress.total = CORE.length;
   return MeshoptSimplifier.ready.then(() => {
     const queue = order.slice();
     const next = () => { const n = queue.shift(); if (n) loadModel(n, jobs, renderer).then(next); };
     for (let i = 0; i < 4; i++) next();
   });
+}
+// Fetches what was held back, two at a time so that the race keeps its share of the connection; then calls ready.
+export function loadFar(ready) {
+  if (!held) return;
+  const queue = held; held = null; whenLoaded(FAR, ready);
+  const next = () => { const n = queue.shift(); if (n) loadModel(n, ctx.jobs, ctx.renderer).then(next); };
+  next(); next();
 }
 export function retryFailed() { for (const n of [...failed]) { failed.delete(n); progress.failed--; loadModel(n, ctx.jobs, ctx.renderer); } }
 export const failedCore = () => CORE.filter((n) => failed.has(n));

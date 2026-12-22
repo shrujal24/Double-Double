@@ -21,3 +21,6 @@ export const MODEL_DEFS = {
 export const CORE = ['truck', 'truck_wheel', 'traffic', 'scooter', 'cruiser', 'sportbike', 'street_toronto', 'cn_tower',
   'streetcar', 'street_light', 'signal_mast', 'ped_signal', 'bench', 'recycle_bin', 'hydrant', 'bike_rack', 'parking_sign',
   'tree_summer', 'bush', 'planter_box', 'flower_basket', 'lantern_maple', 'bicycle', 'bixi', 'cone', 'bollard', 'mall', 'twist_towers', 'goose', 'raccoon', 'raccoon_pizza', 'arrow_board', 'jersey', 'water_barrier', 'barricade', 'chevron_sign', 'pothole'];
+// Only seen after Montréal begins, more than a minute into a race, in the order they are needed. The CrazyGames copy fetches these once
+// somebody is driving, because that site measures how much is downloaded before the first race.
+export const FAR = ['street_canada', 'moose', 'ctrain', 'tree_winter', 'pine_snow', 'plow', 'tree_cherry', 'lantern_van'];
