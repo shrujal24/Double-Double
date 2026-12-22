@@ -1,11 +1,12 @@
 // Engine, ambience and music, synthesised live. The one-shot effects are in sfx.js. No audio files needed.
+import { store } from './store.js';
 import { Sfx } from './sfx.js';
 
 export class Audio {
   constructor() {
     this.ctx = null; this.fx = new Sfx();
-    this.muted = localStorage.getItem('ddd_muted') === '1';
-    this.musicOn = localStorage.getItem('ddd_music') !== '0';
+    this.muted = store.getItem('ddd_muted') === '1';
+    this.musicOn = store.getItem('ddd_music') !== '0';
   }
   init() {
     if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
@@ -82,8 +83,8 @@ export class Audio {
     }
     this.chop.gain.setTargetAtTime(vol * 0.5, this.ctx.currentTime, 0.3);
   }
-  setMuted(m) { this.muted = m; localStorage.setItem('ddd_muted', m ? '1' : '0'); if (this.master) this.master.gain.value = m ? 0 : 0.6; }
-  setMusic(on) { this.musicOn = on; localStorage.setItem('ddd_music', on ? '1' : '0'); if (this.musicGain) this.musicGain.gain.value = on ? 0.16 : 0; }
+  setMuted(m) { this.muted = m; store.setItem('ddd_muted', m ? '1' : '0'); if (this.master) this.master.gain.value = m ? 0 : 0.6; }
+  setMusic(on) { this.musicOn = on; store.setItem('ddd_music', on ? '1' : '0'); if (this.musicGain) this.musicGain.gain.value = on ? 0.16 : 0; }
 
   // speed01 0..1, steer -1..1, slip 0..1 (ice / hard cornering)
   engine(speed01, boosting, running, slip = 0) {

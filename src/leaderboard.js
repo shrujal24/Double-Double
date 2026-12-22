@@ -1,4 +1,5 @@
 // Online leaderboard (Firebase Auth + Firestore) with a local fallback when Firebase isn't configured.
+import { store } from './store.js';
 import { firebaseConfig } from './firebase-config.js';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.5.1';
@@ -58,7 +59,7 @@ export class Leaderboard {
     const local = this.localList();
     local.push({ ...entry, name: (this.user && this.user.name) || localName || 'You', at: Date.now() });
     local.sort((a, b) => b.score - a.score);
-    localStorage.setItem(LOCAL_KEY, JSON.stringify(local.slice(0, 50)));
+    store.setItem(LOCAL_KEY, JSON.stringify(local.slice(0, 50)));
     if (!this.online) return { saved: 'local' };
     // not signed in: post as a guest under an anonymous account (one best score per browser)
     let who = this.user;
