@@ -446,21 +446,26 @@ function syncToggles() {
 $('musicToggle').onclick = () => { audio.init(); audio.setMusic(!audio.musicOn); syncToggles(); };
 $('soundToggle').onclick = () => { audio.init(); audio.setMuted(!audio.muted); syncToggles(); };
 
-// Title poster (assets/title-art.jpg): cover-fit, with sparkling headlights pinned to the art
+// Title poster: landscape art on wide screens, the tall cover on portrait phones. Cover-fit, with
+// sparkling headlights pinned to the art.
 {
-  const ART_W = 1672, ART_H = 941, LIGHTS = [[672, 662], [975, 655]];
-  const img = new Image();
-  img.onload = () => {
-    $('titleArt').style.backgroundImage = `url(${img.src})`;
-    $('title').classList.add('poster');
-    const place = () => {
-      const W = innerWidth, Hh = innerHeight, k = Math.max(W / ART_W, Hh / ART_H);
-      const ox = (W - ART_W * k) / 2, oy = (Hh - ART_H * k) / 2;
-      ['glintL', 'glintR'].forEach((id, i) => { const el = $(id); el.style.left = `${ox + LIGHTS[i][0] * k}px`; el.style.top = `${oy + LIGHTS[i][1] * k}px`; el.style.fontSize = `${k * 22}px`; });
-    };
-    place(); addEventListener('resize', place);
+  const ARTS = {
+    wide: { src: 'assets/title-art.jpg', w: 1672, h: 941, lights: [[672, 662], [975, 655]] },
+    tall: { src: 'assets/title-art-mobile.jpg', w: 941, h: 1672, lights: [[126, 1102], [392, 1090]] },
   };
-  img.src = 'assets/title-art.jpg';
+  let cur = null;
+  const place = () => {
+    const a = innerHeight > innerWidth * 1.1 ? ARTS.tall : ARTS.wide;
+    if (a !== cur) {
+      cur = a; const img = new Image();
+      img.onload = () => { if (cur === a) { $('titleArt').style.backgroundImage = `url(${a.src})`; $('title').classList.add('poster'); $('title').classList.toggle('tall', a === ARTS.tall); } };
+      img.src = a.src;
+    }
+    const W = innerWidth, Hh = innerHeight, k = Math.max(W / a.w, Hh / a.h);
+    const ox = (W - a.w * k) / 2, oy = (Hh - a.h * k) / 2;
+    ['glintL', 'glintR'].forEach((id, i) => { const el = $(id); el.style.left = `${ox + a.lights[i][0] * k}px`; el.style.top = `${oy + a.lights[i][1] * k}px`; el.style.fontSize = `${k * (a === ARTS.tall ? 16 : 22)}px`; });
+  };
+  place(); addEventListener('resize', place);
 }
 
 // ---------- Physics ----------
@@ -834,7 +839,7 @@ function resize() {
   setupPost();
   const portrait = isTouch && innerHeight > innerWidth;
   // portrait still plays; the sideways tip only shows on the title screen
-  $('rotate').classList.toggle('hidden', !portrait || G.state !== 'menu');
+  $('rotate').classList.add('hidden'); // portrait plays fine now, so no rotate nag
 }
 addEventListener('resize', resize);
 resize();
