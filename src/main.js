@@ -1004,7 +1004,7 @@ function draw(dt, alpha) {
   if (frameNo % Math.max(Q.shadowEvery, quality.shadowEvery) === 0) renderer.shadowMap.needsUpdate = true;
   prof.begin('render'); prof.gpuBegin();
   post.render(scene, camera, quality.scale, { msaa: quality.msaa, fx: quality.fx, time: G.time, boost: P.boosting && !chase.reduced ? 1 : 0, warm: Math.min(1, world.env.light) });
-  prof.gpuEnd(); prof.end('render');
+  prof.gpuEnd(); prof.end('render'); if (touches.children.length) endTouches();
 }
 
 // ---------- HUD: the page is only touched when a value on it has changed ----------
@@ -1053,6 +1053,24 @@ renderer.domElement.addEventListener('webglcontextrestored', () => { saveSnapsho
 // ---------- Boot: load the start, prepare it in slices, warm up the graphics card, then show the menu ----------
 const ENV_URL = 'assets/hdri/kloofendal_48d_partly_cloudy_puresky_1k.hdr';
 const nextTick = () => new Promise((r) => setTimeout(r));
+// A graphics card finishes a shader only when something is drawn with it, and that can take a quarter of a second. So one
+// triangle is drawn with each shader as soon as it is known, behind the loading screen or in the menu.
+const touched = new Set(), touches = new THREE.Group(); touches.name = 'touches'; scene.add(touches);
+function firstDraw(root) {
+  root.traverse((o) => {
+    if (!o.geometry || !o.material) return;
+    for (const mat of Array.isArray(o.material) ? o.material : [o.material]) {
+      const pr = renderer.properties.get(mat).currentProgram; if (!pr) continue;
+      const names = Object.keys(o.geometry.attributes).sort(), key = [pr.id, o.isInstancedMesh, o.isLine, mat.transparent, mat.side, names].join(); if (touched.has(key)) continue; touched.add(key);
+      const geo = new THREE.BufferGeometry();
+      for (const n of names) { const a = o.geometry.attributes[n]; if (a.isInterleavedBufferAttribute || !a.array?.length) return; geo.setAttribute(n, new a.constructor(a.array.slice(0, a.itemSize * 3), a.itemSize, a.normalized)); }
+      const m = o.isLine ? new THREE.LineSegments(geo, mat) : o.isPoints ? new THREE.Points(geo, mat) : o.isInstancedMesh ? new THREE.InstancedMesh(geo, mat, 1) : new THREE.Mesh(geo, mat);
+      if (o.isInstancedMesh) { m.setMatrixAt(0, new THREE.Matrix4()); if (o.instanceColor) m.setColorAt(0, new THREE.Color()); m.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6); }
+      m.frustumCulled = false; m.position.y = -900; m.receiveShadow = o.receiveShadow; m.castShadow = o.castShadow; if (o.customDepthMaterial) m.customDepthMaterial = o.customDepthMaterial; m.userData.left = 2; touches.add(m);
+    }
+  });
+}
+function endTouches() { for (const m of [...touches.children]) if (!m.userData.left--) { touches.remove(m); m.geometry.dispose(); m.dispose?.(); } }
 async function warmUp() {
   // every material and every instanced variant is compiled now, off-screen, instead of on first sight
   const warm = new THREE.Group(); scene.add(warm);
@@ -1068,7 +1086,15 @@ async function warmUp() {
   bridge.obj.position.y = -900; warm.add(bridge.obj);
   if (booted) warm.visible = false; // in the middle of a race: prepared, but never drawn
   world.weather.mesh.visible = !booted;
+  // kinds of paint that signs, banners and landmarks built later will use
+  const c = document.createElement('canvas'); c.width = c.height = 2; const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; const normalMap = new THREE.CanvasTexture(c), D = THREE.DoubleSide, B = THREE.BackSide;
+  const tri = new THREE.PlaneGeometry(1, 1); tri.setAttribute('color', new THREE.BufferAttribute(new Float32Array(12).fill(1), 3));
+  for (const [K, list] of [[THREE.MeshBasicMaterial, [{}, { transparent: true }, { map }, { map, side: D }, { map, side: B }, { map, transparent: true }, { map, transparent: true, side: B }, { map, transparent: true, side: D }, { map, vertexColors: true, side: D }]],
+    [THREE.MeshLambertMaterial, [{ flatShading: true }, { map, vertexColors: true, side: D }, { map, emissiveMap: map, emissive: '#fff' }, { map, transparent: true }]],
+    [THREE.MeshStandardMaterial, [{}, { map }, { map, normalMap, side: D }, { map, emissiveMap: map, emissive: '#fff' }, { map, emissiveMap: map, emissive: '#fff', side: D }]]]) for (const o of list) for (const lit of K === THREE.MeshBasicMaterial ? [false] : [false, true]) { const m = new THREE.Mesh(tri, new K(o)); m.position.y = -900; m.frustumCulled = false; m.receiveShadow = lit; warm.add(m); }
+  { const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(1, 0, 0)]), new THREE.LineBasicMaterial()); l.position.y = -900; l.frustumCulled = false; warm.add(l); }
   try { await renderer.compileAsync(scene, camera); } catch { /* falls back to compiling when first drawn */ }
+  firstDraw(scene); // also what is hidden for now: planes, flags, the helicopter
   world.weather.mesh.visible = false;
   return () => { scene.remove(warm); for (const m of warm.children) m.dispose?.(); /* the geometry data stays: the real batches share it */ };
 }
@@ -1094,8 +1120,8 @@ async function boot() {
     if (bad.length && got === CORE.length) { if (!asked) { asked = true; $('loading').classList.add('error'); $('retryBtn').onclick = () => { asked = false; $('loading').classList.remove('error'); retryFailed(); }; $('skipBtn').onclick = () => { skip = true; }; } if (!skip) continue; }
     if (got === CORE.length && libDone && env) break;
   }
-  world.onLandmark = (o) => renderer.compileAsync(o, camera, scene).catch(() => {});
-  let warmed = false; jobs.add('zones', 20, () => world.prewarm((t) => renderer.initTexture(t), (o) => renderer.compile(o, camera, scene)), () => { warmed = true; });
+  world.onLandmark = (o) => renderer.compileAsync(o, camera, scene).then(() => firstDraw(o)).catch(() => {});
+  let warmed = false; jobs.add('zones', 20, () => world.prewarm((t) => renderer.initTexture(t), (o) => { renderer.compile(o, camera, scene); firstDraw(o); }), () => { warmed = true; });
   world.reset(0); world.request(P.s); snapCamera();
   while (!world.ready(P.s, 7) || !warmed) { world.request(P.s); jobs.run(12); await nextTick(); }
   show(0.97);
@@ -1111,7 +1137,7 @@ async function boot() {
   // the rest of Canada is prepared while the menu is up and in spare moments of the first minutes
   jobs.add('library2', 50, () => buildLibrary(lib.later), () => jobs.add('warm2', 90, function* () { const end = warmUp(); yield; end.then((f) => f()); }));
   world.prebuildLandmarks();
-  jobs.add('finale', 70, () => finale.build(), () => { finale.root.visible = true; renderer.compileAsync(finale.root, camera, scene).catch(() => {}); finale.root.visible = false; });
+  jobs.add('finale', 70, () => finale.build(), () => { finale.root.visible = true; renderer.compileAsync(finale.root, camera, scene).then(() => firstDraw(finale.root)).catch(() => {}); finale.root.visible = false; });
 }
 let skip = false;
 const hasModelOrFailed = (n) => !!model0(n) || failedCore().includes(n);
