@@ -1,6 +1,8 @@
 // Wanted level and police chase. Knocking people and vehicles flying raises your heat; heat turns into
-// 1-5 stars; each star puts another cruiser on your tail. Stay well ahead of them for a while to lose
-// a star. If a cruiser catches you, you're BUSTED: you lose speed and points and the heat resets.
+// 1-5 stars; each star puts another cruiser on your tail. A chase has three parts: they show up far
+// behind and close in, they sit on your tail for a while, then one at a time they try to ram you.
+// Every ram fills the capture meter and knocks the cruiser back, so there is always a moment to run;
+// the meter drains as soon as you have space. BUSTED only when it is full. Get clear to lose a star.
 import { toWorld, LANES, ROAD_HALF } from './track.js';
 import * as THREE from 'three';
 import * as M from './models.js';
@@ -36,6 +38,11 @@ function buildHeli() {
 const _w = {}, _up = new THREE.Vector3(0, 1, 0), _dir = new THREE.Vector3();
 
 const STAR_AT = [1, 4, 8, 13, 20];
+const FOLLOW = 26;            // metres behind you while they only follow
+const PATIENCE = 8;           // seconds a cruiser follows before its first ram
+const RAM = 0.3;              // capture meter filled by one ram
+const BOXED = 0.2;            // and per second with a cruiser on your bumper while you crawl
+const CLEAR = 110, CLEAR_T = 4.5; // this far ahead for this long loses a star
 const HEAT = { cyclist: 1, courier: 1, moped: 1, dcar: 1.5, streetcar: 2, ctrain: 2, plow: 1.5, police: 3 };
 
 export class Police {
@@ -43,6 +50,7 @@ export class Police {
   reset() {
     this.removeHeli();
     this.cops = []; this.heat = 0; this.stars = 0; this.evadeT = 0; this.spawnT = 0; this.bustT = 0; this.flash = 0;
+    this.capture = 0; this.ramT = 0;
   }
   starsFor(h) { let n = 0; for (const t of STAR_AT) if (h >= t) n++; return n; }
 
@@ -64,22 +72,35 @@ export class Police {
     const want = Math.min(4, this.stars);
     this.spawnT -= dt;
     if (this.cops.length < want && this.spawnT <= 0 && this.bustT <= 0) {
-            const lane = LANES[(Math.random() * 4) | 0];
-      this.cops.push({ h: makeHandle(getProto('police')), s: p.s - 150 - Math.random() * 40, d: lane, v: Math.max(p.v, 30), y: 0, vy: 0, air: false });
-      this.spawnT = 4;
+      const lane = LANES[(Math.random() * 4) | 0];
+      this.cops.push({ h: makeHandle(getProto('police')), s: p.s - 230 - Math.random() * 50, d: lane, v: Math.max(p.v, 30), y: 0, tail: 0, stunT: 0, side: this.cops.length % 2 ? 1 : -1 });
+      this.spawnT = 7;
       if (this.cops.length === 1) events.push({ type: 'police' });
     }
-    let nearest = Infinity;
+    let nearest = Infinity, pressed = false;
+    this.ramT -= dt;
+    // only one cruiser goes for you at a time: the one that has been on your tail the longest
+    let hunter = null;
+    if (this.ramT <= 0) for (const c of this.cops) if (c.stunT <= 0 && c.tail > PATIENCE - this.stars && (!hunter || c.tail > hunter.tail)) hunter = c;
     for (let i = this.cops.length - 1; i >= 0; i--) {
       const c = this.cops[i];
       const gap = p.s - c.s;
-      // chase speed grows with the stars; boosting still gets you away
-      let vt = vmax * (0.97 + this.stars * 0.055);
-      if (gap < 25) vt = Math.min(vt, p.v + 6);
-      if (gap < -20) vt = p.v * 0.7; // overshot you: back off
-      c.v += Math.max(-25 * dt, Math.min(22 * dt, vt - c.v));
-      const td = gap < 45 ? p.d : LANES.reduce((a, b) => (Math.abs(b - p.d) < Math.abs(a - p.d) ? b : a));
-      c.d += Math.max(-7 * dt, Math.min(7 * dt, td - c.d));
+      c.stunT -= dt;
+      if (gap > 0 && gap < 70) c.tail += dt; else if (gap > CLEAR) c.tail = Math.max(0, c.tail - dt * 2);
+      const ram = c === hunter, hold = FOLLOW + i * 11;
+      // chase speed grows with the stars: clean driving at full speed holds off one or two stars, boosting beats them all
+      let vt = vmax * (0.95 + this.stars * 0.035);
+      if (gap > 140) vt = Math.max(vt, Math.min(vmax * 1.12, p.v + 14)); // they do catch sight of you
+      if (ram) { if (gap < 30) vt = Math.min(vt * 1.05, p.v + 7); }
+      else if (gap < hold + 30) vt = Math.min(vt, p.v + (gap - hold) * 0.5);
+      if (c.stunT > 0) vt = Math.min(vt, p.v * 0.72);
+      if (gap < -8) vt = p.v * 0.7; // overshot you: back off
+      c.v += Math.max(-25 * dt, Math.min(22 * dt, Math.max(0, vt) - c.v));
+      const near = LANES.reduce((a, b) => (Math.abs(b - p.d) < Math.abs(a - p.d) ? b : a));
+      // followers weave from side to side, the one ramming lines up more slowly than you can steer
+      const td = ram && gap < 40 ? p.d : near + (gap < 90 ? c.side * (1.6 + Math.sin(time * 0.9 + i * 2) * 0.9) : 0);
+      const turn = (ram ? 5.5 : 5) * dt;
+      c.d += Math.max(-turn, Math.min(turn, td - c.d));
       c.d = Math.max(-ROAD_HALF + 1.2, Math.min(ROAD_HALF - 1.2, c.d));
       c.s += c.v * dt;
       // flyovers: cruisers either make the jump or drop into the gap
@@ -98,10 +119,12 @@ export class Police {
         if (ds < 0 && p.v > c.v + 6) { // you rear-ended a cruiser: it goes flying
           events.push({ type: 'copYeet', h: c.h, v: p.v, d: c.d, s: c.s }); this.cops.splice(i, 1);
           this.knock('police', false);
-        } else if (this.bustT <= 0) {
-          events.push({ type: 'busted' }); this.bust(); return;
+        } else if (this.bustT <= 0 && c.stunT <= 0) {
+          this.capture += RAM; this.ramT = Math.max(3, 5 - this.stars * 0.4); c.stunT = 1.8; c.v = p.v * 0.75; c.s = Math.min(c.s, p.s - (p.len + 4.6) / 2);
+          events.push({ type: 'rammed', left: this.capture < 1, pan: Math.sign(c.d - p.d) * 0.4 });
         }
       }
+      if (gap > -4 && gap < 13 && p.v < 14 && c.stunT <= 0) pressed = true;
       if (gap > 520) this.remove(i);
     }
     // 5 stars: the helicopter joins in. It hovers over you with a searchlight; only boosting can out-run it.
@@ -128,10 +151,15 @@ export class Police {
       if (hl.lock) nearest = Math.min(nearest, 60); // can't shake the cops while the searchlight is on you
     }
 
+    // the capture meter: rams and being boxed in fill it, open road empties it
+    if (this.bustT <= 0 && pressed) this.capture += BOXED * dt;
+    else if (this.ramT < 1.6) this.capture = Math.max(0, this.capture - dt * (nearest > 45 ? 0.16 : 0.02));
+    if (this.capture >= 1) { events.push({ type: 'busted' }); this.bust(); return; }
+
     // evading: stay well clear of the cruisers (or have none in sight) for a while to drop a star
     if (this.stars > 0) {
-      if (nearest > 170) this.evadeT += dt; else this.evadeT = Math.max(0, this.evadeT - dt * 0.5);
-      if (this.evadeT > 7) { this.evadeT = 0; this.dropStar(); events.push({ type: 'evade', stars: this.stars }); }
+      if (nearest > CLEAR) this.evadeT += dt; else this.evadeT = Math.max(0, this.evadeT - dt * 0.5);
+      if (this.evadeT > CLEAR_T) { this.evadeT = 0; this.dropStar(); events.push({ type: 'evade', stars: this.stars }); }
     }
   }
   dropStar() {
@@ -148,7 +176,7 @@ export class Police {
   }
   bust() {
     for (let i = this.cops.length - 1; i >= 0; i--) this.remove(i);
-    this.heat = 0; this.stars = 0; this.evadeT = 0; this.bustT = 6; this.removeHeli();
+    this.heat = 0; this.stars = 0; this.evadeT = 0; this.bustT = 12; this.capture = 0; this.ramT = 0; this.removeHeli();
   }
   nearestGap(s) { let n = Infinity; for (const c of this.cops) n = Math.min(n, Math.abs(s - c.s)); return n; }
 }
