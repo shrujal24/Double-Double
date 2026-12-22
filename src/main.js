@@ -575,6 +575,9 @@ function handleEvents(events) {
       const fine = Math.min(G.knockPts, 1000 + Math.round(G.knockPts * 0.1));
       G.knockPts -= fine; P.v *= 0.15; P.shake = 0.8; G.combo = 0; G.comboT = 0;
       audio.fx.play('busted', { vol: 0.7, vary: 0 }); showBanner('BUSTED!', `−${fine.toLocaleString()} pts fine`);
+    } else if (ev.type === 'rammed') {
+      P.v *= 0.93; P.shake = 0.45; audio.fx.hit('police');
+      if (ev.left) popup(police.capture > 0.65 ? 'ALMOST CAUGHT! BOOST!' : 'RAMMED! GET AWAY!', 'bad');
     } else if (ev.type === 'evade') {
       audio.fx.play('escaped', { vol: ev.stars ? 0.35 : 0.6, vary: 0 }); popup(ev.stars ? `LOST A STAR ${'★'.repeat(ev.stars)}` : 'YOU LOST THE COPS!', 'good');
     } else if (ev.type === 'ice') {
@@ -601,14 +604,16 @@ function scheduleFlyover() {
 }
 
 // ---------- Wanted stars HUD + siren ----------
-const wantedEl = $('wanted'), starEls = [...wantedEl.children];
-let shownStars = -1;
+const wantedEl = $('wanted'), starEls = [...wantedEl.children], captureEl = $('capture'), captureFill = $('captureFill');
+let shownStars = -1, shownCapture = -1;
 function updateWanted(dt) {
   if (police.stars !== shownStars) {
     shownStars = police.stars;
     starEls.forEach((el, i) => el.classList.toggle('lit', i < shownStars));
     wantedEl.classList.toggle('on', shownStars > 0);
   }
+  const cap = Math.round(police.capture * 50) / 50;
+  if (cap !== shownCapture) { shownCapture = cap; captureFill.style.transform = `scaleX(${cap})`; captureEl.classList.toggle('on', cap > 0); }
   const near = police.nearestGap(P.s);
   wantedEl.classList.toggle('flash', near < 120);
   audio.sirenLoop(G.state === 'race' && police.cops.length ? Math.max(0, 1 - near / 260) : 0, dt);
