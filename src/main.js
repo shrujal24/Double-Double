@@ -5,7 +5,6 @@ import { World } from './world.js';
 import { Entities, inSwarm, SWARMS, DRIVE_THRUS, DT_LEN } from './entities.js';
 import { Flyovers, FLY_LEN, H as FLY_H } from './flyover.js';
 import { Police } from './police.js';
-import { Goose } from './gags.js';
 import { Bikers } from './bikers.js';
 import { HomeScreen } from './homescreen.js';
 import { SkyBanner } from './plane.js';
@@ -87,7 +86,6 @@ const rec = new Recorder(), ghost = new GhostTruck(scene), flags = new TowerFlag
 const truck = new Truck(), garage = new Garage({ store, truck, purse, schools });
 scene.add(truck.root);
 const skyBanner = new SkyBanner(scene); jobs.add('jet', 45, function* () { yield; skyBanner.build(); }); // Shrujal Airlines
-const goose = new Goose(); // the boss that comes when you hit too many geese
 const bikers = new Bikers(); // the polite motorcycle club, and three racers who dare you
 
 const P = { s: START_S - 8, d: LANES[0], v: 0, vd: 0, y: 0, vy: 0, air: false, len: 5.2, wid: 2.2, boost: 0.6, boosting: false, grip: 1, iceT: 0, hitCooldown: 0, shake: 0, bump: 0 };
@@ -217,7 +215,7 @@ function drawSpeedo(kmh, boosting) {
 
 // ---------- Race flow ----------
 function resetRace() {
-  world.reset(0); ents.reset(G.race); world.weatherNow = G.race.twist?.weather || null; G.plan = G.rival?.fly?.length ? G.rival.fly : G.race.kind === 'daily' ? bridgePlan(G.race) : null; G.flown = []; rec.reset(); ghost.set(G.rival); G.gapT = 0; fly.reset(); police.reset(); goose.reset(); bikers.reset(); skyBanner.reset(); G.cones = 0; G.coneT = 0; G.mayor = false;
+  world.reset(0); ents.reset(G.race); world.weatherNow = G.race.twist?.weather || null; G.plan = G.rival?.fly?.length ? G.rival.fly : G.race.kind === 'daily' ? bridgePlan(G.race) : null; G.flown = []; rec.reset(); ghost.set(G.rival); G.gapT = 0; fly.reset(); police.reset(); bikers.reset(); skyBanner.reset(); G.cones = 0; G.coneT = 0; G.mayor = false;
   G.nextFly = 12; G.flyWarn = null; G.swarmShown = null; G.dtUsed = new Set();
   Object.assign(P, { s: START_S - 8, d: LANES[0], v: 0, vd: 0, y: 0, vy: 0, air: false, boost: 0.6, boosting: false, grip: 1, iceT: 0, hitCooldown: 0, shake: 0, bump: 0 });
   Object.assign(G, { nears: 0, nearAt: -9, slowAt: -99, time: 0, raceTime: 0, knocks: 0, knockPts: 0, pickupPts: 0, combo: 0, comboT: 0, bestCombo: 0, zone: null, finished: false, finishTime: 0, place: 8 });
@@ -744,7 +742,6 @@ function handleEvents(events) {
       G.bestCombo = Math.max(G.bestCombo, G.combo);
       G.knocks++;
       if (ev.kind === 'cone') coneHit();
-      if (ev.kind === 'goose' && goose.knock()) { goose.start(); audio.fx.play('goose', { vol: 0.9, rate: 0.5, vary: 0 }); showBanner('YOU ANGERED THE GOOSE BOSS', 'Dodge 3 lunges, or BOOST into it', '🪿', '#ffc93c'); }
       const pts = ev.pts * G.combo;
       G.knockPts += pts;
       // in a rush-hour swarm you plough on at full speed; big things cost a bit more
@@ -777,7 +774,6 @@ function handleEvents(events) {
       else if (ev.kind === 'bolt') { P.boost = 1; P.superT = 8; P.superN = Math.min(3, (P.superN || 0) + 1); G.pickupPts += 200; popup(`BOOST POWER x${P.superN + 1}!`, 'good'); }
       else if (ev.kind === 'diploma') { P.boost = 1; G.pickupPts += 1000; popup('GRADUATED! +1000 FULL BOOST', 'good'); }
       else { P.boost = Math.min(1, P.boost + 0.25); G.pickupPts += 300; popup('Tom-bitz! +300', 'good'); }
-    } else if (ev.type === 'goose') { gooseEvent(ev);
     } else if (ev.type === 'bike') { bikeEvent(ev);
     } else if (ev.type === 'sticky') {
       P.v *= 0.95; audio.fx.play('puddle', { vol: 0.5, rate: 0.7 }); popup('STICKY!', 'good');
@@ -825,13 +821,6 @@ function coneHit() {
     G.mayor = true; G.knockPts += 5000; P.boost = 1;
     audio.fx.play('driveThru', { vol: 0.7, vary: 0 }); showBanner('MAYOR OF CONSTRUCTION!', `${CONES_NEEDED} cones in a row · +5,000 · full boost`, '🚧', '#ff9f2e');
   } else if (G.cones % 3 === 0) popup(`CONES ${G.cones}/${CONES_NEEDED}`, 'good');
-}
-function gooseEvent(ev) {
-  if (ev.what === 'aim') { audio.fx.play('goose', { vol: 0.8, rate: 0.62, vary: 0 }); popup('LOOK OUT! DODGE!', 'bad'); }
-  else if (ev.what === 'peck') { P.v *= 0.55; P.shake = 0.7; P.bump = 0.5; G.knockPts = Math.max(0, G.knockPts - 500); G.combo = 0; audio.fx.hit('moose'); popup('PECKED! -500', 'bad'); }
-  else if (ev.what === 'dodge') { G.knockPts += 400; audio.fx.play('pass', { vol: 0.6 }); popup(`DODGED ${Math.min(3, ev.n)}/3 +400`, 'good'); }
-  else if (ev.what === 'quit') { G.knockPts += 2000; audio.fx.play('escaped', { vol: 0.6, vary: 0 }); popup('THE GOOSE GAVE UP! +2000', 'good'); }
-  else if (ev.what === 'yeet') { if (ev.h) ents.throwHandle(ev.h, ev.s, ev.d, P.v, P.d, 4.6); G.knockPts += 3000; P.v *= 0.9; P.shake = 0.6; audio.fx.hit('moose'); audio.fx.play('goose', { vol: 0.9, rate: 0.55 }); popup('GOOSE DEFEATED! +3000', 'good'); }
 }
 
 const NTH = ['', '1ST', '2ND', '3RD', '4TH'];
@@ -930,7 +919,7 @@ function simulate(dt) {
     if (e.s > prev.s && !e.hit && e.len > 1.7 && !e.ground && !e.pickup) audio.fx.play('pass', { vol: Math.max(0, 0.42 - Math.abs(e.d - P.d) * 0.04), pan: (P.d - e.d) * 0.2, rate: e.len > 6 ? 0.7 : 1, gap: 0.12 });
   }
   if (G.state === 'race') {
-    police.update(dt, P, V_MAX, fly, events, G.time, ents.sticky); goose.update(dt, P, events); bikers.update(dt, P, fly, ents.list, events); G.coneT -= dt; scheduleFlyover();
+    police.update(dt, P, V_MAX, fly, events, G.time, ents.sticky); bikers.update(dt, P, fly, ents.list, events); G.coneT -= dt; scheduleFlyover();
     handleEvents(events);
     // Tom Hortuns drive-thru: roll under the canopy in the right lane for a full boost
     for (const t of DRIVE_THRUS) if (P.s > t && P.s < t + DT_LEN && Math.abs(P.d - LANES[3]) < 2.4 && !G.dtUsed.has(t) && P.y < 1) {
@@ -1017,7 +1006,7 @@ function draw(dt, alpha) {
   world.refresh(camera, Q, dyn);
   const cx = camera.position.x, cz = camera.position.z;
   ents.draw(back, P, G.time - back, fly, cx, cz, Q, dyn); finale.draw(driving ? dt : 0, G.time - back, R, G.finished, camera, dyn, Q);
-  police.draw(back, dt, cx, cz, Q, dyn); goose.draw(back, P, G.time - back, fly, cx, cz, Q, dyn); bikers.draw(back, G.time - back, fly, cx, cz, Q, dyn);
+  police.draw(back, dt, cx, cz, Q, dyn); bikers.draw(back, G.time - back, fly, cx, cz, Q, dyn);
   dyn.commit();
   prof.end('world');
   if (frameNo % Math.max(Q.shadowEvery, quality.shadowEvery) === 0) renderer.shadowMap.needsUpdate = true;
@@ -1170,4 +1159,4 @@ requestAnimationFrame(loop);
 boot().catch((e) => { console.error(e); $('loading').classList.add('error'); $('retryBtn').onclick = () => location.reload(); });
 
 // debugging / testing hook
-window.__ddd = { LIGHT, night, handleEvents, garage, photo, finale, simulate, endParty, lb, schools, purse, daily, ghosts, ghost, flags, rec, begin, dailyRace, saveRun, get lastRun() { return lastRun; }, skyBanner, home, radio, goose, bikers, audio, G, P, R, ents, world, fly, police, startRace, finishRace, Q, quality, camera, truck, sun, hemi, scene, renderer, jobs, prof, post, dyn, chase, draw, warmUp };
+window.__ddd = { LIGHT, night, handleEvents, garage, photo, finale, simulate, endParty, lb, schools, purse, daily, ghosts, ghost, flags, rec, begin, dailyRace, saveRun, get lastRun() { return lastRun; }, skyBanner, home, radio, bikers, audio, G, P, R, ents, world, fly, police, startRace, finishRace, Q, quality, camera, truck, sun, hemi, scene, renderer, jobs, prof, post, dyn, chase, draw, warmUp };
