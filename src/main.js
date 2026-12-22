@@ -1,6 +1,6 @@
 import './version.js';
 import * as THREE from 'three';
-import { ZONES, zoneAt, frame, toWorld, sampleRoute, SCENIC, inScenic, hillView, ROAD_HALF, START_S, FINISH_S, TOTAL, LANES } from './track.js';
+import { ZONES, zoneAt, frame, toWorld, sampleRoute, NO_BRIDGE, inScenic, hillView, clearAir, ROAD_HALF, START_S, FINISH_S, TOTAL, LANES } from './track.js';
 import { World } from './world.js';
 import { Entities, inSwarm, SWARMS, DRIVE_THRUS, DT_LEN } from './entities.js';
 import { Flyovers, FLY_LEN, H as FLY_H } from './flyover.js';
@@ -441,7 +441,8 @@ $('soundToggle').onclick = () => { audio.init(); audio.setMuted(!audio.muted); s
 const V_MAX = 86, V_BOOST = 118, ACC = 30; // metres a second; raised from 70 / 100 / 23 when normal driving felt slow
 function updatePlayer(dt, inp) {
   const f = frame(P.s);
-  const vmax = P.boosting ? V_BOOST : V_MAX;
+  P.superT = Math.max(0, (P.superT || 0) - dt); if (!P.superT) P.superN = 0;
+  const vmax = P.boosting ? V_BOOST + 7 * P.superN : V_MAX; // bolts from the road make the boost stronger for a while
   P.boosting = inp.boost && P.boost > 0.02 && G.state === 'race';
   if (P.boosting) { P.boost = Math.max(0, P.boost - dt * 0.28); if (!G.wasBoosting) audio.fx.play('boostOn', { vol: 0.5, vary: 0.02 }); }
   else P.boost = Math.min(1, P.boost + dt * 0.012);
@@ -449,7 +450,7 @@ function updatePlayer(dt, inp) {
   G.wasBoosting = P.boosting;
 
   if (G.state !== 'race' || G.finished) { inp = { ...inp, gas: G.finished, brake: false }; }
-  if (inp.gas) P.v += (P.boosting ? ACC * 2.2 : ACC * (1 - (P.v / vmax) ** 2)) * dt;
+  if (inp.gas) P.v += (P.boosting ? ACC * (2.2 + 0.3 * P.superN) : ACC * (1 - (P.v / vmax) ** 2)) * dt;
   else P.v -= 6 * dt;
   if (inp.brake) P.v -= 45 * dt;
   if (P.v > vmax) P.v -= (P.v - vmax) * 2 * dt;
@@ -583,8 +584,9 @@ function handleEvents(events) {
       audio.fx.hit(ev.kind); audio.fx.play('skid', { vol: 0.4, when: 0.05 });
       popup(ev.label, 'bad');
     } else if (ev.type === 'pickup') {
-      audio.fx.play(ev.kind === 'coffee' ? 'coffee' : 'timbits', { vol: 0.65, vary: 0.02 });
+      audio.fx.play(ev.kind === 'bolt' ? 'bolt' : ev.kind === 'coffee' ? 'coffee' : 'timbits', { vol: 0.6, vary: 0.02 });
       if (ev.kind === 'coffee') { P.boost = Math.min(1, P.boost + 0.4); popup('Double Double! +BOOST', 'good'); G.pickupPts += 100; }
+      else if (ev.kind === 'bolt') { P.boost = 1; P.superT = 8; P.superN = Math.min(3, (P.superN || 0) + 1); G.pickupPts += 200; popup(`BOOST POWER x${P.superN + 1}!`, 'good'); }
       else if (ev.kind === 'diploma') { P.boost = 1; G.pickupPts += 1000; popup('GRADUATED! +1000 FULL BOOST', 'good'); }
       else { P.boost = Math.min(1, P.boost + 0.25); G.pickupPts += 300; popup('Timbits! +300', 'good'); }
     } else if (ev.type === 'goose') { gooseEvent(ev);
@@ -656,7 +658,7 @@ function scheduleFlyover() {
   }
   let a = P.s + Math.max(240, Math.min(560, P.v * 6.5));
   for (const w of SWARMS) if (a + FLY_LEN + 30 > w.s0 && a - 30 < w.s1) a = w.s1 + 40;
-  for (const w of SCENIC) if (a + FLY_LEN + 60 > w.s0 && a - 30 < w.s1) a = w.s1 + 40;
+  for (const w of NO_BRIDGE) if (a + FLY_LEN + 60 > w.s0 && a - 30 < w.s1) a = w.s1 + 40;
   for (const t of DRIVE_THRUS) if (a + FLY_LEN + 30 > t && a - 30 < t + DT_LEN) a = t + DT_LEN + 40;
   G.nextFly = G.raceTime + 6.5 + 30;
   if (a + FLY_LEN > FINISH_S - 150 || a - P.s > 900) return;
@@ -785,7 +787,7 @@ function draw(dt, alpha) {
   sun.target.position.set(Math.round(_w.x / texel) * texel, _w.y, Math.round(_w.z / texel) * texel); sun.position.copy(sun.target.position).addScaledVector(_sunDir, 120);
   sun.color.lerp(SUN_TINT[zone.id], dt ? Math.min(1, dt * 0.8) : 1);
   if (driving) skyBanner.update(dt, R.s);
-  { const w = driving ? hillView(R.s) : 0; scene.fog.near = 130 + w * 420; scene.fog.far = Q.view * 0.95 + w * 1500; } // clear air on the mountain: the whole city shows
+  { const w = driving ? Math.max(hillView(R.s), clearAir(R.s) * 0.45) : 0; scene.fog.near = 130 + w * 420; scene.fog.far = Q.view * 0.95 + w * 1500; } // clear air on the mountain: the whole city shows
   world.update(dt, R.s, camera, driving ? P.v : 0, _sunDir);
   sunK += (LIGHT.sun[zone.id === 'toronto' ? 0 : 1] - sunK) * (dt ? Math.min(1, dt * 0.8) : 1);
   hemi.intensity = LIGHT.hemi * world.env.light; sun.intensity = sunK * world.env.light; scene.environmentIntensity = LIGHT.sky;
@@ -813,6 +815,7 @@ function hudFrame(dt) {
   put('time', fmt(G.raceTime), (v) => { hud.timer.textContent = v; });
   put('score', G.knockPts + G.pickupPts, (v) => { hud.score.textContent = `${v.toLocaleString()} pts`; });
   put('boost', Math.round(P.boost * 100), (v) => { hud.boostFill.style.transform = `scaleX(${v / 100})`; $('boostRing').style.setProperty('--fill', `${v * 3.6}deg`); });
+  put('super', P.superT > 0 ? P.superN : 0, (v) => { hud.boostWrap.dataset.power = v; $('boostRing').dataset.power = v; });
   put('boosting', P.boosting, (v) => hud.boostWrap.classList.toggle('on', v));
   put('hint', G.raceTime > 12, (v) => { hud.hint.style.opacity = v ? 0 : 1; });
   put('speed', Math.round(P.v * 2.35), (v) => drawSpeedo(v, P.boosting));

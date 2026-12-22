@@ -6,17 +6,17 @@ export const ROAD_HALF = 11;          // half width of the drivable asphalt (4 l
 export const BIKE_LANE_D = 9.2;       // bike lane centre, both sides
 export const LANES = [-6.6, -2.2, 2.2, 6.6];
 
-// Zones, in order. The whole route takes about two minutes at normal speed. `city` zones get a welcome banner.
+// Zones, in order. The whole route takes about two and a half minutes at normal speed. `city` zones get a welcome banner.
 export const ZONES = [
-  { id: 'toronto',   city: 'Toronto',   welcome: 'Welcome to Toronto',      sub: 'The 6ix · Summer',          len: 2840 },
+  { id: 'toronto',   city: 'Toronto',   welcome: 'Welcome to Toronto',      sub: 'The 6ix · Summer',          len: 3020 },
   { id: 'qew',       road: 'QEW to Niagara Falls',                                                                  len: 260 },
   { id: 'niagara',   city: 'Niagara Falls', welcome: 'Welcome to Niagara Falls', sub: 'Ontario · Summer',        len: 1100 },
   { id: 'hwy401',    road: 'QEW & Highway 401 East to Montréal',                                                    len: 300 },
-  { id: 'montreal',  city: 'Montréal',  welcome: 'Bienvenue à Montréal',     sub: 'Welcome to Montreal · Fall', len: 2640 },
+  { id: 'montreal',  city: 'Montréal',  welcome: 'Bienvenue à Montréal',     sub: 'Welcome to Montreal · Fall', len: 3360 },
   { id: 'prairies',  road: 'Trans-Canada Highway · The Prairies',                                                  len: 360 },
-  { id: 'calgary',   city: 'Calgary',   welcome: 'Welcome to Calgary',       sub: 'Cowtown · Winter',          len: 1500 },
-  { id: 'rockies',   road: 'The Rockies · Banff',                                                                  len: 360 },
-  { id: 'vancouver', city: 'Vancouver', welcome: 'Welcome to Vancouver',     sub: 'Rain City · Spring',        len: 1740 },
+  { id: 'calgary',   city: 'Calgary',   welcome: 'Welcome to Calgary',       sub: 'Cowtown · Winter',          len: 1800 },
+  { id: 'rockies',   road: 'The Rockies · Banff',                                                                  len: 480 },
+  { id: 'vancouver', city: 'Vancouver', welcome: 'Welcome to Vancouver',     sub: 'Rain City · Spring',        len: 2160 },
 ];
 let acc = 0;
 for (const z of ZONES) { z.start = acc; acc += z.len; z.end = acc; }
@@ -32,10 +32,19 @@ const begin = (id) => ZONES.find((z) => z.id === id).start;
 const LOOP_R = 170, TURN = 2 * Math.PI * 250 / 360, SIDE = (TURN - Math.PI) / 2, SIDE_R = 115, EASE = 50; // EASE: metres to turn the wheel in and out
 const OUT = SIDE + 50 * Math.PI / 180; // the last bend turns further, so the highway leaves the city behind instead of running beside it
 const sideLen = SIDE * SIDE_R + EASE, outLen = OUT * SIDE_R + EASE, turnLen = TURN * LOOP_R + EASE;
-export const LOOP = { s0: begin('toronto') + 1690, r: LOOP_R, in0: 0, in1: 0, mid: 0, s1: 0 };
+export const LOOP = { s0: begin('toronto') + 1870, r: LOOP_R, in0: 0, in1: 0, mid: 0, s1: 0 };
 LOOP.in0 = LOOP.s0 + sideLen; LOOP.in1 = LOOP.in0 + turnLen; LOOP.mid = (LOOP.in0 + LOOP.in1) / 2; LOOP.s1 = LOOP.in1 + outLen;
-export const HILL = { s0: begin('montreal') + 960, up: 460, top: 240, down: 460, h: 78, s1: begin('montreal') + 2120 };
+export const HILL = { s0: begin('montreal') + 1020, up: 460, top: 240, down: 460, h: 78, s1: begin('montreal') + 2180 };
+// The road runs straight through a shopping mall on the way to the stadium: six whole 60 m blocks.
+export const MALL = { s0: begin('toronto') + 1380, s1: begin('toronto') + 1740 };
+// Two campuses in Montréal. At Loyola the road runs straight at the tower of the Administration Building, swings to the right
+// in front of it (over `bend` metres, ending 30 m before the front) and goes through the arch beside the chapel.
+export const MCGILL = { s0: begin('montreal') + 300, s1: begin('montreal') + 660 };
+export const LOYOLA = { s0: begin('montreal') + 2640, front: begin('montreal') + 2970, bend: 240, s1: begin('montreal') + 3240 };
+export const inMall = (s) => s >= MALL.s0 && s < MALL.s1;
 export const SCENIC = [{ s0: LOOP.s0 - 20, s1: LOOP.s1 + 20 }, { s0: HILL.s0 - 20, s1: HILL.s1 + 20 }];
+// places a broken bridge must stay away from
+export const NO_BRIDGE = [MALL, MCGILL, LOYOLA, ...SCENIC].sort((a, b) => a.s0 - b.s0);
 export const inScenic = (s, pad = 0) => SCENIC.some((q) => s > q.s0 - pad && s < q.s1 + pad);
 const ease = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * t * (t * (t * 6 - 15) + 10));
 // height of the road above the plain, and its slope
@@ -47,6 +56,8 @@ export const slopeAt = (s) => (s <= HILL.s0 || s >= HILL.s1 ? 0 : (elev(s + 1) -
 // 0 to 1: how much of the wide, cinematic view to use
 export const loopView = (s) => ease((s - LOOP.s0 - 40) / 160) * ease((LOOP.s1 - 40 - s) / 160);
 export const hillView = (s) => ease((s - HILL.s0 - 60) / 260) * ease((HILL.s1 - 60 - s) / 260);
+// clear air on the way to the tower at Loyola and across the field at McGill
+export const clearAir = (s) => Math.max(ease((s - LOYOLA.s0 + 260) / 120) * ease((LOYOLA.front + 40 - s) / 80), 0.8 * ease((s - MCGILL.s0 + 160) / 120) * ease((MCGILL.s0 + 230 - s) / 100));
 // curvature that comes on, holds and goes off smoothly; it turns through k * (length - EASE)
 const hold = (s, a, b, k) => k * ease((s - a) / EASE) * ease((b - s) / EASE);
 
@@ -76,7 +87,7 @@ const X = new Float32Array(N), Z = new Float32Array(N), H = new Float32Array(N),
   const bends = [];
   const nz = ZONES.find((z) => z.id === 'niagara');
   // stretches that random bends must stay away from
-  const mt = begin('montreal'), keep = [[LOOP.s0 - 60, LOOP.s1 + 60], [mt + 610, mt + 900], [HILL.s0 - 30, HILL.s1 + 30]];
+  const mt = begin('montreal'), keep = [[MALL.s0 - 20, MALL.s1 + 70], [LOOP.s0 - 60, LOOP.s1 + 60], [mt + 200, mt + 990], [LOYOLA.s0 - 60, LOYOLA.s1 + 30], [HILL.s0 - 30, HILL.s1 + 30]];
   let s = 320; // downtown start: a straight run past the terminal first
   while (s < TOTAL - 300) {
     const z = zoneAt(s);
@@ -105,6 +116,7 @@ const X = new Float32Array(N), Z = new Float32Array(N), H = new Float32Array(N),
       }
     }
     if (si > LOOP.s0 && si < LOOP.s1) k = hold(si, LOOP.s0, LOOP.in0, 1 / SIDE_R) + hold(si, LOOP.in0, LOOP.in1, -1 / LOOP_R) + hold(si, LOOP.in1, LOOP.s1, 1 / SIDE_R);
+    { const b = LOYOLA.front - 30, a = b - LOYOLA.bend, m = (a + b) / 2; if (si > a && si < b) k = si < m ? hold(si, a, m, -1 / 179) : hold(si, m, b, 1 / 179); }
     if (si > HILL.s0 && si < HILL.s1) k = hold(si, HILL.s0, HILL.s1, 1 / 480);
     K[i] = k; X[i] = x; Z[i] = zz; H[i] = h;
     h += k * STEP;

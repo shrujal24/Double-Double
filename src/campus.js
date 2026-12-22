@@ -8,12 +8,12 @@ import { LITE } from './instancer.js';
 import * as M from './models.js';
 
 const MAROON = '#912338', T0 = ZONES.find((z) => z.id === 'montreal').start;
-export const CAMPUS = [T0 + 640, T0 + 880]; // four whole blocks, on a straight
+export const CAMPUS = [T0 + 720, T0 + 960]; // four whole blocks, on a straight
 export const onCampus = (s) => s >= CAMPUS[0] && s < CAMPUS[1];
-const rand = (seed) => () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+export const rand = (seed) => () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
 
 // ---------- walls: one picture per wall, drawn window by window, plus a glow map for the lit rooms ----------
-function wallMat(cols, rows, cell, { cw = 40, ch = 48, rough = 0.75, metal = 0, env = 1 } = {}) {
+export function wallMat(cols, rows, cell, { cw = 40, ch = 48, rough = 0.75, metal = 0, env = 1 } = {}) {
   const k = LITE ? 0.5 : 1, W = Math.round(cols * cw * k), H = Math.round(rows * ch * k);
   const mk = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'); g.scale(k, k); return [c, g]; };
   const [c, g] = mk(), [e, l] = mk(); l.fillStyle = '#000'; l.fillRect(0, 0, W / k, H / k);
@@ -21,14 +21,14 @@ function wallMat(cols, rows, cell, { cw = 40, ch = 48, rough = 0.75, metal = 0, 
   const tex = (cv) => { const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
   return new THREE.MeshStandardMaterial({ map: tex(c), emissiveMap: tex(e), emissive: '#ffffff', emissiveIntensity: 0.75, roughness: rough, metalness: metal, envMapIntensity: env });
 }
-function wall(g, w, h, mat, x, y, z, ry = 0) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); m.position.set(x, y + h / 2, z); m.rotation.y = ry; g.add(m); return m; }
+export function wall(g, w, h, mat, x, y, z, ry = 0) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); m.position.set(x, y + h / 2, z); m.rotation.y = ry; g.add(m); return m; }
 // the same wall picture on the front and both ends of a block, with a plain back and roof
-function block(g, w, h, d, mat, x, y, z, body, sideMat = mat) {
+export function block(g, w, h, d, mat, x, y, z, body, sideMat = mat) {
   M.box(g, w - 0.1, h, d - 0.1, body, x, y + h / 2, z);
   wall(g, w, h, mat, x, y, z + d / 2);
   for (const s of [-1, 1]) wall(g, d, h, sideMat, x + (s * w) / 2, y, z, (s * Math.PI) / 2);
 }
-const lamp = (r) => ['#ffd58a', '#ffe6b0', '#ffc76b'][(r() * 3) | 0];
+export const lamp = (r) => ['#ffd58a', '#ffe6b0', '#ffc76b'][(r() * 3) | 0];
 const label = (g, text, w, y, z, x = 0, bg = MAROON, fg = '#ffffff', ry = 0) => M.sign(g, [text], bg, fg, w, x, y, z, ry, { w: 1024, h: 128 });
 function shopfront(g, w, h, z, x = 0) { // tall lit glass at street level between columns
   const r = rand(77 + w), m = wallMat(Math.round(w / 3), 1, (c, l, i, j, cw, ch) => {
@@ -58,7 +58,7 @@ export function hallBuilding() { // 12 floors of pale precast concrete panels wi
   for (const x of [-20, -14, 14, 20]) { M.cyl(g, 0.08, 9, '#d8d8d8', x, 4.5, D / 2 + 4.5); M.box(g, 1.5, 3.4, 0.06, x % 20 ? '#d9b45b' : MAROON, x + 0.85, 7, D / 2 + 4.5); }
   return g;
 }
-const curtain = (seed, tints, lit = 0.24) => { const r = rand(seed); return (c, l, x, y, cw, ch) => {
+export const curtain = (seed, tints, lit = 0.24) => { const r = rand(seed); return (c, l, x, y, cw, ch) => {
   const t = tints[(r() * tints.length) | 0]; c.fillStyle = t; c.fillRect(0, 0, cw, ch); c.fillStyle = 'rgba(255,255,255,.16)'; c.fillRect(0, 0, cw, ch * 0.24);
   if (r() < lit) { const q = lamp(r); for (const k of [c, l]) { k.globalAlpha = 0.8; k.fillStyle = q; k.fillRect(1, ch * 0.28, cw - 2, ch * 0.66); k.globalAlpha = 1; k.fillStyle = 'rgba(60,40,20,.55)'; k.fillRect(3 + r() * (cw - 14), ch * 0.68, 9, ch * 0.26); } }
   c.fillStyle = '#d5dade'; c.fillRect(0, 0, 1.6, ch); c.fillRect(0, 0, cw, 2.2); c.fillStyle = '#7d868c'; c.fillRect(0, ch * 0.24, cw, 1.4);
@@ -137,8 +137,8 @@ export function bethuneSquare() { // white statue on a plinth, benches of stone,
 }
 const at = (off, side, set, build) => ['montreal', off, side * (ROAD_HALF + set), build, 1, { faceS: off, view: 900, behind: 120 }];
 export const CAMPUS_LANDMARKS = [
-  at(674, 1, 20.5, hallBuilding), at(744, 1, 20.5, engineeringTower), at(812, 1, 20.5, businessSchool),
-  at(680, -1, 20.5, libraryBuilding), at(731, -1, 18, bethuneSquare), at(796, -1, 44, nunsConvent),
+  at(754, 1, 20.5, hallBuilding), at(824, 1, 20.5, engineeringTower), at(892, 1, 20.5, businessSchool),
+  at(760, -1, 20.5, libraryBuilding), at(811, -1, 18, bethuneSquare), at(876, -1, 44, nunsConvent),
 ];
 // maroon and gold banners on the lamp posts, and the sign over the road
 export function campusBlock(world, c, s0, s1) {

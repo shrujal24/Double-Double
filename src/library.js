@@ -49,6 +49,7 @@ export function libraryJobs() {
   put(later, 'snowbank', () => { const g = new THREE.Group(); for (let i = 0; i < 4; i++) M.sph(g, 1.3 + i * 0.25, '#fbfdff', (i % 2) * 0.5, 0, i * 1.5 - 2.4, { ry: 0.5 + (i % 3) * 0.12 }); return g; }, small, { shadow: false });
   put(core, 'chevronL', () => chevronSign(-1), [[1, Infinity]]); put(core, 'chevronR', () => chevronSign(1), [[1, Infinity]]);
   put(core, 'coffee', () => M.coffeeCup(), [[1, Infinity]]); put(core, 'timbits', () => M.timbits(), [[1, Infinity]]);
+  put(core, 'bolt', () => M.boostBolt(), [[1, Infinity]], { shadow: false });
   put(later, 'hay', () => M.hayBale(), [[1, Infinity]]); put(later, 'couch', () => M.couch(), [[1, Infinity]]); put(later, 'moose', () => M.moose(), [[1, Infinity]]);
   put(later, 'bus:ttc', () => M.bus('#da291c', 'TTC 97', false, 'TTC'), mid);
   for (const n of [['balpost', () => { const g = new THREE.Group(); M.box(g, 0.7, 1.25, 0.7, '#d6ccb4', 0, 0.62, 0); M.box(g, 0.85, 0.14, 0.85, '#d6ccb4', 0, 1.3, 0); M.box(g, 0.12, 0.08, 6, '#1c1f22', 0, 1.05, 3); M.box(g, 0.12, 0.06, 6, '#1c1f22', 0, 0.3, 3); for (let k = 1; k < 10; k++) M.box(g, 0.04, 0.8, 0.04, '#1c1f22', 0, 0.68, k * 0.6); return g; }]]) put(later, n[0], n[1], [[1, 60], [0.5, Infinity]]);
