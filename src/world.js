@@ -669,7 +669,7 @@ export class World {
   updateLandmarks(s) {
     for (const l of this.landmarks) {
       const near = l.s > s - l.behind && l.s < s + l.view;
-      if (near && !l.obj && !l.ready) this.queueLandmark(l, 40);
+      if (near && !l.obj && !l.ready) { this.queueLandmark(l, 30); this.jobs.raise('land:' + l.i, 30); }
       if (l.ready && near !== !!l.obj) { if (near) { l.obj = l.ready; this.scene.add(l.obj); } else { this.scene.remove(l.obj); l.obj = null; } }
       if (l.obj && l.obj.userData.beam) l.obj.userData.beam.rotation.x = Math.sin(this.time * 1.5) * 0.25;
       if (l.obj && l.obj.userData.update && Math.abs(l.s - s) < 900) l.obj.userData.update(this.time);
@@ -691,12 +691,13 @@ export class World {
     }, (o) => { if (o && self.onLandmark) self.onLandmark(o).then(() => { l.ready = o; }); else l.ready = o; });
   }
   // Build one block of every zone and throw it away: draws all the road, wall and shop pictures now, not mid-race.
-  * prewarm(upload) {
+  * prewarm(upload, compile) {
     const tz = ZONES.find((z) => z.id === 'toronto');
-    for (const s of [...ZONES.map((z) => z.start + z.len * 0.5), tz.start + TERM0 + CH, MALL.s0 + 150, DRIVE_THRUS[0], LOOP.mid, HILL.s0 + 580]) {
+    for (const s of [...ZONES.map((z) => z.start + z.len * 0.5), tz.start + TERM0 + CH, tz.start + TERM0, MALL.s0 + 150, LOOP.s0 + 10, LOOP.s1 - 10, DRIVE_THRUS[0], LOOP.mid, HILL.s0 + 580]) {
       const c = yield* this.buildChunk(Math.floor(s / CH));
       const seen = new Set(); c.g.traverse((o) => { if (o.isMesh) for (const k of ['map', 'normalMap', 'emissiveMap', 'alphaMap']) if (o.material[k]) seen.add(o.material[k]); });
       for (const t of seen) if (t.image && (t.image.width || t.image.data)) { upload(t); yield; }
+      compile(c.g); yield; // shaders too: one that is first built mid-race stops the game for a tenth of a second
       c.g.traverse((o) => o.geometry?.dispose()); yield;
     }
   }

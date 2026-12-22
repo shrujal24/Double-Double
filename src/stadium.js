@@ -9,7 +9,7 @@ import * as M from './models.js';
 const C = toWorld(LOOP.mid, LOOP.r, {});       // centre of the turn
 const N = 72, R = 80, WALL = 33;               // bays, radius of the bowl, height of the wall
 const BED = LOOP.r - ROAD_HALF - 24;            // the ring of planted beds
-const SIZE = 0.84;                              // of the bowl on its plaza
+const SIZE = innerHeight > innerWidth ? 1.1 : 0.84; // of the bowl on its plaza; bigger on an upright phone, which sees less to the side
 const PI2 = Math.PI * 2;
 export const facing = (s) => { const p = toWorld(s, 0, {}); return Math.atan2(p.x - C.x, p.z - C.z); }; // direction from the centre to the road at s
 const canvas = (w, h, draw) => { const k = LITE ? 0.5 : 1, c = document.createElement('canvas'); c.width = w * k; c.height = h * k; const g = c.getContext('2d'); g.scale(k, k); draw(g, w, h); return c; };
