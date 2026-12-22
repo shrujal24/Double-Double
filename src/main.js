@@ -4,151 +4,61 @@ import { World } from './world.js';
 import { Entities, inSwarm, SWARMS, DRIVE_THRUS, DT_LEN } from './entities.js';
 import { Flyovers, FLY_LEN, H as FLY_H } from './flyover.js';
 import { Police } from './police.js';
-import { pickupTruck, flagPole } from './models.js';
-import { flagTexture } from './textures.js';
+import { Truck } from './truck.js';
+import { ChaseCamera } from './camera.js';
 import { Audio } from './audio.js';
 import { Leaderboard, cleanName } from './leaderboard.js';
-import { loadAssets, whenLoaded, model, CORE } from './assets.js';
+import { loadAssets, loadEnvironment, whenLoaded, model, CORE, progress, failedCore, retryFailed } from './assets.js';
+import { libraryJobs, buildLibrary } from './library.js';
+import { JobQueue } from './jobs.js';
+import { Instancer, allProtos } from './instancer.js';
+import { animTime } from './surface.js';
+import { Quality } from './quality.js';
+import { Post } from './post.js';
+import { Profiler } from './profiler.js';
 
-// ---------- Quality ----------
 const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
-const small = Math.min(innerWidth, innerHeight) < 600;
-const Q = isTouch || small
-  ? { dpr: Math.min(devicePixelRatio, 1.75), view: 480, entityView: 300, particles: 500, peds: 5, shadows: true, shadowSize: 1024, post: true, samples: 2, labels: false }
-  : { dpr: Math.min(devicePixelRatio, 2), view: 620, entityView: 360, particles: 1200, peds: 9, shadows: true, shadowSize: 2048, post: true, samples: 2, labels: true };
 if (isTouch) document.body.classList.add('touch');
+const $ = (id) => document.getElementById(id);
 
 // ---------- Renderer / scene ----------
-const $ = (id) => document.getElementById(id);
-const renderer = new THREE.WebGLRenderer({ antialias: !Q.post, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Q.dpr);
-renderer.setSize(innerWidth, innerHeight);
-renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
-renderer.shadowMap.enabled = Q.shadows;
-renderer.shadowMap.type = THREE.PCFShadowMap;
+const quality = new Quality(isTouch), Q = quality.q; // Q is updated in place when the graphics mode changes
+const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', depth: false, stencil: false });
+renderer.outputColorSpace = THREE.LinearSRGBColorSpace; // the grading pass does tone mapping and sRGB
+renderer.toneMapping = THREE.NoToneMapping;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
+renderer.info.autoReset = false;
 $('app').appendChild(renderer.domElement);
+const post = new Post(renderer), prof = new Profiler(renderer), jobs = new JobQueue();
 
 const scene = new THREE.Scene();
 scene.fog = new THREE.Fog('#cfe6f0', 90, Q.view * 0.95);
 const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.3, 4000);
-
-const hemi = new THREE.HemisphereLight('#fff5e0', '#6a7a5a', 1.25);
-scene.add(hemi);
+const hemi = new THREE.HemisphereLight('#dfeaf5', '#7d7466', 1);
 const sun = new THREE.DirectionalLight('#fff0d0', 2.2);
-sun.castShadow = Q.shadows;
-sun.shadow.mapSize.set(Q.shadowSize, Q.shadowSize);
-const sc = sun.shadow.camera; sc.left = -60; sc.right = 60; sc.top = 60; sc.bottom = -60; sc.near = 1; sc.far = 300;
-sun.shadow.bias = -0.0005; sun.shadow.intensity = 0.9; sun.shadow.normalBias = 0.04; sun.shadow.radius = 3;
-scene.add(sun, sun.target);
-
+sun.castShadow = true; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.05; sun.shadow.radius = 2.5;
+scene.add(hemi, sun, sun.target);
 const SUN_TINT = { niagara: '#ffe9c9', qew: '#ffe6c4', toronto: '#ffdcae', hwy401: '#ffd9a6', montreal: '#ffc583', prairies: '#ffd08f', calgary: '#fff1e2', rockies: '#fff4e8', vancouver: '#e9eef4' };
+for (const k in SUN_TINT) SUN_TINT[k] = new THREE.Color(SUN_TINT[k]);
 
-// ---------- Post-processing: warm grade, vignette, film grain (the "illustrated" look) ----------
-let rt = null, postScene, postCam, postMat;
-function setupPost() {
-  if (!Q.post) return;
-  const w = Math.floor(innerWidth * renderer.getPixelRatio()), h = Math.floor(innerHeight * renderer.getPixelRatio());
-  if (rt) rt.dispose();
-  rt = new THREE.WebGLRenderTarget(w, h, { samples: Q.samples, type: THREE.HalfFloatType });
-  rt.texture.colorSpace = THREE.LinearSRGBColorSpace;
-  if (!postMat) {
-    postMat = new THREE.ShaderMaterial({
-      uniforms: { tDiffuse: { value: null }, time: { value: 0 }, boost: { value: 0 }, res: { value: new THREE.Vector2(w, h) }, warm: { value: 1 } },
-      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
-      fragmentShader: `
-        uniform sampler2D tDiffuse; uniform float time; uniform float boost; uniform vec2 res; uniform float warm; varying vec2 vUv;
-        float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.5453); }
-        vec3 aces(vec3 x){ return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14),0.0,1.0); }
-        void main(){
-          vec2 uv = vUv;
-          vec2 c = uv - 0.5;
-          // radial speed blur when boosting
-          vec3 col = vec3(0.0);
-          float n = boost > 0.01 ? 6.0 : 1.0;
-          for (float i = 0.0; i < 6.0; i++) { if (i >= n) break; col += texture2D(tDiffuse, uv - c * i * 0.012 * boost).rgb; }
-          col /= n;
-          col = aces(col * 1.22);
-          // painterly grade: lift shadows toward teal, warm highlights, gentle saturation
-          float l = dot(col, vec3(0.299,0.587,0.114));
-          col = mix(vec3(l), col, 1.28);
-          col = mix(col, col * col * (3.0 - 2.0 * col), 0.38);   // filmic contrast curve
-          col += vec3(0.035, 0.02, -0.01) * warm * smoothstep(0.4, 1.0, l);
-          col = mix(col, col * vec3(0.92, 1.0, 1.05) + vec3(0.0, 0.015, 0.03), (1.0 - l) * 0.2);
-          // vignette
-          col *= 1.0 - dot(c, c) * 0.55;
-          // paper/film grain
-          float g = hash(uv * res + fract(time) * 100.0) - 0.5;
-          col += g * 0.07;   // film grain over the whole frame
-          gl_FragColor = vec4(pow(clamp(col,0.0,1.0), vec3(1.0/2.2)), 1.0);
-        }`,
-      depthTest: false, depthWrite: false,
-    });
-    postScene = new THREE.Scene();
-    postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-    const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), postMat);
-    q.frustumCulled = false;
-    postScene.add(q);
-  }
-  postMat.uniforms.res.value.set(w, h);
+function applyQuality() {
+  const d = Q.shadowDist, sc = sun.shadow.camera; sc.left = -d; sc.right = d; sc.top = d; sc.bottom = -d; sc.near = 1; sc.far = 260; sc.updateProjectionMatrix();
+  if (sun.shadow.mapSize.x !== Q.shadowSize) { sun.shadow.mapSize.set(Q.shadowSize, Q.shadowSize); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
+  scene.fog.far = Q.view * 0.95;
+  resize(); if (world) world.dirty = true;
 }
-setupPost();
-if (Q.post) renderer.toneMapping = THREE.NoToneMapping; // tone mapping happens in the post shader
-
-function render(boostAmt) {
-  if (Q.post) {
-    renderer.setRenderTarget(rt);
-    renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
-    renderer.render(scene, camera);
-    renderer.setRenderTarget(null);
-    postMat.uniforms.tDiffuse.value = rt.texture;
-    postMat.uniforms.time.value = performance.now() / 1000;
-    postMat.uniforms.boost.value = boostAmt;
-    renderer.render(postScene, postCam);
-  } else renderer.render(scene, camera);
-}
+quality.onChange(() => applyQuality());
 
 // ---------- Game objects ----------
-loadAssets(renderer, scene, Q);
-const world = new World(scene, Q);
+let world = null; world = new World(scene, Q, jobs);
+const dyn = new Instancer(scene);      // everything that moves
 const ents = new Entities(scene, Q);
 const fly = new Flyovers(scene);
 const police = new Police(scene);
 const audio = new Audio();
 const lb = new Leaderboard();
-const truck = pickupTruck('#c8102e');
-truck.traverse((o) => { if (o.isMesh) o.castShadow = true; });
-// a Canadian flag on a short mast at the back of the bed, streaming behind the truck
-const truckFlag = flagPole('canada', 2.4);
-truckFlag.scale.setScalar(0.36);
-truckFlag.rotation.y = Math.PI / 2 - 0.75;
-truckFlag.position.set(-0.85, 1.45, -2.3);
-(truck.userData.body || truck).add(truckFlag);
-{ // Canadian flag decal across the tailgate
-  const tg = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.45), new THREE.MeshLambertMaterial({ map: flagTexture('canada') }));
-  tg.position.set(0, 1.18, -2.58); tg.rotation.y = Math.PI; (truck.userData.body || truck).add(tg);
-}
-truck.scale.setScalar(1.0);
-// swap in the detailed Blender truck once it has loaded (wheels spin separately)
-// once the start's models are in, rebuild the street (only on the menu, never mid-race) so the first blocks use them
-whenLoaded(CORE, () => { if (G.state === 'menu') world.reset(); else world.refreshAhead(); });
-whenLoaded(['truck', 'truck_wheel'], () => {
-  const body = truck.userData.body;
-  for (const c of [...truck.children]) if (c !== body) truck.remove(c);
-  for (const c of [...body.children]) if (c !== truckFlag) body.remove(c);
-  body.add(model('truck'));
-  truckFlag.position.set(-0.92, 1.42, 2.3 * -1);
-  const wheels = [];
-  for (const x of [-0.98, 0.98]) for (const z of [1.6, -1.6]) {
-    const w = new THREE.Group(); w.position.set(x, 0.5, z);
-    const m = model('truck_wheel'); if (x < 0) m.rotation.y = Math.PI; w.add(m);
-    truck.add(w); wheels.push(w);
-  }
-  truck.userData.wheels = wheels;
-  truck.traverse((o) => { if (o.isMesh) o.castShadow = true; });
-});
-scene.add(truck);
+const truck = new Truck();
+scene.add(truck.root);
 
 const P = { s: START_S - 8, d: LANES[0], v: 0, vd: 0, y: 0, vy: 0, air: false, len: 5.2, wid: 2.2, boost: 0.6, boosting: false, grip: 1, iceT: 0, hitCooldown: 0, shake: 0, bump: 0 };
 const G = { state: 'menu', time: 0, raceTime: 0, countdown: 0, knocks: 0, knockPts: 0, pickupPts: 0, combo: 0, comboT: 0, bestCombo: 0, zone: null, finished: false, finishTime: 0, place: 1, results: null, autoGas: isTouch };
@@ -275,7 +185,7 @@ function drawSpeedo(kmh, boosting) {
 
 // ---------- Race flow ----------
 function resetRace() {
-  world.reset(); ents.reset(); fly.reset(); police.reset();
+  world.reset(0); ents.reset(); fly.reset(); police.reset();
   G.nextFly = 12; G.flyWarn = null; G.swarmShown = null; G.dtUsed = new Set();
   Object.assign(P, { s: START_S - 8, d: LANES[0], v: 0, vd: 0, y: 0, vy: 0, air: false, boost: 0.6, boosting: false, grip: 1, iceT: 0, hitCooldown: 0, shake: 0, bump: 0 });
   Object.assign(G, { time: 0, raceTime: 0, knocks: 0, knockPts: 0, pickupPts: 0, combo: 0, comboT: 0, bestCombo: 0, zone: null, finished: false, finishTime: 0, place: 8 });
@@ -285,7 +195,7 @@ function resetRace() {
 function startRace() {
   audio.init();
   if (isTouch && fsOK && !document.fullscreenElement) goFull(); // phones: full screen, locked sideways
-  setTimeout(resize, 400); $('rotate').classList.add('hidden');
+  setTimeout(resize, 400);
   resetRace();
   showScreen(null);
   $('hud').classList.remove('hidden');
@@ -297,9 +207,9 @@ function startRace() {
 
 function quietLoops() { audio.sirenLoop(0, 0); audio.chopper(0); }
 function pause() { if (G.state !== 'race' && G.state !== 'countdown') return; quietLoops(); G.prevState = G.state; G.state = 'paused'; syncToggles(); showScreen('pause'); }
-function resume() { if (G.state !== 'paused') return; G.state = G.prevState || 'race'; showScreen(null); last = performance.now(); }
+function resume() { if (G.state !== 'paused') return; G.state = G.prevState || 'race'; showScreen(null); last = performance.now(); acc = 0; }
 function toMenu() {
-  quietLoops(); G.state = 'menu'; showScreen('title'); resize();
+  quietLoops(); G.state = 'menu'; showScreen('title');
   $('hud').classList.add('hidden'); $('touch').classList.add('hidden'); $('countdown').classList.add('hidden');
   resetRace(); snapCamera();
 }
@@ -590,21 +500,10 @@ function updateRivals(dt) {
       if (e.heavy && !e.hit && Math.abs(e.s - r.s) < (e.len + 4.3) / 2 && Math.abs(e.d - r.d) < (e.wid + 2) / 2) { r.v *= 0.5; r.targetD = LANES[(Math.random() * 4) | 0]; }
     }
     if (!r.done && r.s >= FINISH_S) { r.done = true; r.finishTime = G.raceTime; }
-    placeCar(r.obj, r.s, r.d, r.v, (r.targetD - r.d) * 0.6, dt, fly.arcY(r.s));
   }
 }
 
 const _w = {};
-function placeCar(obj, s, d, v, vd, dt, bump = 0) {
-  toWorld(s, d, _w);
-  obj.position.set(_w.x, bump, _w.z);
-  const yaw = _w.h - Math.atan2(vd, Math.max(v, 6));
-  obj.rotation.y = yaw;
-  const body = obj.userData.body;
-  if (body) { body.rotation.z += ((-vd / 12) * 0.12 - body.rotation.z) * Math.min(1, dt * 8); }
-  for (const w of obj.userData.wheels || []) w.rotation.x += v * dt / 0.45;
-}
-
 // ---------- Events from collisions ----------
 function handleEvents(events) {
   for (const ev of events) {
@@ -648,7 +547,7 @@ function handleEvents(events) {
     } else if (ev.type === 'copDown') {
       G.knockPts += 1000; popup('COP FELL IN THE GAP! +1000', 'good');
     } else if (ev.type === 'copYeet') {
-      ents.launchObj(ev.obj, ev.s, ev.d, ev.v, P.d);
+      ents.throwHandle(ev.h, ev.s, ev.d, ev.v, P.d);
       G.knockPts += 1500; P.v *= 0.85; P.shake = 0.5; audio.crash(); popup('COP YEET! +1500', 'cop');
     } else if (ev.type === 'busted') {
       const fine = Math.min(G.knockPts, 1000 + Math.round(G.knockPts * 0.1));
@@ -698,169 +597,210 @@ function updateWanted(dt) {
 }
 
 // ---------- Camera ----------
-const camPos = new THREE.Vector3(), camLook = new THREE.Vector3();
-function cameraTarget(out, look) {
-  toWorld(P.s, P.d, _w);
-  const fx = Math.sin(_w.h), fz = Math.cos(_w.h);
-  // close chase cam: stays tight behind the truck even at top speed
-  // closer chase cam (Dec 22): still high enough to read the road ahead; pulled back on narrow portrait phones
-  const pt = innerHeight > innerWidth ? 1.25 : 1; // portrait is narrow: pull back so the road fits
-  const back = (5.9 + P.v * 0.01) * pt, up = (3.25 + P.v * 0.004) * pt;
-  out.set(_w.x - fx * back, up + P.y * 0.9, _w.z - fz * back);
-  const ahead = toWorld(P.s + 18, P.d * 0.75);
-  look.set(ahead.x, 0.9 + P.y * 0.8, ahead.z);
+const chase = new ChaseCamera(camera);
+const R = { s: 0, d: 0, y: 0 };                 // where things are drawn: between the last two simulation steps
+const prev = { s: 0, d: 0, y: 0 };
+function snapCamera() { R.s = prev.s = P.s; R.d = prev.d = P.d; R.y = prev.y = P.y; chase.snap(R, P); }
+
+// ---------- Simulation: fixed 60 steps a second on every device ----------
+const STEP = 1 / 60, MAX_STEPS = 5;
+const events = [];
+let inp = { steer: 0 };
+function simulate(dt) {
+  prev.s = P.s; prev.d = P.d; prev.y = P.y;
+  G.time += dt;
+  if (G.state === 'countdown') countdown(dt);
+  if (G.state === 'race' && !G.finished) G.raceTime += dt;
+  P.braking = !!inp.brake && P.v > 1;
+  updatePlayer(dt, inp);
+  updateRivals(dt);
+  events.length = 0;
+  prof.begin('hits'); ents.step(dt, P, G.time, events, fly); prof.end('hits');
+  fly.update(P, events, G.time);
+  if (G.state === 'race') {
+    police.update(dt, P, V_MAX, fly, events, G.time); scheduleFlyover();
+    handleEvents(events);
+    // Tim's drive-thru: roll under the canopy in the right lane for a full boost
+    for (const t of DRIVE_THRUS) if (P.s > t && P.s < t + DT_LEN && Math.abs(P.d - LANES[3]) < 2.4 && !G.dtUsed.has(t) && P.y < 1) {
+      G.dtUsed.add(t); P.boost = 1; G.pickupPts += 500; audio.pickup(); popup("TIM'S DRIVE-THRU! FULL BOOST +500", 'good');
+    }
+  }
+  G.comboT -= dt;
+  if (G.comboT <= 0 && G.combo) { G.combo = 0; hud.combo.classList.remove('show'); }
+  if (!G.finished && P.s >= FINISH_S && G.state === 'race') finishRace();
+  if (Math.abs(P.s - prev.s) > 6) { prev.s = P.s; prev.y = P.y; } // teleported (fell in the gap): do not smear
 }
-const _cp = new THREE.Vector3(), _cl = new THREE.Vector3();
-function snapCamera() { cameraTarget(camPos, camLook); camera.position.copy(camPos); camera.lookAt(camLook); }
+function countdown(dt) {
+  const before = Math.ceil(G.countdown - 0.6); G.countdown -= dt;
+  const n = Math.ceil(G.countdown - 0.6), cd = $('countdown');
+  if (n !== before || !cd.firstChild) { cd.classList.remove('hidden'); cd.innerHTML = `<span>${n > 0 ? n : 'GO!'}</span>`; audio.beep(n <= 0); }
+  if (G.countdown <= 0) { G.state = 'race'; cd.classList.add('hidden'); }
+}
 
 // ---------- Main loop ----------
-let last = performance.now();
-let attractT = 0;
+let last = performance.now(), acc = 0, attractT = 0, frameNo = 0, needPausedFrame = true, contextLost = false, booted = false;
+const _sf = {}, _sunDir = new THREE.Vector3(), _view = new THREE.Vector3();
 function loop(now) {
   requestAnimationFrame(loop);
-  let dt = Math.min(0.05, (now - last) / 1000);
-  last = now;
-  adaptQuality(dt);
-  if (G.state === 'paused') { render(0); return; }
-  G.time += dt;
-
-  const inp = input();
-  if (G.state === 'countdown') {
-    const prev = Math.ceil(G.countdown - 0.6);
-    G.countdown -= dt;
-    const n = Math.ceil(G.countdown - 0.6);
-    const cd = $('countdown');
-    cd.classList.remove('hidden');
-    if (n !== prev || !cd.firstChild) {
-      cd.innerHTML = `<span>${n > 0 ? n : 'GO!'}</span>`;
-      audio.beep(n <= 0);
-    }
-    if (G.countdown <= 0) { G.state = 'race'; cd.classList.add('hidden'); }
+  const real = Math.max(0, (now - last) / 1000); last = now;
+  if (contextLost || !booted) return;
+  if (G.state === 'paused' || document.hidden) { if (needPausedFrame) { needPausedFrame = false; draw(0, 0); } acc = 0; return; } // nothing moves: no work
+  needPausedFrame = true;
+  renderer.info.reset(); prof.begin('frame');
+  const dt = Math.min(real, 0.1), driving = G.state !== 'menu';
+  if (driving) {
+    prof.begin('sim'); inp = input(); acc += dt; let n = 0;
+    while (acc >= STEP && n < MAX_STEPS) { simulate(STEP); acc -= STEP; n++; }
+    if (acc >= STEP) acc = 0; // a very slow frame: let time slip instead of piling up work
+    prof.end('sim');
   }
-
-  if (G.state === 'race' || G.state === 'results' || G.state === 'countdown') {
-    if (G.state === 'race' && !G.finished) G.raceTime += dt;
-    updatePlayer(dt, inp);
-    updateRivals(dt);
-    const events = [];
-    ents.update(dt, P, G.time, events, fly);
-    fly.update(P, events, G.time);
-    if (G.state === 'race') { police.update(dt, P, V_MAX, fly, events, G.time); scheduleFlyover(); }
-    if (G.state === 'race') handleEvents(events);
-    updateWanted(dt);
-    // Tim's drive-thru: roll under the canopy in the right lane for a full boost
-    if (G.state === 'race') for (const t of DRIVE_THRUS) {
-      if (P.s > t && P.s < t + DT_LEN && Math.abs(P.d - LANES[3]) < 2.4 && !G.dtUsed.has(t) && P.y < 1) {
-        G.dtUsed.add(t); P.boost = 1; G.pickupPts += 500; audio.pickup();
-        popup("TIM'S DRIVE-THRU! FULL BOOST +500", 'good');
-      }
-    }
-    G.comboT -= dt;
-    if (G.comboT <= 0 && G.combo) { G.combo = 0; hud.combo.classList.remove('show'); }
-    if (!G.finished && P.s >= FINISH_S && G.state === 'race') finishRace();
-
-    // zone changes
-    const z = zoneAt(P.s);
-    if (z !== G.zone) {
-      G.zone = z;
-      if (z.city) showBanner(z.welcome, z.sub); else showChip(z.road);
-    }
-    // HUD
-    const place = 1 + ents.rivals.filter((r) => (r.done && !G.finished) || r.s > P.s).length;
-    if (!G.finished) G.place = place;
-    hud.place.textContent = G.finished ? G.place : place;
-    hud.timer.textContent = fmt(G.raceTime);
-    hud.score.textContent = `${(G.knockPts + G.pickupPts).toLocaleString()} pts`;
-    hud.boostFill.style.width = `${P.boost * 100}%`;
-    hud.boostWrap.classList.toggle('on', P.boosting);
-    if (G.raceTime > 12) hud.hint.style.opacity = 0;
-    if ((G.time * 10 | 0) % 2 === 0) drawMinimap();
-    drawSpeedo(P.v * 2.35, P.boosting);
-    const slip = P.iceT > 0 ? 0.9 : Math.max(0, Math.abs(P.vd) / 10 - 0.55) * (P.v / V_MAX) * 2;
-    audio.engine(Math.min(1, P.v / V_BOOST), P.boosting, true, slip);
-    const fallsS = ZONES[0].start + 480;
-    audio.ambience(z.id, dt, { falls: Math.max(0, 1 - Math.abs(P.s - fallsS) / 600) });
-    audio.music(z.id, true);
-
-    placeCar(truck, P.s, P.d, P.v, P.vd, dt, P.y + Math.sin(G.time * 40) * 0.05 * P.bump);
-    // nose follows the ramp, and tips with the jump arc
-    const pitch = P.air ? Math.atan2(P.vy, Math.max(P.v, 8)) : Math.atan(fly.at(P.s)?.k || 0);
-    truck.rotation.order = 'YXZ'; truck.rotation.x += (-pitch - truck.rotation.x) * Math.min(1, dt * 10);
-    truckFlag.userData.update(G.time * (1 + P.v / 30));
-    if (P.iceT > 0) truck.rotation.y += Math.sin(G.time * 9) * 0.12;
-
-    cameraTarget(_cp, _cl);
-    camPos.lerp(_cp, Math.min(1, dt * 14));
-    camLook.lerp(_cl, Math.min(1, dt * 14));
-    camera.position.copy(camPos);
-    if (P.shake > 0) camera.position.add(new THREE.Vector3((Math.random() - 0.5) * P.shake, (Math.random() - 0.5) * P.shake, (Math.random() - 0.5) * P.shake));
-    camera.lookAt(camLook);
-    const fov = 60 + (P.boosting ? 6 : 0) + (P.v / V_BOOST) * 3;
-    camera.fov += (fov - camera.fov) * Math.min(1, dt * 4); camera.updateProjectionMatrix();
-  } else {
-    // menu attract mode: slow orbit around the truck at the start line under the CN Tower
-    audio.engine(0, false, false);
-    attractT += dt;
-    placeCar(truck, P.s, P.d, 0, 0, dt);
-    truckFlag.userData.update(G.time);
-    for (const r of ents.rivals) placeCar(r.obj, r.s, r.d, 0, 0, dt);
-    toWorld(P.s, P.d, _w);
-    const a = attractT * 0.15 + 2.2;
-    const rad = 14 * Math.max(1, (innerHeight / innerWidth) * 1.4);
-    camera.position.set(_w.x + Math.cos(a) * rad, 5 + Math.sin(attractT * 0.3) * 1.2, _w.z + Math.sin(a) * rad);
-    camera.lookAt(_w.x, 1.8, _w.z + 4);
-    camera.fov = 55; camera.updateProjectionMatrix();
-  }
-
-  // light follows the car so shadows stay crisp nearby
-  toWorld(P.s, P.d, _w);
-  // low golden-hour sun ahead-left of the road, so tree shadows stripe across the asphalt
-  const _sf = toWorld(P.s + 45, P.d - 42);
-  sun.position.set(_sf.x, 62, _sf.z);
-  sun.target.position.set(_w.x, 0, _w.z);
-  sun.color.set(SUN_TINT[zoneAt(P.s).id] || '#ffe6c4');
-  world.update(dt, P.s, camera);
-  hemi.intensity = 0.42 * world.env.light;
-  sun.intensity = 3.4 * world.env.light;
-  if (Q.post) postMat.uniforms.warm.value = world.env.light;
-  render(P.boosting ? 1 : 0);
+  draw(dt, driving ? acc / STEP : 1);
+  prof.begin('stream'); jobs.run(real > 0.02 ? 1.5 : 3); prof.end('stream'); // build upcoming streets with the time left over
+  prof.end('frame');
+  quality.frame(real);
+  const I = renderer.info;
+  prof.frame(real * 1000, { s: P.s, calls: I.render.calls, tris: I.render.triangles, geometries: I.memory.geometries, textures: I.memory.textures, programs: I.programs.length, tier: quality.tier, scale: quality.scale, instances: world.statics.shown + dyn.shown, jobs: jobs.jobs.length, worst: jobs.worstStep });
 }
 
-// ---------- Adaptive quality: keep the frame rate smooth on any machine ----------
-// Measures the real frame time and steps the render resolution (and shadow refresh) down when the
-// GPU can't keep up, then back up when there is headroom.
-let frameEma = 1 / 60, adaptT = 0, dprNow = Q.dpr, frameNo = 0;
-function adaptQuality(dt) {
-  frameEma += (dt - frameEma) * 0.05;
-  frameNo++;
-  // the sun's shadow map is redrawn every other frame when the frame rate drops
-  renderer.shadowMap.autoUpdate = frameEma < 1 / 50 || frameNo % 2 === 0;
-  if ((adaptT += dt) < 1.5) return;
-  adaptT = 0;
-  let next = dprNow;
-  if (frameEma > 1 / 48 && dprNow > 0.75) next = Math.max(0.75, dprNow - 0.25);
-  else if (frameEma < 1 / 58 && dprNow < Q.dpr) next = Math.min(Q.dpr, dprNow + 0.25);
-  if (next !== dprNow) { dprNow = next; renderer.setPixelRatio(dprNow); resize(); }
+function draw(dt, alpha) {
+  const driving = G.state !== 'menu', back = driving ? (1 - alpha) * STEP : 0;
+  animTime.value = G.time - back; frameNo++;
+  if (driving) {
+    R.s = prev.s + (P.s - prev.s) * alpha; R.d = prev.d + (P.d - prev.d) * alpha; R.y = prev.y + (P.y - prev.y) * alpha;
+    truck.update(dt, R, P, P.air ? 0 : fly.at(P.s)?.k, G.time - back);
+    chase.update(dt, R, P, V_BOOST);
+    if (dt) { hudFrame(dt); }
+  } else {
+    // menu: slow orbit around the truck at the start line
+    attractT += dt; G.time += dt; R.s = P.s; R.d = P.d; R.y = 0;
+    audio.engine(0, false, false);
+    truck.update(dt, R, P, 0, attractT);
+    toWorld(P.s, P.d, _w);
+    const a = attractT * 0.15 + 2.2, rad = 14 * Math.max(1, (innerHeight / innerWidth) * 1.4);
+    camera.position.set(_w.x + Math.cos(a) * rad, 5 + Math.sin(attractT * 0.3) * 1.2, _w.z + Math.sin(a) * rad); camera.lookAt(_w.x, 1.8, _w.z + 4);
+    if (camera.fov !== 55) { camera.fov = 55; camera.updateProjectionMatrix(); }
+  }
+  prof.begin('world');
+  // the sun follows the truck; it moves in whole shadow-map pixels so shadow edges do not crawl
+  const zone = zoneAt(R.s), ahead = Q.shadowDist * 0.55;
+  toWorld(R.s + ahead, R.d * 0.5, _w); toWorld(R.s + 45, R.d - 42, _sf); toWorld(R.s, R.d, _view);
+  _sunDir.set(_sf.x - _view.x, 62, _sf.z - _view.z).normalize();
+  const texel = (Q.shadowDist * 2) / Q.shadowSize * 4;
+  sun.target.position.set(Math.round(_w.x / texel) * texel, 0, Math.round(_w.z / texel) * texel); sun.position.copy(sun.target.position).addScaledVector(_sunDir, 120);
+  sun.color.lerp(SUN_TINT[zone.id], dt ? Math.min(1, dt * 0.8) : 1);
+  world.update(dt, R.s, camera, driving ? P.v : 0);
+  hemi.intensity = 0.42 * world.env.light; sun.intensity = 3.4 * world.env.light;
+  camera.updateMatrixWorld();
+  dyn.begin();
+  world.refresh(camera, Q, dyn);
+  const cx = camera.position.x, cz = camera.position.z;
+  ents.draw(back, P, G.time - back, fly, cx, cz, Q, dyn);
+  police.draw(back, dt, cx, cz, Q, dyn);
+  dyn.commit();
+  prof.end('world');
+  if (frameNo % Q.shadowEvery === 0) renderer.shadowMap.needsUpdate = true;
+  prof.begin('render'); prof.gpuBegin();
+  post.render(scene, camera, quality.scale, { time: G.time, boost: P.boosting && !chase.reduced ? 1 : 0, warm: Math.min(1, world.env.light) });
+  prof.gpuEnd(); prof.end('render');
+}
+
+// ---------- HUD: the page is only touched when a value on it has changed ----------
+const shown = {};
+function put(key, value, apply) { if (shown[key] !== value) { shown[key] = value; apply(value); } }
+let hudT = 0;
+function hudFrame(dt) {
+  const z = zoneAt(P.s);
+  if (z !== G.zone) { G.zone = z; if (z.city) showBanner(z.welcome, z.sub); else showChip(z.road); }
+  put('time', fmt(G.raceTime), (v) => { hud.timer.textContent = v; });
+  put('score', G.knockPts + G.pickupPts, (v) => { hud.score.textContent = `${v.toLocaleString()} pts`; });
+  put('boost', Math.round(P.boost * 100), (v) => { hud.boostFill.style.transform = `scaleX(${v / 100})`; });
+  put('boosting', P.boosting, (v) => hud.boostWrap.classList.toggle('on', v));
+  put('hint', G.raceTime > 12, (v) => { hud.hint.style.opacity = v ? 0 : 1; });
+  put('speed', Math.round(P.v * 2.35), (v) => drawSpeedo(v, P.boosting));
+  if ((hudT += dt) > 0.25) { hudT = 0; drawMinimap(); }
+  updateWanted(dt);
+  const slip = P.iceT > 0 ? 0.9 : Math.max(0, Math.abs(P.vd) / 10 - 0.55) * (P.v / V_MAX) * 2;
+  audio.engine(Math.min(1, P.v / V_BOOST), P.boosting, true, slip);
+  audio.ambience(z.id, dt, { falls: Math.max(0, 1 - Math.abs(P.s - ZONES.find((q) => q.id === 'niagara').start - 980) / 600) });
+  audio.music(z.id, true);
 }
 
 // ---------- Resize ----------
 function resize() {
-  renderer.setSize(innerWidth, innerHeight);
-  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
-  setupPost();
-  const portrait = isTouch && innerHeight > innerWidth;
-  // portrait still plays; the sideways tip only shows on the title screen
-  $('rotate').classList.add('hidden'); // portrait plays fine now, so no rotate nag
+  const w = innerWidth, h = innerHeight, dpr = Math.min(devicePixelRatio || 1, Q.dpr);
+  renderer.setPixelRatio(dpr); renderer.setSize(w, h);
+  camera.aspect = w / h; camera.updateProjectionMatrix();
+  post.configure(renderer.domElement.width, renderer.domElement.height, Q);
+  needPausedFrame = true;
 }
-addEventListener('resize', resize);
-resize();
+let resizeT = 0; addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(resize, 120); });
 
-// ---------- Boot ----------
-resetRace();
-snapCamera();
-requestAnimationFrame((t) => { last = t; loop(t); });
-setTimeout(() => { $('loading').style.opacity = 0; setTimeout(() => $('loading').remove(), 500); }, 300);
+// the graphics driver can take the 3D context away (phone calls, tab switching): pause, then carry on when it is back
+renderer.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); contextLost = true; pause(); });
+renderer.domElement.addEventListener('webglcontextrestored', () => { contextLost = false; loadEnvironment(renderer, scene, ENV_URL).catch(() => {}); world.dirty = true; needPausedFrame = true; });
+
+// ---------- Boot: load the start, prepare it in slices, warm up the graphics card, then show the menu ----------
+const ENV_URL = 'assets/hdri/kloofendal_48d_partly_cloudy_puresky_1k.hdr';
+const nextTick = () => new Promise((r) => setTimeout(r));
+async function warmUp() {
+  // every material and every instanced variant is compiled now, off-screen, instead of on first sight
+  const warm = new THREE.Group(); scene.add(warm);
+  for (const p of allProtos()) p.levels[0].parts.forEach((part) => {
+    if (part.warm) return; part.warm = true;
+    const geo = part.geo.clone(); if (p.anim) geo.setAttribute('aAnim', new THREE.InstancedBufferAttribute(new Float32Array(2), 2));
+    const m = new THREE.InstancedMesh(geo, part.mat, 1); if (part.mat.customProgramCacheKey().startsWith('surface')) m.setColorAt(0, new THREE.Color(1, 1, 1));
+    m.setMatrixAt(0, new THREE.Matrix4().makeTranslation(camera.position.x, -500, camera.position.z)); m.frustumCulled = false; m.receiveShadow = true; m.castShadow = p.shadow && !part.noShadow; if (part.depth) m.customDepthMaterial = part.depth;
+    warm.add(m);
+  });
+  const all = []; scene.traverse((o) => { if (!o.visible && o !== world.weather.mesh) return; all.push(o); });
+  world.weather.mesh.visible = true;
+  try { await renderer.compileAsync(scene, camera); } catch { /* falls back to compiling when first drawn */ }
+  world.weather.mesh.visible = false;
+  return () => { scene.remove(warm); for (const m of warm.children) { m.geometry.dispose(); m.dispose(); } };
+}
+async function boot() {
+  const lib = libraryJobs(), stops = ['Toronto', 'Niagara Falls', 'Ottawa', 'Québec', 'Montréal', 'Calgary', 'Vancouver'];
+  // real progress drives the truck across the country: Toronto at 0 %, Vancouver at 100 %
+  const show = (p) => {
+    const trip = $('loadTrip'); p = Math.min(1, p);
+    $('loadBar').style.transform = `translateX(${(p - 1) * 100}%)`; $('loadPct').textContent = `${Math.round(p * 100)}%`;
+    $('loadLabel').textContent = `Loading · ${stops[Math.min(stops.length - 1, Math.floor(p * stops.length))]}`;
+    trip.style.transform = `translateX(${-p * Math.max(0, trip.offsetWidth - innerWidth - trip.offsetHeight * 0.35)}px)`;
+  };
+  applyQuality();
+  let env = false; loadEnvironment(renderer, scene, ENV_URL).then(() => { env = true; }, () => { env = true; });
+  loadAssets(renderer, scene, jobs).then(() => jobs.add('library', 4, () => buildLibrary(lib.core), () => { libDone = true; }));
+  let libDone = false, asked = false;
+  resetRace(false);
+  for (;;) {
+    jobs.run(10); await nextTick();
+    const got = CORE.filter((n) => hasModelOrFailed(n)).length, bad = failedCore();
+    const p = got / CORE.length * 0.7 + (libDone ? 0.15 : 0) + (env ? 0.05 : 0);
+    show(p);
+    if (bad.length && got === CORE.length) { if (!asked) { asked = true; $('loading').classList.add('error'); $('retryBtn').onclick = () => { asked = false; $('loading').classList.remove('error'); retryFailed(); }; $('skipBtn').onclick = () => { skip = true; }; } if (!skip) continue; }
+    if (got === CORE.length && libDone && env) break;
+  }
+  world.reset(0); world.request(P.s); snapCamera();
+  while (!world.ready(P.s, 7)) { world.request(P.s); jobs.run(12); await nextTick(); }
+  show(0.97);
+  const done = await warmUp();
+  booted = true; last = performance.now();
+  // draw a few real frames behind the loading screen: uploads everything and measures this device
+  const gl = renderer.getContext(), px = new Uint8Array(4); let best = 1e9;
+  for (let i = 0; i < 6; i++) { const t = performance.now(); draw(1 / 60, 1); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); best = Math.min(best, performance.now() - t); await nextTick(); }
+  done(); quality.assess(best); show(1);
+  const l = $('loading'); l.style.opacity = 0; setTimeout(() => l.remove(), 450);
+  document.body.classList.add('ready');
+  // the rest of Canada is prepared while the menu is up and in spare moments of the first minutes
+  jobs.add('library2', 50, () => buildLibrary(lib.later), () => jobs.add('warm2', 90, function* () { const end = warmUp(); yield; end.then((f) => f()); }));
+  world.prebuildLandmarks();
+}
+let skip = false;
+const hasModelOrFailed = (n) => !!model0(n) || failedCore().includes(n);
+import { hasModel as model0 } from './assets.js';
 syncToggles();
+requestAnimationFrame(loop);
+boot().catch((e) => { console.error(e); $('loading').classList.add('error'); $('retryBtn').onclick = () => location.reload(); });
 
 // debugging / testing hook
-window.__ddd = { G, P, ents, world, fly, police, startRace, finishRace, Q, camera, truck, sun, renderer };
+window.__ddd = { G, P, R, ents, world, fly, police, startRace, finishRace, Q, quality, camera, truck, sun, hemi, scene, renderer, jobs, prof, post, dyn, chase, draw, warmUp };

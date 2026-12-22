@@ -4,6 +4,9 @@
 import { toWorld, LANES, ROAD_HALF } from './track.js';
 import * as THREE from 'three';
 import * as M from './models.js';
+import { getProto, makeHandle } from './instancer.js';
+import { setYaw } from './matrix.js';
+import { blink } from './surface.js';
 
 // 5-star police helicopter with a searchlight
 function buildHeli() {
@@ -30,7 +33,7 @@ function buildHeli() {
   spot.rotation.x = -Math.PI / 2;
   return { g, rotor, tail, beam, spot };
 }
-const _up = new THREE.Vector3(0, 1, 0), _dir = new THREE.Vector3();
+const _w = {}, _up = new THREE.Vector3(0, 1, 0), _dir = new THREE.Vector3();
 
 const STAR_AT = [1, 4, 8, 13, 20];
 const HEAT = { cyclist: 1, courier: 1, moped: 1, dcar: 1.5, streetcar: 2, ctrain: 2, plow: 1.5, police: 3 };
@@ -38,7 +41,6 @@ const HEAT = { cyclist: 1, courier: 1, moped: 1, dcar: 1.5, streetcar: 2, ctrain
 export class Police {
   constructor(scene) { this.scene = scene; this.cops = []; this.reset(); }
   reset() {
-    for (const c of this.cops || []) this.scene.remove(c.obj);
     this.removeHeli();
     this.cops = []; this.heat = 0; this.stars = 0; this.evadeT = 0; this.spawnT = 0; this.bustT = 0; this.flash = 0;
   }
@@ -57,19 +59,13 @@ export class Police {
 
   // p: player {s,d,v,y,len,wid}; vmax: player's normal top speed; fly: flyovers (for heights & the gap)
   update(dt, p, vmax, fly, events, time) {
-    // flash every cruiser's light bar together (shared materials)
-    this.flash += dt * 7;
-    const on = Math.sin(this.flash) > 0;
-    M.POLICE_LIGHTS.red.color.set(on ? '#ff2020' : '#3a0000');
-    M.POLICE_LIGHTS.blue.color.set(on ? '#000a3a' : '#2050ff');
     this.bustT -= dt;
     // keep the right number of cruisers on your tail
     const want = Math.min(4, this.stars);
     this.spawnT -= dt;
     if (this.cops.length < want && this.spawnT <= 0 && this.bustT <= 0) {
-      const obj = M.policeCar(); this.scene.add(obj);
-      const lane = LANES[(Math.random() * 4) | 0];
-      this.cops.push({ obj, s: p.s - 150 - Math.random() * 40, d: lane, v: Math.max(p.v, 30), y: 0, vy: 0, air: false });
+            const lane = LANES[(Math.random() * 4) | 0];
+      this.cops.push({ h: makeHandle(getProto('police')), s: p.s - 150 - Math.random() * 40, d: lane, v: Math.max(p.v, 30), y: 0, vy: 0, air: false });
       this.spawnT = 4;
       if (this.cops.length === 1) events.push({ type: 'police' });
     }
@@ -94,15 +90,13 @@ export class Police {
       if (fg && !c.fate) { c.fall = (c.fall || 0) + dt; y = Math.max(-8, fly.arcY(fg.a + 136) - 30 * c.fall * c.fall); }
       if (c.fall && !fg) { this.remove(i); events.push({ type: 'copDown' }); this.dropStar(); continue; }
       c.y = y;
-      const w = toWorld(c.s, c.d);
-      c.obj.position.set(w.x, y, w.z);
-      c.obj.rotation.y = w.h - Math.atan2(td - c.d, Math.max(c.v, 6)) * 0.4;
+      c.yaw = -Math.atan2(td - c.d, Math.max(c.v, 6)) * 0.4;
       if (gap > 0) nearest = Math.min(nearest, gap);
       // contact with the player
       const ds = p.s - c.s, dd = Math.abs(p.d - c.d);
       if (Math.abs(ds) < (p.len + 4.4) / 2 && dd < (p.wid + 1.9) / 2 && Math.abs(p.y - y) < 1.5) {
         if (ds < 0 && p.v > c.v + 6) { // you rear-ended a cruiser: it goes flying
-          events.push({ type: 'copYeet', obj: c.obj, v: p.v, d: c.d, s: c.s }); this.cops.splice(i, 1);
+          events.push({ type: 'copYeet', h: c.h, v: p.v, d: c.d, s: c.s }); this.cops.splice(i, 1);
           this.knock('police', false);
         } else if (this.bustT <= 0) {
           events.push({ type: 'busted' }); this.bust(); return;
@@ -146,7 +140,12 @@ export class Police {
     while (this.cops.length > Math.min(4, this.stars)) this.remove(this.cops.length - 1);
   }
   removeHeli() { if (this.heli) { this.scene.remove(this.heli.g, this.heli.beam, this.heli.spot); this.heli = null; } }
-  remove(i) { this.scene.remove(this.cops[i].obj); this.cops.splice(i, 1); }
+  remove(i) { this.cops.splice(i, 1); }
+  draw(back, dt, cx, cz, q, dyn) {
+    this.flash += dt * 7; blink.value = this.flash;
+    const on = Math.sin(this.flash) > 0; M.POLICE_LIGHTS.red.color.set(on ? '#ff2020' : '#3a0000'); M.POLICE_LIGHTS.blue.color.set(on ? '#000a3a' : '#2050ff');
+    for (const c of this.cops) { toWorld(c.s - c.v * back, c.d, _w); setYaw(c.h.m, _w.x, c.y, _w.z, _w.h + (c.yaw || 0)); dyn.addOne(c.h, (_w.x - cx) ** 2 + (_w.z - cz) ** 2, q); }
+  }
   bust() {
     for (let i = this.cops.length - 1; i >= 0; i--) this.remove(i);
     this.heat = 0; this.stars = 0; this.evadeT = 0; this.bustT = 6; this.removeHeli();
