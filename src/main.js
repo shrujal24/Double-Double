@@ -1,6 +1,6 @@
 import './version.js';
 import * as THREE from 'three';
-import { ZONES, zoneAt, frame, toWorld, sampleRoute, NO_BRIDGE, inScenic, hillView, clearAir, ROAD_HALF, START_S, FINISH_S, TOTAL, LANES } from './track.js';
+import { ZONES, zoneAt, frame, toWorld, sampleRoute, NO_BRIDGE, inScenic, inGentle, hillView, clearAir, ROAD_HALF, START_S, FINISH_S, TOTAL, LANES } from './track.js';
 import { World } from './world.js';
 import { Entities, inSwarm, SWARMS, DRIVE_THRUS, DT_LEN } from './entities.js';
 import { Flyovers, FLY_LEN, H as FLY_H } from './flyover.js';
@@ -641,7 +641,7 @@ function updatePlayer(dt, inp) {
   const target = inp.steer * steerPow;
   P.vd += (target - P.vd) * Math.min(1, dt * 7 * P.grip);
   // centrifugal drift on curves (positive curvature = left bend pushes you right)
-  const drift = f.k * P.v * P.v * (inScenic(P.s) ? 0.055 : 0.148); // tuned so bends pull as hard at top speed as they did before it was raised
+  const drift = f.k * P.v * P.v * (inGentle(P.s) ? 0.055 : 0.148); // tuned so bends pull as hard at top speed as they did before it was raised
   P.d += (P.vd + drift) * dt;
   P.s += P.v * dt;
   updateVertical(dt);

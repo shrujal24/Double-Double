@@ -25,17 +25,23 @@ function read(i, from = file) {
   const P = new Float32Array(q.length); for (let k = 0; k < q.length; k++) P[k] = h.lo[k % 3] + (q[k] / 65535) * (h.hi[k % 3] - h.lo[k % 3]);
   return { n: h.n, F, P, uv: Array.from(uv, (v) => v / 65535), puff: Array.from(puff.subarray(0, h.n), (v) => v / 255), ix: Array.from(ix) };
 }
-// Adds something the person wears or carries; it follows the head from pose to pose. paint: 1 = instance colour, 2 = near black, 3 = white
-function wear(d, geos) {
-  const { n, F, P } = d, head = []; let top = 0;
-  for (let i = 0; i < n; i++) top = Math.max(top, P[i * 3 + 1]);
-  for (let f = 0; f < F; f++) { let x = 0, z = 0, y = 0, k = 0, hi = 0; for (let i = 0; i < n; i++) hi = Math.max(hi, P[(f * n + i) * 3 + 1]); for (let i = 0; i < n; i++) { const o = (f * n + i) * 3; if (P[o + 1] > hi - 0.2) { x += P[o]; y = hi; z += P[o + 2]; k++; } } head.push([x / k, y, z / k]); }
+// the middle of the head, or of the chest, in pose f
+const top = ({ n, P }, f) => { let hi = 0; for (let i = 0; i < n; i++) hi = Math.max(hi, P[(f * n + i) * 3 + 1]); return hi; };
+function headAt(d, f) { const { n, P } = d, hi = top(d, f); let x = 0, z = 0, k = 0; for (let i = 0; i < n; i++) { const o = (f * n + i) * 3; if (P[o + 1] > hi - 0.2) { x += P[o]; z += P[o + 2]; k++; } } return [x / k, hi, z / k]; }
+function chestAt(d, f) { const { n, P } = d, y = top(d, f) - 0.5; let x = 0, z = 0, k = 0; for (let i = 0; i < n; i++) { const o = (f * n + i) * 3; if (Math.abs(P[o + 1] - y) < 0.14 && Math.abs(P[o]) < 0.17) { x += P[o]; z += P[o + 2]; k++; } } return k ? [x / k, y, z / k] : [0, y, 0]; }
+// Adds something the person wears or carries; it follows the head (or another spot) from pose to pose.
+// paint: 1 = instance colour, 2 = near black, 3 = white, from 4 on = a colour of BAGS
+function wear(d, geos, spot = headAt) {
+  const { n, F, P } = d, head = []; for (let f = 0; f < F; f++) head.push(spot(d, f));
   const add = []; let count = 0;
   for (const [g, paint] of geos) { const p = g.attributes.position, base = n + count; for (let i = 0; i < p.count; i++) { add.push([p.getX(i), p.getY(i), p.getZ(i)]); d.uv.push(0, 0); d.puff.push(-paint); } for (const k of g.index.array) d.ix.push(base + k); count += p.count; g.dispose(); }
   const m = n + count, Q = new Float32Array(m * F * 3);
   for (let f = 0; f < F; f++) { Q.set(P.subarray(f * n * 3, (f + 1) * n * 3), f * m * 3); add.forEach(([x, y, z], i) => { const o = (f * m + n + i) * 3; Q[o] = x + head[f][0]; Q[o + 1] = y + head[f][1]; Q[o + 2] = z + head[f][2]; }); }
   d.n = m; d.P = Q;
 }
+const BAGS = ['#8f1d33', '#23406e', '#d79a26', '#2f6a4b'], glslColor = (h) => { const c = new THREE.Color(h); return `vec3(${[c.r, c.g, c.b].map((v) => v.toFixed(3)).join(',')})`; };
+const satchel = (paint) => [[new THREE.CapsuleGeometry(0.15, 0.17, 3, 9).scale(1, 1, 0.62), paint], [new THREE.CapsuleGeometry(0.095, 0.05, 2, 8).scale(1.1, 0.8, 0.5).translate(0, -0.08, -0.085), 2]];
+const backpack = (paint) => [...satchel(paint).map(([g, p]) => [g.translate(0, 0.01, -0.2), p]), ...[-0.115, 0.115].map((x) => [new THREE.TorusGeometry(0.15, 0.019, 4, 12).rotateY(Math.PI / 2).scale(1, 1.15, 0.95).translate(x, 0.07, -0.015), 2])];
 const toque = () => [[new THREE.SphereGeometry(0.108, 9, 5, 0, Math.PI * 2, 0, Math.PI * 0.56).scale(0.96, 1.15, 1.08).translate(0, -0.1, -0.005), 1], [new THREE.IcosahedronGeometry(0.045, 1), 3]].map(([g, p]) => [g.index ? g : g.setIndex([...Array(g.attributes.position.count).keys()]), p === 3 ? 3 : 1]).map(([g, p]) => [p === 3 ? g.translate(0, 0.04, 0) : g, p]);
 const umbrella = () => [[new THREE.ConeGeometry(0.62, 0.24, 10, 1, true).translate(0.08, 0.36, 0.04), 1], [new THREE.CylinderGeometry(0.011, 0.011, 0.95, 4, 1, true).translate(0.08, -0.05, 0.12), 2]];
 
@@ -64,7 +70,7 @@ function clothes({ warm, puff }, vat, frames) {
       vec3 vPos = mix(texelFetch(tVat, ivec2(gl_VertexID, f0 * 2), 0).xyz, texelFetch(tVat, ivec2(gl_VertexID, f1 * 2), 0).xyz, fk);
       vec3 objectNormal = mix(texelFetch(tVat, ivec2(gl_VertexID, f0 * 2 + 1), 0).xyz, texelFetch(tVat, ivec2(gl_VertexID, f1 * 2 + 1), 0).xyz, fk);`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vWorn;').replace('#include <color_fragment>', `
-      float cloth = clamp((1.0 - diffuseColor.a) * 1.3, 0.0, 1.0); if (vWorn > 0.5) { cloth = vWorn < 1.5 ? 1.0 : 0.0; diffuseColor.rgb = vec3(vWorn < 1.5 ? 0.9 : vWorn < 2.5 ? 0.02 : 0.85); }
+      float cloth = clamp((1.0 - diffuseColor.a) * 1.3, 0.0, 1.0); if (vWorn > 0.5) { cloth = vWorn < 1.5 ? 1.0 : 0.0; diffuseColor.rgb = vWorn > 3.5 ? (${BAGS.map((h, i) => (i < BAGS.length - 1 ? `vWorn < ${i + 4}.5 ? ${glslColor(h)} : ` : glslColor(h))).join('')}) : vec3(vWorn < 1.5 ? 0.9 : vWorn < 2.5 ? 0.02 : 0.85); }
       #ifdef USE_COLOR
         diffuseColor.rgb *= mix(vec3(1.0), vColor.rgb, cloth);
       #endif
@@ -94,25 +100,29 @@ function* film(d) {
   return { vat, N0 };
 }
 
-export function* walker(name, i, season) {
+export function* walker(name, i, season, bag = 0) {
   if (!peopleReady()) return;
-  const d = read(i); if (season === 'winter' && i % 3 !== 1) wear(d, toque()); if (season === 'rain' && i % 2 === 0) wear(d, umbrella()); yield;
+  const d = read(i); if (bag) wear(d, backpack(bag), chestAt); if (season === 'winter' && i % 3 !== 1) wear(d, toque()); if (season === 'rain' && i % 2 === 0) wear(d, umbrella()); yield;
   const { vat, N0 } = yield* film(d), { n, F, P } = d;
   const p = defineProto(name, [{ dist: Infinity, parts: [{ geo: geometry(d, P.slice(0, n * 3), N0), mat: clothes(SEASON[season], vat, F), depth: depthOf(vat, F) }] }], { view: LITE ? 110 : 150 }); p.anim = { tex: vat, frames: F };
 }
 // Someone standing about: the middle of all the poses of a walk is a person at rest
 const still = new Map();
-export function stander(name, i, season) {
+function standing(name, d, season) {
+  if (!still.has(season)) still.set(season, clothes(SEASON[season], null, 0));
+  return defineProto(name, [{ dist: Infinity, parts: [{ geo: geometry(d, d.P, normals(d.P, 0, d.n, d.ix, sameSpots(d.P, d.n))), mat: still.get(season) }] }], { view: LITE ? 130 : 180 });
+}
+export function stander(name, i, season, bag = 0) {
   if (!peopleReady()) return null;
   const d = read(i), { n, F, P } = d, A = new Float32Array(n * 3); let low = 9;
   for (let k = 0; k < n * 3; k++) { let s = 0; for (let f = 0; f < F; f++) s += P[f * n * 3 + k]; A[k] = s / F; if (k % 3 === 1) low = Math.min(low, A[k]); }
   for (let k = 1; k < n * 3; k += 3) A[k] = (A[k] - low) * 1.02;
-  if (!still.has(season)) still.set(season, clothes(SEASON[season], null, 0));
-  return defineProto(name, [{ dist: Infinity, parts: [{ geo: geometry(d, A, normals(A, 0, n, d.ix, sameSpots(P, n))), mat: still.get(season) }] }], { view: LITE ? 130 : 180 });
+  if (bag) { const one = { ...d, F: 1, P: A }; wear(one, backpack(bag), chestAt); return standing(name, one, season); }
+  return standing(name, { ...d, F: 1, P: A }, season);
 }
 
 // ---------- riders ----------
-// The same people, sitting: four on scooters (one pose) and five on bicycles (eight poses of pedalling). Made by tools/people/build_riders.py.
+// The same people, sitting: four on scooters (one pose), five on bicycles (eight poses of pedalling) and six on a bench. Made by tools/people/build_riders.py.
 const dome = (r, sy, sz, to) => new THREE.SphereGeometry(r, 12, 7, 0, Math.PI * 2, 0, Math.PI * to).scale(1, sy, sz);
 const scooterHelmet = () => [[dome(0.142, 1.04, 1.1, 0.72).translate(0, -0.105, 0.005), 1], [new THREE.SphereGeometry(0.146, 10, 4, Math.PI * 0.12, Math.PI * 0.76, Math.PI * 0.36, Math.PI * 0.24).scale(1, 1.04, 1.12).translate(0, -0.105, 0.005), 2]];
 const bikeHelmet = (paint) => [[dome(0.122, 1, 1.24, 0.5).translate(0, -0.075, 0), paint], [new THREE.BoxGeometry(0.035, 0.03, 0.2).translate(0, 0.045, -0.01), 2]];
@@ -125,6 +135,17 @@ export function scooterRider(i, color) {
   const d = sitting('scooter', i); wear(d, scooterHelmet());
   if (!seated.has('scooter')) { const m = clothes(SEASON.fall, null, 0); m.vertexColors = true; seated.set('scooter', m); }
   return { part: { geo: geometry(d, d.P, normals(d.P, 0, d.n, d.ix, sameSpots(d.P, d.n))), mat: seated.get('scooter') }, color, paint: (p) => ({ ...p, geo: dress(p.geo, color) }) };
+}
+// a student on a bench, facing +z, with a book, a phone or a story to tell, and the backpack next to them
+export const SITTERS = 6;
+export function sitter(name, i) {
+  if (!ridersReady()) return null;
+  const at = riders.people.map((p, k) => (p.on === 'bench' ? k : -1)).filter((k) => k >= 0), k = at[i % at.length], does = riders.people[k].does, d = read(k, riders), here = () => [0, 0, 0], bag = 4 + (i % BAGS.length), side = i % 2 ? 1 : -1;
+  const things = satchel(bag).map(([g, p]) => [g.rotateX(-0.2).translate(side * 0.44, i % 3 ? 0.78 : 0.24, i % 3 ? -0.08 : 0.2), p]);
+  if (does === 'read') for (const q of [-1, 1]) things.push([new THREE.BoxGeometry(0.15, 0.012, 0.21).rotateZ(q * 0.28).rotateX(0.75).translate(q * 0.072, 0.93, 0.33), 3], [new THREE.BoxGeometry(0.16, 0.008, 0.22).rotateZ(q * 0.28).rotateX(0.75).translate(q * 0.074, 0.918, 0.338), 4 + ((i + 1) % BAGS.length)]);
+  if (does === 'phone') things.push([new THREE.BoxGeometry(0.075, 0.15, 0.012).rotateX(-0.6).translate(0, 0.98, 0.33), 2]);
+  if (does === 'chat') things.push([new THREE.CylinderGeometry(0.04, 0.03, 0.12, 8).translate(0.2, 0.79, 0.26), 3]);
+  wear(d, things, here); return standing(name, d, 'fall');
 }
 // someone pedalling; hangs on the bicycle's proto together with the poses
 export function* pedaller(i, season, color) {

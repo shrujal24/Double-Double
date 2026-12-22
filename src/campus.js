@@ -1,15 +1,10 @@
-// Concordia University's downtown campus, on both sides of the road in Montréal:
-//   right: Hall Building, the glass engineering tower with its leaf mural, the business school
-//   left:  library, Norman Bethune square with the métro entrance, and the old Grey Nuns convent on its lawn
-// Buildings face +z and are placed as landmarks, so the towers can be seen from far away.
+// Walls and buildings shared by the campuses: pictures of walls drawn window by window, lit shop fronts, and three of the
+// buildings of downtown Concordia (concordia.js): the Hall Building, the Grey Nuns convent and Norman Bethune square.
 import * as THREE from 'three';
-import { ZONES, ROAD_HALF } from './track.js';
 import { LITE } from './instancer.js';
 import * as M from './models.js';
 
-const MAROON = '#912338', T0 = ZONES.find((z) => z.id === 'montreal').start;
-export const CAMPUS = [T0 + 720, T0 + 960]; // four whole blocks, on a straight
-export const onCampus = (s) => s >= CAMPUS[0] && s < CAMPUS[1];
+const MAROON = '#912338';
 export const rand = (seed) => () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
 
 // ---------- walls: one picture per wall, drawn window by window, plus a glow map for the lit rooms ----------
@@ -63,50 +58,6 @@ export const curtain = (seed, tints, lit = 0.24) => { const r = rand(seed); retu
   if (r() < lit) { const q = lamp(r); for (const k of [c, l]) { k.globalAlpha = 0.8; k.fillStyle = q; k.fillRect(1, ch * 0.28, cw - 2, ch * 0.66); k.globalAlpha = 1; k.fillStyle = 'rgba(60,40,20,.55)'; k.fillRect(3 + r() * (cw - 14), ch * 0.68, 9, ch * 0.26); } }
   c.fillStyle = '#d5dade'; c.fillRect(0, 0, 1.6, ch); c.fillRect(0, 0, cw, 2.2); c.fillStyle = '#7d868c'; c.fillRect(0, ch * 0.24, cw, 1.4);
 }; };
-function leafMural() { // a giant picture of green leaves on the end wall, like the photograph on the real tower
-  const c = document.createElement('canvas'); c.width = 512; c.height = LITE ? 512 : 1024; const g = c.getContext('2d'), r = rand(5); g.scale(1, c.height / 1024);
-  const bg = g.createLinearGradient(0, 0, 512, 1024); bg.addColorStop(0, '#2f6b1f'); bg.addColorStop(1, '#0f3410'); g.fillStyle = bg; g.fillRect(0, 0, 512, 1024);
-  for (let i = 0; i < 150; i++) {
-    const s = 30 + r() * 62, k = i / 150; g.save(); g.translate(r() * 512, r() * 1024); g.rotate(r() * 6.3);
-    const q = g.createLinearGradient(-s, 0, s, 0); q.addColorStop(0, `hsl(${88 + r() * 28} 62% ${16 + k * 26}%)`); q.addColorStop(1, `hsl(${72 + r() * 22} 68% ${28 + k * 32}%)`); g.fillStyle = q;
-    g.beginPath(); g.moveTo(-s, 0); g.bezierCurveTo(-s * 0.4, -s * 0.62, s * 0.4, -s * 0.5, s, 0); g.bezierCurveTo(s * 0.4, s * 0.5, -s * 0.4, s * 0.62, -s, 0); g.fill();
-    g.strokeStyle = 'rgba(225,245,170,.5)'; g.lineWidth = 2; g.beginPath(); g.moveTo(-s, 0); g.lineTo(s, 0); for (let v = -0.6; v < 0.7; v += 0.3) { g.moveTo(v * s, 0); g.lineTo((v + 0.22) * s, -s * 0.28); g.moveTo(v * s, 0); g.lineTo((v + 0.22) * s, s * 0.28); } g.stroke(); g.restore();
-  }
-  g.fillStyle = 'rgba(20,35,20,.5)'; for (let x = 0; x < 512; x += 64) g.fillRect(x, 0, 2, 1024); for (let y = 0; y < 1024; y += 60) g.fillRect(0, y, 512, 2); // panel joints
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return new THREE.MeshStandardMaterial({ map: t, roughness: 0.3, emissive: '#ffffff', emissiveMap: t, emissiveIntensity: 0.18 });
-}
-export function engineeringTower() { // 17 floors of glass over a glazed base, leaf mural on the end wall
-  const g = new THREE.Group(), W = 40, D = 24, H = 15 * 3.9, blue = ['#5f8299', '#6d92a8', '#52758c', '#7fa3b5', '#668aa0', '#8fb0be'];
-  const front = wallMat(20, 15, curtain(21, blue), { rough: 0.1, metal: 0.35, env: 1.3 }), end = wallMat(12, 15, curtain(22, blue), { rough: 0.1, metal: 0.35, env: 1.3 });
-  block(g, W, H, D, front, 5, 7.4, 0, '#5d7484', end); block(g, 17, H * 0.68, D - 4, wallMat(8, 10, curtain(23, ['#b9c6cc', '#a9bac2', '#c6d0d4']), { rough: 0.14, metal: 0.25 }), -22.5, 7.4, 1, '#9aa9b0');
-  const leaves = leafMural(); wall(g, D - 3, H * 0.8, leaves, 5 + W / 2 + 0.12, 7.4 + H * 0.17, 0, Math.PI / 2); wall(g, 13, H * 0.8, leaves, 5 + W / 2 - 6.6, 7.4 + H * 0.17, D / 2 + 0.3);
-  for (let i = 0; i < 4; i++) M.box(g, W + 0.5, 0.35, D + 0.5, '#dfe5e8', 5, 7.4 + (i + 1) * 3.9 * 3.75, 0);
-  M.box(g, W + 7, 0.7, D + 6, '#e6eaec', 5, 7.4 + H + 5, 0); for (const x of [-12, 5, 22]) for (const z of [-9, 9]) M.box(g, 0.5, 5, 0.5, '#aab4ba', x, 7.4 + H + 2.5, z); M.box(g, W - 10, 4.4, D - 8, '#7f8d95', 5, 7.4 + H + 2.2, -1); // roof canopy
-  M.box(g, 56, 7.2, D - 1, '#59656c', -3, 3.6, 0); shopfront(g, 55, 6.6, D / 2 - 0.4, -3); wall(g, D - 2, 6.6, wallMat(8, 1, curtain(29, blue, 0.6), { cw: 60, ch: 90, rough: 0.12 }), 25.05, 0.3, 0, Math.PI / 2);
-  label(g, 'ENGINEERING & VISUAL ARTS', 22, 8.4, D / 2 + 0.6, -2); label(g, 'CONCORDIA', 18, 7.4 + H - 3, D / 2 + 0.4, -1);
-  return g;
-}
-export function businessSchool() { // 15 floors: grey stone frame, clear glass, dark solar panels across the top
-  const g = new THREE.Group(), W = 40, D = 24, F = 13, H = F * 3.9;
-  const cl = ['#9db8c4', '#88a7b5', '#b3c8d0', '#7d9cab'];
-  block(g, W, H, D, wallMat(20, F, curtain(31, cl, 0.32), { rough: 0.12, metal: 0.25, env: 1.2 }), 0, 7, 0, '#8d9aa0', wallMat(12, F, curtain(32, cl, 0.32), { rough: 0.12, metal: 0.25, env: 1.2 }));
-  for (const x of [-W / 2, -W / 6, W / 2]) M.box(g, 2.2, H + 1, 1.2, '#c4c0b7', x, 7 + H / 2, D / 2 + 0.2); for (const s of [-1, 1]) M.box(g, 1.2, H + 1, 2.2, '#c4c0b7', s * (W / 2 + 0.2), 7 + H / 2, D / 2 - 1);
-  const solar = wallMat(26, 2, (c, l, x, y, cw, ch) => { c.fillStyle = '#16243f'; c.fillRect(0, 0, cw, ch); c.strokeStyle = '#5a7bb0'; c.lineWidth = 1; c.strokeRect(2, 2, cw - 4, ch - 4); for (let i = 1; i < 4; i++) { c.beginPath(); c.moveTo((i * cw) / 4, 2); c.lineTo((i * cw) / 4, ch - 2); c.moveTo(2, (i * ch) / 4); c.lineTo(cw - 2, (i * ch) / 4); c.stroke(); } }, { rough: 0.18, metal: 0.4 });
-  wall(g, W + 0.6, 7, solar, 0, 7 + H, D / 2 + 0.3); for (const s of [-1, 1]) wall(g, D, 7, solar, s * (W / 2 + 0.3), 7 + H, 0, (s * Math.PI) / 2); M.box(g, W, 7, D, '#26303c', 0, 7 + H + 3.5, 0); M.box(g, W + 5, 0.6, D + 5, '#dfe3e5', 0, 7 + H + 8, 0);
-  M.box(g, W + 2, 6.9, D, '#b8b3a9', 0, 3.4, 0); shopfront(g, W, 6.2, D / 2 + 0.2); label(g, 'JOHN MOLSON SCHOOL OF BUSINESS', 24, 8, D / 2 + 1.3); label(g, 'CONCORDIA', 16, 7 + H - 3, D / 2 + 0.9, 6);
-  return g;
-}
-export function libraryBuilding() { // long brick block with a tall glass atrium in the middle
-  const g = new THREE.Group(), r = rand(41), W = 66, D = 24, F = 7, H = F * 3.7;
-  const brick = (c, l, x, y, cw, ch) => {
-    c.fillStyle = '#b98f70'; c.fillRect(0, 0, cw, ch); for (let j = 0; j < ch; j += 4) for (let i = -(j % 8 ? 4 : 0); i < cw; i += 8) { c.fillStyle = `hsl(${20 + r() * 6} ${32 + r() * 10}% ${50 + r() * 12}%)`; c.fillRect(i + 0.5, j + 0.5, 7, 3); }
-    c.fillStyle = '#e6dccb'; c.fillRect(4, 9, cw - 8, ch - 18); c.fillStyle = '#2d3b44'; c.fillRect(6, 11, cw - 12, ch - 22); if (r() < 0.55) for (const k of [c, l]) { k.fillStyle = lamp(r); k.fillRect(6, 11, cw - 12, ch - 22); k.fillStyle = '#6b4a2e'; for (let i = 8; i < cw - 8; i += 3) k.fillRect(i, ch - 21, 2, 9); } c.fillStyle = '#e6dccb'; c.fillRect(cw / 2 - 0.8, 11, 1.6, ch - 22);
-  };
-  for (const x of [-23, 23]) block(g, 20, H, D, wallMat(7, F, brick, { cw: 48, ch: 48 }), x, 5, 0, '#ad8466');
-  block(g, 26, H + 3, D - 3, wallMat(10, F, curtain(43, ['#8fb0bd', '#a5c2cc', '#7c9fae'], 0.5), { rough: 0.1, metal: 0.2 }), 0, 5, 0.6, '#8b9ba3');
-  for (const x of [-23, 23]) M.box(g, 21, 1.2, D + 1, '#e6dccb', x, 5 + H + 0.5, 0); M.box(g, W, 5, D - 1, '#6b5a4c', 0, 2.5, 0); shopfront(g, W - 1, 4.4, D / 2 - 0.3); label(g, 'CONCORDIA LIBRARY', 22, 6.2, D / 2 + 1.1);
-  return g;
-}
 export function nunsConvent() { // grey fieldstone, green copper roofs, chapel with one tall spire, behind a lawn and an iron fence
   const g = new THREE.Group(), r = rand(51), F = 4, H = F * 4, stone = (cols, seed) => wallMat(cols, F, (c, l, x, y, cw, ch) => {
     c.fillStyle = '#8d8b85'; c.fillRect(0, 0, cw, ch); for (let j = 0; j < ch; j += 6) for (let i = -r() * 8; i < cw;) { const w = 7 + r() * 9; c.fillStyle = `hsl(${40 + r() * 15} ${4 + r() * 5}% ${52 + r() * 18}%)`; c.fillRect(i + 0.6, j + 0.6, w - 1.2, 4.8); i += w; }
@@ -134,16 +85,4 @@ export function bethuneSquare() { // white statue on a plinth, benches of stone,
   M.box(g, 4.6, 3, 5, '#33424b', -8.6, 1.5, 3.5); M.box(g, 5.4, 0.4, 5.8, '#e6eaec', -8.6, 3.2, 3.5); M.sign(g, ['↓ MÉTRO', 'GUY-CONCORDIA'], '#0b5cab', '#ffffff', 5, -8.6, 4.3, 6.2, 0, { w: 512, h: 200 }); M.box(g, 3, 2.3, 0.1, '#ffdf9e', -8.6, 1.3, 6.05);
   M.box(g, 9.4, 3.4, 0.9, MAROON, 7.5, 1.9, 6); M.sign(g, ['CONCORDIA', 'UNIVERSITY'], MAROON, '#ffffff', 9, 7.5, 1.95, 6.48, 0, { w: 768, h: 270 });
   return g;
-}
-const at = (off, side, set, build) => ['montreal', off, side * (ROAD_HALF + set), build, 1, { faceS: off, view: 900, behind: 120 }];
-export const CAMPUS_LANDMARKS = [
-  at(754, 1, 20.5, hallBuilding), at(824, 1, 20.5, engineeringTower), at(892, 1, 20.5, businessSchool),
-  at(760, -1, 20.5, libraryBuilding), at(811, -1, 18, bethuneSquare), at(876, -1, 44, nunsConvent),
-];
-// maroon and gold banners on the lamp posts, and the sign over the road
-export function campusBlock(world, c, s0, s1) {
-  for (let s = s0 + 8; s < s1; s += 20) for (const side of [-1, 1]) { const b = new THREE.Group(); M.box(b, 1.1, 2.5, 0.06, (s / 20 | 0) % 2 ? MAROON : '#d9b45b', 0.75, 4.6, 0); M.sign(b, ['C'], (s / 20 | 0) % 2 ? MAROON : '#d9b45b', '#fff', 1, 0.75, 4.7, -0.05, Math.PI, { w: 128, h: 160 }); world.place(b, s, side * (ROAD_HALF + 1.0), 0); c.g.add(b); }
-  const pave = world.getMat('campusPave', () => new THREE.MeshLambertMaterial({ color: '#b3aca0' }));
-  for (const side of [-1, 1]) c.g.add(world.ribbon(s0, s1, side > 0 ? ROAD_HALF + 7.3 : -ROAD_HALF - 60, side > 0 ? ROAD_HALF + 40 : -ROAD_HALF - 7.3, 0.04, pave, 6, false, 6));
-  if (s0 === CAMPUS[0]) c.g.add(world.gate(s0 + 3, ['CONCORDIA UNIVERSITY · CAMPUS'], MAROON, '#fff', false));
 }
