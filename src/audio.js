@@ -104,6 +104,9 @@ export class Audio {
   setMusic(on) { this.musicOn = on; store.setItem('ddd_music', on ? '1' : '0'); this.levelMusic(); }
   levelMusic() { if (this.musicGain) this.musicGain.gain.setTargetAtTime(this.musicOn ? this.songGain : 0, this.ctx.currentTime, 0.08); }
 
+  // a new song comes in softly
+  fadeMusic() { if (!this.musicGain || !this.musicOn) return; const g = this.musicGain.gain, t = this.ctx.currentTime; g.cancelScheduledValues(t); g.setValueAtTime(0, t); g.setTargetAtTime(this.songGain, t, 0.5); }
+
   // speed01 0..1, steer -1..1, slip 0..1 (ice / hard cornering)
   engine(speed01, boosting, running, slip = 0) {
     if (!this.ctx) return;

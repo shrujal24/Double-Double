@@ -256,7 +256,7 @@ function startRace() {
   $('hud').classList.remove('hidden');
   if (isTouch) $('touch').classList.remove('hidden');
   hud.hint.style.opacity = 1;
-  G.state = 'countdown'; G.countdown = 3.6; radio.setActive(true); schools.watch(true);
+  G.state = 'countdown'; G.countdown = 3.6; radio.setHome(false); radio.setActive(true); schools.watch(true);
   $('ghostChip').classList.toggle('hidden', !G.rival); if (G.rival) $('ghostChip').textContent = `👻 ${G.rival.name}`;
   if (G.race.twist) setTimeout(() => { if (G.state === 'countdown') showBanner(`${G.race.twist.icon} ${G.race.twist.name}`, G.rival ? `Racing ${G.rival.name}'s ghost` : daily.done(G.race.day) ? 'Practice: today is already counted' : 'Daily Drive · this race counts'); }, 60);
   snapCamera();
@@ -562,7 +562,9 @@ function syncToggles() {
   $('soundToggle').textContent = audio.muted ? 'Sound off' : 'Sound on';
 }
 // music starts with the first tap or key on the home page: browsers allow no sound before that
-for (const e of ['pointerup', 'keydown']) addEventListener(e, () => { if (radio.el.paused && radio.on && G.state !== 'paused') radio.sync(); });
+for (const e of ['pointerup', 'keydown']) addEventListener(e, () => { if (!radio.heard && radio.on && G.state !== 'paused') radio.sync(); });
+radio.setActive(!document.hidden); // from the loading page on, where the browser lets a page make sound by itself
+{ const tip = $('loadTip'), t = setInterval(() => { tip.classList.toggle('on', radio.on && !audio.muted && !radio.heard); if (!tip.isConnected) clearInterval(t); }, 400); tip.textContent = isTouch ? '♪ Tap for music' : '♪ Click for music'; }
 radio.onsongs = () => { $('songNote').textContent = radio.own ? `${radio.own} of your own song${radio.own === 1 ? '' : 's'}` : "The game's own songs"; $('songClear').classList.toggle('hidden', !radio.own); }; radio.onsongs();
 $('songAdd').onclick = () => $('songFile').click(); $('songClear').onclick = () => radio.clearSongs();
 $('songFile').onchange = async (e) => { const n = await radio.addSongs(e.target.files); e.target.value = ''; if (!n) $('songNote').textContent = 'Pick music files, like MP3 or M4A'; else if (n < 0) $('songNote').textContent += ' (until you close the game)'; };
@@ -977,7 +979,7 @@ function loop(now) {
 }
 
 function draw(dt, alpha) {
-  radio.setActive(G.state !== 'paused' && !document.hidden);
+  radio.setHome(G.state === 'menu'); radio.setActive(G.state !== 'paused' && !document.hidden);
   const driving = G.state !== 'menu', back = driving ? (1 - alpha) * STEP : 0;
   animTime.value = G.time - back; frameNo++;
   if (driving) {
