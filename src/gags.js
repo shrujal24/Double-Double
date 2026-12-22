@@ -18,15 +18,20 @@ export const GAG_KINDS = {
   spot: { len: 1, wid: 1, ghost: true },     // an invisible place on the road that says something
 };
 // [zone, metres into it, side, picture in jokes.jpg]
-export const JOKE_BOARDS = [['qew', 60, 1, 1], ['hwy401', 130, 1, 1], ['montreal', 90, -1, 0], ['montreal', 2165, 1, 0]].map(([z, o, side, pic]) => ({ s: at(z, o), side, pic, joke: true }));
+export const JOKE_BOARDS = [['qew', 60, 1, 1], ['hwy401', 130, 1, 1], ['montreal', 90, -1, 0], ['montreal', 2225, 1, 0]].map(([z, o, side, pic]) => ({ s: at(z, o), side, pic, joke: true }));
 export function addGags(add) {
   for (const [z, o] of [['toronto', 480], ['montreal', 500]]) add('vip', at(z, o), LANES[2], { vs: 46, text: z === 'toronto' ? 'JUSTIN SAYS HI! +500' : 'KATY SAYS BONJOUR! +500', pts: 500 });
   // the great maple syrup heist: a getaway truck that sheds barrels
-  for (const [z, o] of [['toronto', 860], ['hwy401', 30], ['montreal', 1540], ['calgary', 620]]) add('heist', at(z, o), LANES[1], { t: -1 });
+  for (const [z, o] of [['toronto', 860], ['hwy401', 30], ['montreal', 1600], ['calgary', 620]]) add('heist', at(z, o), LANES[1], { t: -1 });
   // long lines of cones in Montréal, for the Mayor of Construction
-  for (const [o, l] of [[300, 1], [545, 2], [2170, 1], [2480, 2]]) for (let i = 0; i < 14; i++) add('cone', at('montreal', o + i * 4.5), LANES[l] + Math.sin(i * 0.45) * 0.9);
-  add('spot', at('montreal', 648), 0, { text: 'CONCORDIA! CLASS IS IN SESSION', pts: 0 });
-  add('diploma', at('montreal', 760), LANES[1]); add('diploma', at('montreal', 860), LANES[2]);
+  for (const [o, l] of [[300, 1], [545, 2], [2230, 1], [2540, 2]]) for (let i = 0; i < 14; i++) add('cone', at('montreal', o + i * 4.5), LANES[l] + Math.sin(i * 0.45) * 0.9);
+  add('spot', at('montreal', 728), 0, { text: 'CONCORDIA! CLASS IS IN SESSION', pts: 0 });
+  add('spot', at('toronto', 1384), 0, { text: 'SHORTCUT THROUGH THE MALL! +300', pts: 300 });
+  add('spot', at('toronto', 1738), 0, { text: 'THANK YOU FOR SHOPPING, EH!', pts: 0 });
+  add('spot', at('montreal', 306), 0, { text: 'McGILL! RODDICK GATES', pts: 0 });
+  add('spot', at('montreal', 2972), 0, { text: 'LOYOLA! THROUGH THE ARCH +300', pts: 300 });
+  for (const [o, l] of [[430, 2], [600, 1], [2790, 1], [3090, 2]]) add('diploma', at('montreal', o), LANES[l]);
+  add('diploma', at('montreal', 840), LANES[1]); add('diploma', at('montreal', 940), LANES[2]);
   for (const b of JOKE_BOARDS) {
     if (b.pic === 1) add('pony', b.s + 16, ROAD_HALF + 2.3, { t: -1 });
     else add('spot', b.s, 0, { text: 'BONJOUR-HI! +100', pts: 100 });

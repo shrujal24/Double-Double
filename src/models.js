@@ -449,6 +449,15 @@ export function couch() {
   box(g, 0.25, 0.65, 0.9, '#5a7a60', -1.0, 0.7, 0); box(g, 0.25, 0.65, 0.9, '#5a7a60', 1.0, 0.7, 0);
   return g;
 }
+// the boost pickup: a glowing gold bolt in a red ring with maple leaf colours
+export function boostBolt() {
+  const g = new THREE.Group(), s = new THREE.Shape(); [[0.16, 0.95], [-0.52, -0.1], [-0.08, -0.1], [-0.2, -0.95], [0.52, 0.2], [0.08, 0.2], [0.3, 0.95]].forEach(([x, y], i) => (i ? s.lineTo(x, y) : s.moveTo(x, y)));
+  const geo = new THREE.ExtrudeGeometry(s, { depth: 0.22, bevelEnabled: true, bevelSize: 0.05, bevelThickness: 0.05, bevelSegments: 1 }); geo.translate(0, 0, -0.11);
+  const b = new THREE.Mesh(geo, mat('#ffc928', { emissive: '#ffb400', emissiveIntensity: 1.1 })); b.position.y = 1.5; g.add(b);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(1.2, 0.1, 8, 32), mat('#e01b34', { emissive: '#e01b34', emissiveIntensity: 0.7 })); ring.position.y = 1.5; g.add(ring);
+  const in2 = new THREE.Mesh(new THREE.TorusGeometry(1.02, 0.04, 6, 32), mat('#fff3dc', { emissive: '#fff3dc', emissiveIntensity: 0.8 })); in2.position.y = 1.5; g.add(in2);
+  return g;
+}
 export function coffeeCup() {
   const g = new THREE.Group();
   const inner = new THREE.Group(); inner.position.y = 1.1; g.add(inner);

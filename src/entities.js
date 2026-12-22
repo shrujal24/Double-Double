@@ -1,7 +1,7 @@
 // Everything that moves or can be hit: rivals, traffic, cyclists, couriers, geese, cones, pickups...
 import * as THREE from 'three';
 import { carHandle, busHandle } from './traffic.js';
-import { ZONES, zoneAt, toWorld, slopeAt, inScenic, SCENIC, rng, ROAD_HALF, BIKE_LANE_D, LANES, START_S, FINISH_S } from './track.js';
+import { ZONES, zoneAt, toWorld, slopeAt, NO_BRIDGE, LOYOLA, rng, ROAD_HALF, BIKE_LANE_D, LANES, START_S, FINISH_S } from './track.js';
 import * as M from './models.js';
 import { getProto, defineProto, makeHandle } from './instancer.js';
 import { RIDERS } from './library.js';
@@ -28,13 +28,13 @@ const COURIERS = [
 
 // rush-hour stretches packed with delivery riders: plough through them without losing speed
 export const SWARM_LEN = 230;
-const SWARM_AT = { toronto: 1150, montreal: 2230, vancouver: 1150 };
+const SWARM_AT = { toronto: 1150, montreal: 2290, vancouver: 1150 };
 export const SWARMS = ZONES.filter((z) => ['toronto', 'montreal', 'vancouver'].includes(z.id)).map((z) => ({ zone: z.id, s0: z.start + SWARM_AT[z.id], s1: z.start + SWARM_AT[z.id] + SWARM_LEN }));
 export const inSwarm = (s) => SWARMS.find((w) => s >= w.s0 - 10 && s <= w.s1 + 10);
 // Tim's drive-thru lanes over the right lane in the cities: drive under the canopy for a full boost
 export const DT_LEN = 26;
 export const DRIVE_THRUS = [];
-for (const z of ZONES) if (z.city) for (let s = Math.max(z.start + 420, START_S + 300); s < z.end - 200; s += 850) if (!inSwarm(s) && !inSwarm(s + DT_LEN) && !inScenic(s, 60)) DRIVE_THRUS.push(s);
+for (const z of ZONES) if (z.city) for (let s = Math.max(z.start + 420, START_S + 300); s < z.end - 200; s += 850) if (!inSwarm(s) && !inSwarm(s + DT_LEN) && !NO_BRIDGE.some((q) => s > q.s0 - 60 && s < q.s1 + 60)) DRIVE_THRUS.push(s);
 const BRAND_IDS = ['ubr', 'yeets', 'dosh', 'skip'];
 const FOOD = ['yeets', 'dosh', 'skip'];
 
@@ -69,6 +69,7 @@ const KINDS = {
   puddle: { len: 4, wid: 3.5, ground: true },
   coffee: { len: 1.6, wid: 1.6, pickup: true },
   timbits: { len: 1.6, wid: 1.6, pickup: true },
+  bolt: { len: 2.2, wid: 2.2, pickup: true }, // fills the boost and makes it stronger for a while
   ...GAG_KINDS,
 };
 
@@ -218,6 +219,10 @@ export class Entities {
       }
     }
     addGags(add);
+    // boost bolts all along the route, always in a lane; their own dice, so nothing else moves because of them
+    { const q = rng(909); for (let s = START_S + 190; s < FINISH_S - 90; s += 170 + q() * 130) add('bolt', s, LANES[(q() * 4) | 0]); }
+    // nothing blocks the view of the tower on the way into Loyola, or the way through the arch
+    const wall = new Set(['arrowboard', 'chevron', 'barricade', 'jersey', 'water']); this.list = this.list.filter((e) => !(wall.has(e.kind) && e.s > LOYOLA.s0 - 60 && e.s < LOYOLA.front + 60));
     // keep the drive-thru lanes clear
     this.list = this.list.filter((e) => !DRIVE_THRUS.some((t) => e.s > t - 30 && e.s < t + DT_LEN + 10 && Math.abs(e.d - LANES[3]) < 3));
     this.list.sort((a, b) => a.s - b.s);

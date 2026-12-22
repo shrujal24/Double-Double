@@ -75,6 +75,7 @@ const RECIPES = {
   // things to collect
   coffee: [1, () => { const c = C(0.95); [659, 831, 988, 1319].forEach((f, i) => mallet(c, i * 0.055, f, 0.6, 0.5)); c.noise(0.02, 0.16, 900, { f1: 2600, q: 3, vol: 0.5, atk: 0.05 }); c.tone(0.2, 0.55, 220, { f1: 1500, vol: 0.28, atk: 0.25, wave: 'tri' }); return c.noise(0.2, 0.6, 700, { f1: 6500, vol: 0.4, atk: 0.35, q: 1.5 }).room().done(); }],
   timbits: [2, (k) => { const c = C(0.6, k + 1); [784, 988, 1175 + k * 144].forEach((f, i) => { mallet(c, i * 0.075, f, 0.8); c.tone(i * 0.075, 0.07, f * 0.5, { f1: f * 0.8, vol: 0.3 }); }); return c.noise(0, 0.05, 2500, { vol: 0.5 }).room().done(); }],
+  bolt: [1, () => { const c = C(1.1); [523, 784, 1047].forEach((f, i) => mallet(c, i * 0.07, f, 0.55, 0.6)); c.tone(0, 0.8, 262, { f1: 523, vol: 0.2, atk: 0.2 }); return c.room(0.3).done(0.75, 2400); }],
   driveThru: [1, () => { const c = C(1.7); bell(c, 0, 988, 0.7, 0.8); bell(c, 0.28, 784, 0.8, 1.1); c.noise(0.72, 0.05, 3500, { vol: 0.9 }); bell(c, 0.76, 2093, 0.7, 0.7); return bell(c, 0.8, 2637, 0.5, 0.7).room().done(); }],
   // boost
   boostOn: [1, () => { const c = C(1.5); c.noise(0, 1.45, 260, { f1: 900, q: 0.7, vol: 0.9, atk: 0.35, hold: 0.2 }); [262, 392, 523, 659].forEach((f, i) => c.tone(0.04 + i * 0.09, 1.25 - i * 0.09, f, { vol: 0.2, atk: 0.16, hold: 0.1 })); return c.room(0.3).done(0.7, 2200); }],
