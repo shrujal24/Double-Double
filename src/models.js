@@ -1140,7 +1140,7 @@ export function moped(brandId, variant = 0) {
 }
 
 // police cruiser: the light bar meshes are shared, so every cruiser flashes together for free
-export const POLICE_LIGHTS = { red: new THREE.MeshBasicMaterial({ color: '#ff1a1a' }), blue: new THREE.MeshBasicMaterial({ color: '#1a4dff' }) };
+export const POLICE_LIGHTS = { red: new THREE.MeshBasicMaterial({ color: '#ff1a1a', name: 'flashA' }), blue: new THREE.MeshBasicMaterial({ color: '#1a4dff', name: 'flashB' }) };
 export function policeCar() {
   return fromTemplate('police', () => {
     const g = new THREE.Group();

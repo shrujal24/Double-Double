@@ -2,7 +2,9 @@
 import * as THREE from 'three';
 import { ZONES, zoneAt, toWorld, rng, ROAD_HALF, BIKE_LANE_D, LANES, START_S, FINISH_S } from './track.js';
 import * as M from './models.js';
-import { model } from './assets.js';
+import { getProto, defineProto, makeHandle } from './instancer.js';
+import { RIDERS } from './library.js';
+import { setYaw } from './matrix.js';
 
 export const SOLO = true;
 export const RIVALS = [
@@ -66,25 +68,25 @@ const KINDS = {
   timbits: { len: 1.6, wid: 1.6, pickup: true },
 };
 
+const ACTIVE = 560; // metres ahead in which traffic is simulated: the same on every device, so difficulty never depends on it
+const _w = {}, _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), _p = new THREE.Vector3(), ONE = new THREE.Vector3(1, 1, 1);
+
+// flat things lying on the road
+export function groundProtos() {
+  const flat = () => new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+  const mats = { ice: new THREE.MeshStandardMaterial({ color: '#d7effa', transparent: true, opacity: 0.6, roughness: 0.06, metalness: 0.1, depthWrite: false }), puddle: new THREE.MeshStandardMaterial({ color: '#5d7688', transparent: true, opacity: 0.72, roughness: 0.04, metalness: 0.2, depthWrite: false }) };
+  for (const k in mats) defineProto(k, [{ parts: [{ geo: k === 'puddle' ? new THREE.CircleGeometry(0.5, 20).rotateX(-Math.PI / 2) : flat(), mat: mats[k], noShadow: true }] }], { shadow: false });
+}
+
 export class Entities {
   constructor(scene, quality) {
-    this.scene = scene;
-    this.q = quality;
-    this.list = [];
-    this.flying = [];
-    this.rivals = [];
-    this.groundMats = {
-      pothole: new THREE.MeshBasicMaterial({ color: '#2a2a2a', transparent: true, opacity: 0.9 }),
-      ice: new THREE.MeshPhongMaterial({ color: '#cfefff', transparent: true, opacity: 0.55, shininess: 120, specular: '#ffffff' }),
-      puddle: new THREE.MeshPhongMaterial({ color: '#6f8fa8', transparent: true, opacity: 0.7, shininess: 100 }),
-    };
+    this.scene = scene; this.q = quality; this.tick = 0;
+    this.list = []; this.flying = []; this.free = []; this.rivals = [];
   }
 
   reset() {
-    for (const e of this.list) if (e.obj) this.scene.remove(e.obj);
-    for (const f of this.flying) this.scene.remove(f.obj);
     for (const r of this.rivals) this.scene.remove(r.obj);
-    this.list = []; this.flying = []; this.rivals = [];
+    this.list = []; this.flying.length = 0; this.rivals = []; this.tick = 0;
     this.spawnAll();
     // solo run: no rival racers (Shrujal's call); the cops are your competition now
     if (SOLO) return;
@@ -99,7 +101,7 @@ export class Entities {
 
   spawnAll() {
     const r = rng(4242);
-    const add = (kind, s, d, extra = {}) => this.list.push({ kind, s, d, vs: 0, vd: 0, obj: null, hit: false, ...KINDS[kind], ...extra });
+    const add = (kind, s, d, extra = {}) => this.list.push({ kind, s, d, vs: 0, vd: 0, h: null, hit: false, ...KINDS[kind], ...extra });
     // a lane-closure work zone: arrow-board trailer, chevrons, a cone taper, jersey barriers, water barriers
     const works = (s, li) => {
       const d = LANES[li], nb = li < 2 ? li + 1 : li - 1, edge = (d + LANES[nb]) / 2;
@@ -220,126 +222,113 @@ export class Entities {
     for (const e of this.list) {
       if (e.s < s0) continue; if (e.s > s1) break;
       if (e.hit || e.swarm) continue;
-      if (e.ground || e.pickup || !e.vs) { e.hit = true; e.gone = true; this.removeObj(e); }
+      if (e.ground || e.pickup || !e.vs) { e.hit = true; e.gone = true; }
     }
   }
 
-  // throw any object (e.g. a police cruiser) into the air
-  launchObj(obj, s, d, speed, fromD) {
-    const e = { obj, s, d, hit: false }; this.launch(e, speed, fromD);
-  }
-
-  makeObj(e) {
-    let o;
+  // the instanced prototype that draws an entity (null while its model is still loading)
+  protoFor(e) {
+    const season = SEASON[zoneAt(e.s).id] || 'summer', v = Math.abs(Math.floor(e.s * 7.3)) % RIDERS;
     switch (e.kind) {
-      case 'cyclist': o = M.cyclist(e.color, e.bixi ? '#c8102e' : '#2bb3a0', null, { bixi: e.bixi, season: SEASON[zoneAt(e.s).id] }); break;
-      case 'courier': o = M.cyclist(e.courier.color, '#333', e.courier, { season: SEASON[zoneAt(e.s).id] }); break;
-      case 'cone': o = model('cone') || M.trafficCone(); break;
-      case 'goose': o = model('goose') || M.goose(); break;
-      case 'raccoon': o = model('raccoon') || M.raccoon(); break;
-      case 'pizzacoon': o = model('raccoon_pizza') || M.raccoon(); o.rotation.order = 'YXZ'; o.userData.turn = Math.PI; break;
-      case 'arrowboard': o = model('arrow_board') || M.trafficCone(); break;
-      case 'jersey': o = model('jersey') || M.trafficCone(); break;
-      case 'water': o = model('water_barrier') || M.trafficCone(); break;
-      case 'barricade': o = model('barricade') || M.trafficCone(); break;
-      case 'bollard': o = model('bollard') || M.trafficCone(); break;
-      case 'chevron': o = model('chevron_sign') || M.trafficCone(); break;
-      case 'hay': o = M.hayBale(); break;
-      case 'couch': o = M.couch(); break;
-      case 'moose': o = M.moose(); break;
-      case 'ctrain': o = model('ctrain') || M.streetcar(); break;
-      case 'streetcar': o = model('streetcar') || M.streetcar(); break;
-      case 'bus': o = (e.go ? model('bus_go') : e.brand !== 'TTC' ? model('bus_city') : null) || M.bus(e.color, e.label, e.go, e.brand); break;
-      case 'plow': o = M.snowplow(); break;
-      case 'dcar': o = M.deliveryCar(e.brand, e.ci); break;
-      case 'moped': o = M.moped(e.brand, e.var); break;
-      case 'coffee': o = M.coffeeCup(); break;
-      case 'timbits': o = M.timbits(); break;
-      default: {
-        if (e.kind === 'pothole' && model('pothole')) { o = new THREE.Group(); const m = model('pothole'); m.position.y = 0.025; m.scale.setScalar(e.wid / 2.2); o.add(m); break; }
-        o = new THREE.Mesh(e.kind === 'pothole' ? new THREE.CircleGeometry(1, 12) : new THREE.PlaneGeometry(1, 1), this.groundMats[e.kind]);
-        o.rotation.order = 'YXZ';
-        o.userData.flat = true;
-        o.scale.set(e.wid / (e.kind === 'pothole' ? 2 : 1), e.len / (e.kind === 'pothole' ? 2 : 1), 1);
-      }
+      case 'cyclist': return getProto(e.bixi ? `bixi:${v}` : `cyc:${season}:${v}`);
+      case 'courier': return getProto(`cour:${season}:${FOOD[v % FOOD.length]}`);
+      case 'raccoon': return getProto('raccoon');
+      case 'pizzacoon': return getProto('raccoon_pizza');
+      case 'arrowboard': return getProto('arrow_board');
+      case 'water': return getProto('water_barrier');
+      case 'chevron': return getProto('chevron_sign');
+      case 'bus': return getProto(e.go ? 'bus_go' : 'bus_city');
+      case 'dcar': return getProto(`dcar:${e.brand}:${e.ci}`);
+      case 'moped': return getProto(`moped:${e.brand}:${e.var}`);
+      default: return getProto(e.kind);
     }
-    this.scene.add(o);
-    return o;
+  }
+  handle(e) {
+    if (!e.h) { const p = this.protoFor(e) || getProto('cone'); if (!p) return null; e.h = makeHandle(p, 0xffffff, (e.s * 0.37) % 1, e.vs ? (4 + e.vs * 0.6) / 6.283 : 0); }
+    return e.h;
   }
 
-  // Player state p: {s, d, v}. Returns events array.
-  update(dt, p, time, events, fly) {
-    const near0 = p.s - 60, near1 = p.s + this.q.entityView;
-    for (const e of this.list) {
-      if (e.s > near1 + 200) break;
+  // ---------- simulation: runs at a fixed rate, identical on every device and graphics setting ----------
+  step(dt, p, time, events, fly) {
+    const list = this.list, far = p.s + ACTIVE;
+    if (++this.tick % 90 === 0) { // forget what is far behind or already gone
+      let n = 0; for (const e of list) if (!(e.s < p.s - 400 || (e.hit && !e.flying))) list[n++] = e;
+      list.length = n;
+    }
+    for (let i = 0; i < list.length; i++) {
+      const e = list[i];
+      if (e.s > far) break;
+      // keep the list sorted along the road (it is nearly sorted already), so "nearby" is a short slice of it
+      for (let j = i; j > 0 && list[j - 1].s > e.s; j--) { list[j] = list[j - 1]; list[j - 1] = e; }
       if (e.hit) continue;
-      // trigger-based movers (raccoons dart only when you approach)
-      if (e.trigger) { if (e.s - p.s < e.trigger) e.moving = true; }
-      else e.moving = true;
+      if (e.trigger) { if (e.s - p.s < e.trigger) e.moving = true; } else e.moving = true;
       if (e.moving) {
         e.s += e.vs * dt; e.d += e.vd * dt;
         if (e.honk && Math.abs(e.d) > ROAD_HALF - 1) e.vd *= -1;
         if (e.kind === 'moose' && Math.abs(e.d) > ROAD_HALF - 3) e.vd *= -1;
-        if (e.kind === 'raccoon' && Math.abs(e.d) > 14) e.hit = true, e.gone = true;
+        if (e.kind === 'raccoon' && Math.abs(e.d) > 14) { e.hit = true; e.gone = true; continue; }
       }
-      const vis = e.s > near0 && e.s < near1;
-      if (vis && !e.obj) e.obj = this.makeObj(e);
-      if (!vis && e.obj) { this.scene.remove(e.obj); e.obj = null; }
-      if (e.obj) {
-        const w = toWorld(e.s, e.d);
-        if (e.obj.userData.flat) {
-          e.obj.position.set(w.x, e.kind === 'ice' ? 0.04 : 0.035, w.z);
-          e.obj.rotation.set(-Math.PI / 2, w.h, 0);
-        } else {
-          e.obj.position.set(w.x, fly ? fly.arcY(e.s) : 0, w.z);
-          let face = 0;
-          if (e.vd && Math.abs(e.vd) > Math.abs(e.vs)) face = e.vd > 0 ? -Math.PI / 2 : Math.PI / 2;
-          e.obj.rotation.y = w.h + face + (e.obj.userData.turn || 0);
-          if (e.obj.userData.spin) { e.obj.userData.spin.rotation.y = time * 2.5; e.obj.userData.spin.position.y = 1.1 + Math.sin(time * 3) * 0.2; }
-          const lg = e.obj.userData.legs;
-          if (lg && lg[0] && e.moving) { const ph = time * (4 + e.vs * 0.6) + e.s * 0.1; lg[0].rotation.x = -0.9 - Math.sin(ph) * 0.38; lg[1].rotation.x = -0.9 + Math.sin(ph) * 0.38; lg[0].userData.shin.rotation.x = 1.0 + Math.cos(ph) * 0.38; lg[1].userData.shin.rotation.x = 1.0 - Math.cos(ph) * 0.38; }
-          if (e.kind === 'goose') e.obj.position.y = Math.abs(Math.sin(time * 8 + e.s)) * 0.1;
-        }
+      const ds = Math.abs(e.s - p.s);
+      if (ds < 24 && ds < (e.len + p.len) / 2 && Math.abs(e.d - p.d) < (e.wid + p.wid) / 2) {
+        const ey = e.ground || !fly ? 0 : fly.arcY(e.s);
+        if (Math.abs((p.y || 0) - ey) < 1.6) this.collide(e, p, events, true);
       }
-      // collision with player
-      const ds = Math.abs(e.s - p.s), dd = Math.abs(e.d - p.d);
-      const ey = e.obj ? e.obj.position.y : 0;
-      if (Math.abs((p.y || 0) - ey) < 1.6 && ds < (e.len + p.len) / 2 && dd < (e.wid + p.wid) / 2) this.collide(e, p, events, true);
-      // rivals knock things too
       for (const rv of this.rivals) {
         if (e.hit || e.ground || e.heavy) continue;
-        if (Math.abs(e.s - rv.s) < (e.len + 4.3) / 2 && Math.abs(e.d - rv.d) < (e.wid + 1.95) / 2) {
-          if (e.pickup) { e.hit = true; this.removeObj(e); }
-          else this.launch(e, rv.v, rv.d);
-        }
+        if (Math.abs(e.s - rv.s) < (e.len + 4.3) / 2 && Math.abs(e.d - rv.d) < (e.wid + 1.95) / 2) { if (e.pickup) e.hit = true; else this.launch(e, rv.v, rv.d); }
       }
     }
-    // flying debris
     for (let i = this.flying.length - 1; i >= 0; i--) {
       const f = this.flying[i];
-      f.t += dt;
-      f.vel.y -= 22 * dt;
-      f.obj.position.addScaledVector(f.vel, dt);
-      f.obj.rotation.x += f.spin.x * dt; f.obj.rotation.z += f.spin.z * dt;
-      if (f.obj.position.y < -2 || f.t > 3.5) { this.scene.remove(f.obj); this.flying.splice(i, 1); }
+      f.t += dt; f.vel.y -= 22 * dt; f.pos.addScaledVector(f.vel, dt);
+      f.rot.x += f.spin.x * dt; f.rot.z += f.spin.z * dt;
+      if (f.pos.y < -2 || f.t > 3.5) { this.flying.splice(i, 1); this.free.push(f); }
     }
-    // free memory for things far behind
-    while (this.list.length && this.list[0].s < p.s - 400) { const e = this.list.shift(); if (e.obj) this.scene.remove(e.obj); }
   }
 
-  removeObj(e) { if (e.obj) { this.scene.remove(e.obj); e.obj = null; } }
+  // ---------- drawing: `back` seconds behind the simulation, so motion is smooth at any refresh rate ----------
+  draw(back, p, time, fly, cx, cz, q, dyn) {
+    const near0 = p.s - 60, near1 = p.s + q.entityView;
+    for (const e of this.list) {
+      if (e.s > near1) break;
+      if (e.hit || e.s < near0) continue;
+      const h = this.handle(e); if (!h) continue;
+      const mv = e.moving ? back : 0; toWorld(e.s - e.vs * mv, e.d - e.vd * mv, _w);
+      const dx = _w.x - cx, dz = _w.z - cz;
+      if (e.kind === 'ice' || e.kind === 'puddle' || e.kind === 'pothole') {
+        setYaw(h.m, _w.x, e.kind === 'pothole' ? 0.03 : 0.045, _w.z, _w.h);
+        const sx = e.kind === 'pothole' ? e.wid / 2.2 : e.wid, sz = e.kind === 'pothole' ? e.wid / 2.2 : e.len;
+        for (let i = 0; i < 3; i++) { h.m[i] *= sx; h.m[8 + i] *= sz; }
+      } else {
+        let y = fly ? fly.arcY(e.s) : 0, ry = _w.h;
+        if (e.vd && Math.abs(e.vd) > Math.abs(e.vs)) ry += e.vd > 0 ? -Math.PI / 2 : Math.PI / 2;
+        if (e.kind === 'pizzacoon') ry += Math.PI;
+        if (e.pickup) { ry = time * 2.5; y += Math.sin(time * 3) * 0.2; }
+        else if (e.kind === 'goose') y = Math.abs(Math.sin(time * 8 + e.s)) * 0.1;
+        setYaw(h.m, _w.x, y, _w.z, ry);
+      }
+      dyn.addOne(h, dx * dx + dz * dz, q);
+    }
+    for (const f of this.flying) {
+      _q.setFromEuler(f.rot); _p.copy(f.pos).addScaledVector(f.vel, -back); _m.compose(_p, _q, ONE); _m.toArray(f.h.m);
+      dyn.addOne(f.h, (_p.x - cx) ** 2 + (_p.z - cz) ** 2, q);
+    }
+  }
 
   launch(e, speed, fromD) {
     e.hit = true;
-    if (!e.obj) e.obj = this.makeObj(e);
-    const w = toWorld(e.s, e.d);
-    const fwd = new THREE.Vector3(Math.sin(w.h), 0, Math.cos(w.h));
-    const right = new THREE.Vector3(-Math.cos(w.h), 0, Math.sin(w.h));
-    const side = Math.sign(e.d - fromD) || (Math.random() < 0.5 ? -1 : 1);
-    const vel = fwd.multiplyScalar(speed * 0.9 + 4).addScaledVector(right, side * (4 + Math.random() * 5));
-    vel.y = 9 + speed * 0.22 + Math.random() * 4;
-    this.flying.push({ obj: e.obj, vel, spin: { x: (Math.random() - 0.5) * 14, z: (Math.random() - 0.5) * 14 }, t: 0 });
-    e.obj = null;
+    const h = this.handle(e); if (!h) return;
+    this.throwHandle(h, e.s, e.d, speed, fromD);
+  }
+  // send any drawn object flying (also used for police cruisers); the flight records are recycled
+  throwHandle(h, s, d, speed, fromD) {
+    const f = this.free.pop() || { pos: new THREE.Vector3(), vel: new THREE.Vector3(), rot: new THREE.Euler(0, 0, 0, 'YXZ'), spin: { x: 0, z: 0 } };
+    toWorld(s, d, _w);
+    const side = Math.sign(d - fromD) || (Math.random() < 0.5 ? -1 : 1), fw = speed * 0.9 + 4, sw = side * (4 + Math.random() * 5);
+    f.h = h; f.t = 0; f.pos.set(_w.x, h.m[13], _w.z);
+    f.vel.set(Math.sin(_w.h) * fw - Math.cos(_w.h) * sw, 9 + speed * 0.22 + Math.random() * 4, Math.cos(_w.h) * fw + Math.sin(_w.h) * sw);
+    f.rot.set(0, _w.h, 0); f.spin.x = (Math.random() - 0.5) * 14; f.spin.z = (Math.random() - 0.5) * 14;
+    this.flying.push(f);
   }
 
   collide(e, p, events, isPlayer) {
@@ -349,7 +338,7 @@ export class Entities {
       if (e.kind === 'puddle' && !e.bumped) { e.bumped = true; events.push({ type: 'puddle' }); }
       return;
     }
-    if (e.pickup) { e.hit = true; this.removeObj(e); events.push({ type: 'pickup', kind: e.kind }); return; }
+    if (e.pickup) { e.hit = true; events.push({ type: 'pickup', kind: e.kind }); return; }
     if (e.heavy) {
       if (p.hitCooldown > 0) return;
       events.push({ type: 'crash', kind: e.kind, label: e.label, ahead: e.s > p.s, dir: Math.sign(p.d - e.d) || 1 });

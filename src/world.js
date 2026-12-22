@@ -1,11 +1,14 @@
 // Scenery: road, sidewalks, buildings, shops, trees, landmarks, sky, weather.
 import * as THREE from 'three';
 import { ZONES, zoneAt, frame, toWorld, rng, ROAD_HALF, START_S, FINISH_S, TOTAL, LANES } from './track.js';
-import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
 import { PROPS, makeProp, preloadProps } from './props.js';
-import { hasModel, model, modelSize } from './assets.js';
-import { crosswalkTexture, manholeTexture, riverTexture, chevronTexture, roadTexture, curbTexture, sidewalkTexture, facadeTexture, signTexture, checkerTexture, dotTexture, leafSpriteTexture } from './textures.js';
+import { hasModel, model } from './assets.js';
+import { bake, defineProto, getProto, InstanceSet, Instancer, makeHandle } from './instancer.js';
+import { PEOPLE, walkerKey } from './library.js';
+import { crosswalkTexture, manholeTexture, riverTexture, roadTexture, curbTexture, sidewalkTexture, signTexture, checkerTexture, dotTexture } from './textures.js';
 import * as M from './models.js';
+import { Weather } from './weather.js';
+import { setYaw } from './matrix.js';
 import { SWARMS, DRIVE_THRUS, DT_LEN } from './entities.js';
 
 // ---------- Themes ----------
@@ -99,31 +102,32 @@ const LANDMARKS = [
   ['vancouver', 2700, 300, () => M.lake('#2f6f8f', 600, 400), 1],
 ];
 
+const MOUNTAINS_S = ZONES.find((z) => z.id === 'prairies').end - 400;
 const CH = 60;          // chunk length in metres
 const STEP = 4;         // road mesh resolution
+export const CHUNK = CH;
 
-const TREE_GLB = { summer: 'tree_summer', fall: 'tree_fall', blossom: 'tree_cherry', bare: 'tree_winter', pine: 'pine', snowpine: 'pine_snow' };
-// Blender model when loaded, code-built fallback otherwise
-const gm = (name, fallback) => model(name) || fallback();
-const treeAny = (kind, r) => { const n = TREE_GLB[kind]; return (n && model(n)) || M.tree(kind, r); };
+const TREE_GLB = { summer: 'tree_summer', fall: 'tree_fall', blossom: 'tree_cherry', bare: 'tree_winter', pine: 'pine', snowpine: 'pine_snow', prairie: 'tree_fall' };
+const FACE = (side) => (side > 0 ? Math.PI / 2 : -Math.PI / 2);
+const PEOPLE_THEME = { calgary: 'winter', vancouver: 'rain', montreal: 'fall' };
+const GLASS_TINTS = [0xc9d3d8, 0xb7c7cf, 0xd8d2c4, 0xe9e9e6, 0xb9b2a6, 0x9fb4bd, 0xa86b52, 0xc7a27c];
+const _vel = new THREE.Vector3(), _w = {}, _a = {}, _c1 = new THREE.Color();
 
 export class World {
-  constructor(scene, quality) {
-    this.scene = scene;
+  constructor(scene, quality, jobs) {
+    this.scene = scene; this.q = quality; this.jobs = jobs;
     preloadProps();
-    this.q = quality;
     this.chunks = new Map();
+    this.statics = new Instancer(scene);   // the street
+    this.lastRefresh = new THREE.Vector3(1e9, 0, 0); this.dirty = true;
+    this.frustum = new THREE.Frustum(); this._pm = new THREE.Matrix4(); this._sph = new THREE.Sphere(new THREE.Vector3(), 62);
     this.landmarks = LANDMARKS.map(([zid, off, d, build, scale, o = {}], i) => {
       const z = ZONES.find((zz) => zz.id === zid);
-      return { s: z.start + off, d, build, scale, seed: 77 + i, obj: null, rot: o.rot ?? Math.PI, view: o.view ?? 1500, behind: o.behind ?? 500, faceS: o.faceS !== undefined ? z.start + o.faceS : undefined, y: o.y || 0 };
+      return { i, s: z.start + off, d, build, scale, seed: 77 + i, obj: null, rot: o.rot ?? Math.PI, view: o.view ?? 1500, behind: o.behind ?? 500, faceS: o.faceS !== undefined ? z.start + o.faceS : undefined, y: o.y || 0 };
     });
-    this.walkers = [];
-    this.roadMat = new Map();
+    this.matCache = new Map();
     this.time = 0;
-    this.buildSky();
-    this.buildGround();
-    this.buildBackdrop();
-    this.buildWeather();
+    this.buildSky(); this.buildGround(); this.buildBackdrop(); this.buildWeather();
     const h0 = hexes(THEMES.toronto);
     this.env = { sky: h0.sky.clone(), horizon: h0.horizon.clone(), fog: h0.fog.clone(), ground: h0.ground.clone(), light: 1.2 };
   }
@@ -184,6 +188,7 @@ export class World {
     this.scene.add(this.backdrop);
   }
 
+
   buildGround() {
     this.groundMat = new THREE.MeshLambertMaterial({ color: '#6aa84f', polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 4 });
     this.ground = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), this.groundMat);
@@ -193,407 +198,218 @@ export class World {
     this.scene.add(this.ground);
   }
 
-  buildWeather() {
-    const n = this.q.particles;
-    const geo = new THREE.BufferGeometry();
-    const pos = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) { pos[i * 3] = (Math.random() - 0.5) * 120; pos[i * 3 + 1] = Math.random() * 40; pos[i * 3 + 2] = (Math.random() - 0.5) * 120; }
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    this.weatherMats = {
-      snow: new THREE.PointsMaterial({ size: 0.45, map: dotTexture(), transparent: true, depthWrite: false, color: '#ffffff' }),
-      rain: new THREE.PointsMaterial({ size: 0.22, map: dotTexture(), transparent: true, depthWrite: false, color: '#cfe3f5', opacity: 0.8 }),
-      leaves: new THREE.PointsMaterial({ size: 1.0, map: leafSpriteTexture('#e8590c'), transparent: true, depthWrite: false, alphaTest: 0.3 }),
-      blossom: new THREE.PointsMaterial({ size: 0.6, map: dotTexture(), transparent: true, depthWrite: false, color: '#ffb3c6' }),
-    };
-    this.weather = new THREE.Points(geo, this.weatherMats.snow);
-    this.weather.frustumCulled = false;
-    this.weather.visible = false;
-    this.scene.add(this.weather);
-  }
+  buildWeather() { this.weather = new Weather(this.scene); }
 
   // ---------- Chunks ----------
-  buildChunk(ci) {
+  // add one instance of a named proto to a chunk (quietly skipped if that model could not be loaded)
+  inst(c, name, s, d, rot = 0, sc = 1, y = 0, tint = 0xffffff, sy = sc, sz = sc) {
+    const p = getProto(name); if (!p) return;
+    toWorld(s, d, _w);
+    c.set.add(p, _w.x, y, _w.z, _w.h + rot, sc, sy, sz, tint);
+  }
+  // a building of `name` with its front to the road, starting at s; returns its width
+  building(c, name, s, side, tint) {
+    const p = getProto(name); if (!p) return 0;
+    const w = p.size.x, depth = Math.min(p.size.z, 16);
+    toWorld(s + w / 2, side * (ROAD_HALF + 6.6 + depth / 2), _w); toWorld(s + w / 2, 0, _a);
+    c.set.add(p, _w.x, 0, _w.z, Math.atan2(_a.x - _w.x, _a.z - _w.z), 1, 1, 1, tint);
+    return w;
+  }
+  tower(c, s, d, w, h, dep, tint) {
+    toWorld(s, d, _w); c.set.add(getProto('tower'), _w.x, h / 2, _w.z, _w.h, dep, h, w, tint);
+  }
+
+  // Builds a 60 m block. Written as a generator: the job queue runs it a slice at a time.
+  * buildChunk(ci) {
     const s0 = ci * CH, s1 = Math.min(TOTAL, s0 + CH);
-    const zone = zoneAt(s0 + 1);
-    const th = THEMES[zone.id];
-    const g = new THREE.Group();
-    const r = rng(1000 + ci * 7);
-    const city = !!zone.city;
+    const zone = zoneAt(s0 + 1), th = THEMES[zone.id];
+    const g = new THREE.Group(), r = rng(1000 + ci * 7), city = !!zone.city;
+    const mid = toWorld(s0 + CH / 2, 0);
+    const c = { ci, g, set: new InstanceSet(), walkers: [], mid: new THREE.Vector3(mid.x, 8, mid.z), anim: null };
     const terminal = zone.id === 'toronto' && s0 >= zone.start + TERM0 && s1 <= zone.start + TERM1;
 
-    // Road ribbon
+    // road, curbs, pavements
     g.add(this.ribbon(s0, s1, -ROAD_HALF, ROAD_HALF, 0.02, this.getRoadMat(th.road), 1, false, 44));
-    // curbs
     const cm = this.getMat('curb' + (th.curb || ['#d8d8d8', '#888']).join(), () => new THREE.MeshLambertMaterial({ map: curbTexture(...(th.curb || ['#e8e8e8', '#9a9a9a'])) }));
-    g.add(this.ribbon(s0, s1, -ROAD_HALF - 0.8, -ROAD_HALF, 0.28, cm, 1, true));
-    g.add(this.ribbon(s0, s1, ROAD_HALF, ROAD_HALF + 0.8, 0.28, cm, 1, true));
-    g.add(this.wall(s0, s1, -ROAD_HALF, 0.28, cm));
-    g.add(this.wall(s0, s1, ROAD_HALF, 0.28, cm));
-    // chevron signs on the outside of sharp bends
+    g.add(this.ribbon(s0, s1, -ROAD_HALF - 0.8, -ROAD_HALF, 0.28, cm, 1, true), this.ribbon(s0, s1, ROAD_HALF, ROAD_HALF + 0.8, 0.28, cm, 1, true), this.wall(s0, s1, -ROAD_HALF, 0.28, cm), this.wall(s0, s1, ROAD_HALF, 0.28, cm));
     for (let s = s0 + 2; s < s1; s += 10) {
       const k = frame(s).k;
-      if (Math.abs(k) > 1 / 120) {
-        const side = k > 0 ? 1 : -1; // left bend -> outside is on the right
-        const ch = new THREE.Group();
-        M.box(ch, 0.15, 1.2, 0.15, '#13293d', -1.2, 0.6, 0); M.box(ch, 0.15, 1.2, 0.15, '#13293d', 1.2, 0.6, 0);
-        const sg = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.6), new THREE.MeshLambertMaterial({ map: chevronTexture(side > 0 ? -1 : 1), side: THREE.DoubleSide }));
-        sg.position.y = 1.9; ch.add(sg);
-        this.place(ch, s, side * (ROAD_HALF + 1.6), Math.PI);
-        g.add(ch);
-      }
+      if (Math.abs(k) > 1 / 120) { const side = k > 0 ? 1 : -1; this.inst(c, side > 0 ? 'chevronL' : 'chevronR', s, side * (ROAD_HALF + 1.6), Math.PI); }
     }
     if (city && !th.park) {
       const wm = this.getMat('walk' + th.walk, () => new THREE.MeshLambertMaterial({ map: sidewalkTexture(th.walk, th.walkStyle) }));
-      g.add(this.ribbon(s0, s1, -ROAD_HALF - 6, -ROAD_HALF - 0.6, 0.16, wm, 6, false, th.walkStyle === 'brick' ? 3 : 6));
-      g.add(this.ribbon(s0, s1, ROAD_HALF + 0.6, ROAD_HALF + 6, 0.16, wm, 6, false, th.walkStyle === 'brick' ? 3 : 6));
+      g.add(this.ribbon(s0, s1, -ROAD_HALF - 7.4, -ROAD_HALF - 0.6, 0.16, wm, 6, false, 6), this.ribbon(s0, s1, ROAD_HALF + 0.6, ROAD_HALF + 7.4, 0.16, wm, 6, false, 6));
     } else {
       const sm = this.getMat('shoulder' + zone.id, () => new THREE.MeshLambertMaterial({ color: th.road === 'snow' ? '#e4ebf1' : '#8e8a7e' }));
-      g.add(this.ribbon(s0, s1, -ROAD_HALF - 3, -ROAD_HALF - 0.6, 0.05, sm, 1));
-      g.add(this.ribbon(s0, s1, ROAD_HALF + 0.6, ROAD_HALF + 3, 0.05, sm, 1));
+      g.add(this.ribbon(s0, s1, -ROAD_HALF - 3, -ROAD_HALF - 0.6, 0.05, sm, 1), this.ribbon(s0, s1, ROAD_HALF + 0.6, ROAD_HALF + 3, 0.05, sm, 1));
     }
-    // snowbanks
-    if (th.road === 'snow') {
-      for (let s = s0 + 3; s < s1; s += 6 + r() * 4) for (const side of [-1, 1]) {
-        const b = M.sph(g, 1.6 + r(), '#ffffff', 0, 0, 0, { ry: 0.7 });
-        this.place(b, s, side * (ROAD_HALF + 1.4), 0);
-      }
-    }
+    yield;
+    if (th.road === 'snow') for (let s = s0 + 3; s < s1; s += 6 + r() * 4) for (const side of [-1, 1]) this.inst(c, 'snowbank', s, side * (ROAD_HALF + 1.6), 0, 0.8 + r() * 0.5);
 
-    // Niagara Parkway: a stone-balustrade promenade on the gorge edge (left), the river far below,
-    // the far cliff with trees, and manicured parkland, flowerbeds and Fallsview hotels on the right
-    if (th.park) {
-      const rm = this.getMat('river', () => {
-        const t = riverTexture('#1f6f73', 'rgba(255,255,255,0.45)').clone(); t.needsUpdate = true; t.repeat.set(1, 1);
-        this.riverTex = t;
-        return new THREE.MeshLambertMaterial({ map: t });
-      });
-      const rockM = this.getMat('gorgeRock', () => new THREE.MeshLambertMaterial({ color: '#8b7f6c', side: THREE.DoubleSide, map: sidewalkTexture('#8b7f6c', 'stone') }));
-      const grassM = this.getMat('parkGrass', () => new THREE.MeshLambertMaterial({ color: '#5f9e45' }));
-      g.add(this.ribbon(s0, s1, -620, -ROAD_HALF - 8, -GORGE + 0.5, rm, 1, false, 40));          // river in the gorge
-      g.add(this.wallStrip(s0, s1, -ROAD_HALF - 7.9, -GORGE, 0, rockM));                            // near gorge wall
-      g.add(this.wallStrip(s0, s1, -330, -GORGE, 6, rockM));                                        // far cliff
-      g.add(this.ribbon(s0, s1, -900, -330, 6, grassM, 1, false, 40));                              // far bank
-      g.add(this.ribbon(s0, s1, ROAD_HALF + 4, ROAD_HALF + 700, -0.22, grassM, 1, false, 40));      // parkland
-      for (let s = s0 + r() * 20; s < s1; s += 14 + r() * 10) { // trees along the far rim
-        const t = treeAny(r() < 0.7 ? 'summer' : 'pine', r); t.scale.setScalar(2 + r()); this.place(t, s, -335 - r() * 40, r() * 6); t.position.y = 6; g.add(t);
-      }
-      // balustrade: stone posts, a capped rail and black iron pickets
-      const wm = this.getMat('baluster', () => new THREE.MeshLambertMaterial({ color: '#d6ccb4' }));
-      const iron = this.getMat('iron', () => new THREE.MeshLambertMaterial({ color: '#1c1f22' }));
-      for (let s = s0; s < s1; s += 6) {
-        const p = M.box(g, 0.7, 1.25, 0.7, '', 0, 0.62, 0, { material: wm }); this.place(p, s, -ROAD_HALF - 7.2, 0);
-        const cap = M.box(g, 0.85, 0.14, 0.85, '', 0, 1.3, 0, { material: wm }); this.place(cap, s, -ROAD_HALF - 7.2, 0);
-        const rail = M.box(g, 0.12, 0.08, 6, '', 0, 1.05, 0, { material: iron }); this.place(rail, s + 3, -ROAD_HALF - 7.2, 0);
-        const rail2 = M.box(g, 0.12, 0.06, 6, '', 0, 0.3, 0, { material: iron }); this.place(rail2, s + 3, -ROAD_HALF - 7.2, 0);
-        for (let k = 1; k < 10; k++) { const pk = M.box(g, 0.04, 0.8, 0.04, '', 0, 0.68, 0, { material: iron }); this.place(pk, s + k * 0.6, -ROAD_HALF - 7.2, 0); }
-      }
-      // lantern posts with hanging baskets on both sides, flower urns on the stone posts
-      for (let s = s0 + 5; s < s1; s += 18) for (const side of [-1, 1]) {
-        const dd = side < 0 ? -ROAD_HALF - 6.2 : ROAD_HALF + 1.0;
-        const l = gm('lantern_maple', () => M.lampPost('#1d3b2a')); this.place(l, s, dd, side < 0 ? Math.PI / 2 : -Math.PI / 2); g.add(l);
-        if (hasModel('flower_basket')) { const fb = model('flower_basket'); this.place(fb, s, dd + side * 0.0, 0); fb.position.y = 3.9; g.add(fb); }
-      }
-      // tourists at the railing, looking at the falls (some taking photos)
-      for (let s = s0 + r() * 8; s < s1; s += 5 + r() * 9) {
-        const p = M.human(r, { season: 'summer' }); this.place(p, s, -ROAD_HALF - 6.1 + r() * 0.6, Math.PI / 2 + (r() - 0.5) * 0.8); g.add(p);
-        if (r() < 0.4) for (const a of p.userData.arms || []) a.rotation.x = -1.4;
-      }
-      // the park: flowerbeds of hydrangeas and roses, trees, planters
-      for (let s = s0 + r() * 8; s < s1; s += 7 + r() * 6) {
-        if (r() < 0.6) { const t = treeAny(r() < 0.8 ? 'summer' : 'pine', r); t.scale.setScalar(1.4 + r() * 0.6); this.place(t, s, ROAD_HALF + 9 + r() * 30, r() * 6); g.add(t); }
-        if (r() < 0.7) {
-          const bed = new THREE.Group();
-          for (let k = 0; k < 6; k++) {
-            const b = gm('bush', () => M.planter(r, 'toronto')); b.position.set((r() - 0.5) * 5, 0, (r() - 0.5) * 2); b.scale.setScalar(0.8 + r() * 0.5); bed.add(b);
-            for (let f = 0; f < 4; f++) M.sph(bed, 0.22, ['#ffffff', '#f6f1ff', '#e63946', '#ff8fab', '#ffd23f'][(r() * 5) | 0], b.position.x + (r() - 0.5) * 1.2, 0.85 + r() * 0.3, b.position.z + (r() - 0.5) * 0.8, { ico: true });
-          }
-          this.place(bed, s, ROAD_HALF + 5.5, 0); g.add(bed);
-        }
-      }
-      // Fallsview hotels and casino towers set back on the right
-      if (ci % 3 === 0 && ci > 4) for (let i = 0; i < 1; i++) {
-        const h = 40 + r() * 70, w = 22 + r() * 14;
-        const ftex = facadeTexture(['#e9e2d0', '#cfd8dc', '#d8c3a5'][(r() * 3) | 0], '#2d5b73', 20, 8, 1);
-        const b = new THREE.Mesh(M.GEO.BOX, this.getMat('hotel' + ftex.uuid, () => new THREE.MeshLambertMaterial({ map: ftex })));
-        b.scale.set(w, h, 20); b.position.y = h / 2; b.userData.noShadow = true;
-        this.place(b, s0 + 15 + i * 30, ROAD_HALF + 110 + r() * 60, -Math.PI / 2); g.add(b);
-      }
-      // promenade paving and the right sidewalk
-      const wk = this.getMat('walk' + th.walk, () => new THREE.MeshLambertMaterial({ map: sidewalkTexture(th.walk, th.walkStyle) }));
-      g.add(this.ribbon(s0, s1, ROAD_HALF + 0.8, ROAD_HALF + 4, 0.16, wk, 6, false, 3));
-      g.add(this.ribbon(s0, s1, -ROAD_HALF - 7.9, -ROAD_HALF - 0.8, 0.16, wk, 6, false, 3));
-    }
+    if (th.park) { this.parkway(c, s0, s1, th, r, ci); yield; }
     // next to the Parkway the global ground sinks into the gorge, so neighbouring highway chunks bring their own grass
     { const nz = ZONES.find((z) => z.id === 'niagara');
       if (!th.park && s1 > nz.start - 800 && s0 < nz.end + 800) {
         const gm2 = this.getMat('nearGrass', () => new THREE.MeshLambertMaterial({ color: '#7fb85a' }));
-        g.add(this.ribbon(s0, s1, -700, -ROAD_HALF - 0.8, -0.25, gm2, 1, false, 40));
-        g.add(this.ribbon(s0, s1, ROAD_HALF + 0.8, 700, -0.25, gm2, 1, false, 40));
+        g.add(this.ribbon(s0, s1, -700, -ROAD_HALF - 0.8, -0.25, gm2, 1, false, 40), this.ribbon(s0, s1, ROAD_HALF + 0.8, 700, -0.25, gm2, 1, false, 40));
       } }
-    // Toronto bus terminal (replaces the street for a few blocks)
-    if (terminal) this.busTerminal(g, s0, s1, r, zone);
-    // Buildings & shops
-    else if (city && !th.park) {
-      for (const side of [-1, 1]) {
-        // drop-in picture props (real shop fronts) reserve a slot on this side
-        let resv = null;
-        for (const pr of PROPS) {
-          if (resv || !pr.zones.includes(zone.id) || r() >= pr.chance) continue;
-          const ps = s0 + 8 + r() * Math.max(1, (s1 - s0) - pr.width - 16);
-          resv = [ps - 1, ps + pr.width + 1];
-          const season = th.road === 'snow' ? 'snow' : 'default';
-          const pg = makeProp(pr, season);
-          pg.userData.propS = ps + pr.width / 2;
-          // stand it at the building line and turn its picture side toward the road,
-          // angled a little toward oncoming traffic
-          const mid = ps + pr.width / 2, pos = toWorld(mid, side * (ROAD_HALF + 6.8)), aim = toWorld(mid - 12, 0);
-          pg.position.set(pos.x, 0, pos.z); pg.lookAt(aim.x, 0, aim.z);
-          g.add(pg);
-          if (pg.userData.update) (g.userData.anim ||= []).push(pg);
-        }
-        let s = s0 + r() * 4;
-        while (s < s1 - 6) {
-          const w = [10, 14, 18][(r() * 3) | 0];
-          if (s + w > s1) break;
-          if (resv && s + w > resv[0] && s < resv[1]) { s = resv[1] + 0.5; continue; }
-          // detailed Blender-built building for most of the front row
-          const set = GLB_SETS[zone.id];
-          if (set && r() < 0.7) {
-            const name = set[(r() * set.length) | 0];
-            if (hasModel(name)) {
-              const sz = modelSize(name), bw = sz.x, bd = Math.min(sz.z, 16);
-              if (s + bw > s1) break;
-              if (resv && s + bw > resv[0] && s < resv[1]) { s = resv[1] + 0.5; continue; }
-              const o = model(name), mid = s + bw / 2;
-              o.traverse((m) => { m.userData.noShadow = true; m.castShadow = false; });
-              const pos = toWorld(mid, side * (ROAD_HALF + 6.6 + bd / 2)), aim = toWorld(mid, 0);
-              o.position.set(pos.x, 0, pos.z); o.lookAt(aim.x, 0, aim.z);
-              g.add(o);
-              s += bw + 0.4 + r() * 1.2;
-              continue;
-            }
-          }
-          const floors = 2 + ((r() * (zone.id === 'toronto' || zone.id === 'vancouver' ? 9 : 5)) | 0);
-          const tall = r() < (zone.id === 'toronto' ? 0.3 : zone.id === 'vancouver' ? 0.25 : zone.id === 'calgary' ? 0.15 : 0.08);
-          const fl = tall ? floors + 12 : floors;
-          const h = fl * 3.4;
-          const depth = 12 + r() * 6;
-          const wall = th.walls[(r() * th.walls.length) | 0];
-          // modern city: glass towers and condos, with some older low-rise mixed in
-          const modernP = { toronto: 0.75, vancouver: 0.8, calgary: 0.65, montreal: 0.4, niagara: 0.5 }[zone.id] ?? 0.5;
-          const style = tall ? (r() < 0.6 ? 2 : 3) : (r() < modernP ? (fl >= 5 ? 3 : 2) : (r() < 0.5 ? 1 : 0));
-          const ftex = facadeTexture(style === 2 ? '#c9d3d8' : style === 3 ? ['#e9e9e6', '#cfd4d6', '#3a3f44', '#b9b2a6'][(r() * 4) | 0] : wall, th.wins[(r() * 2) | 0], Math.min(fl, 24), Math.max(2, Math.round(w / 3.5)), style);
-          const bm = this.getMat('b' + wall + fl + w + style + ftex.uuid, () => new THREE.MeshLambertMaterial({ map: ftex }));
-          const b = new THREE.Mesh(M.GEO.BOX, bm);
-          b.scale.set(w, h, depth);
-          b.position.y = h / 2;
-          b.userData.noShadow = true; b.receiveShadow = true; // buildings don't shade the street: only trees dapple it
-          this.place(b, s + w / 2, side * (ROAD_HALF + 6.5 + depth / 2), side > 0 ? -Math.PI / 2 : Math.PI / 2);
-          g.add(b);
-          const bd = new THREE.Group();
-          // cornice, storefront glass band, balconies and AC units for a hand-made look
-          const trim = shade(wall, -0.25);
-          M.box(bd, w + 0.6, 0.7, depth + 0.6, trim, 0, h + 0.1, 0);
-          M.box(bd, w - 0.6, 2.6, 0.3, '#4f7f8f', 0, 1.5, -depth / 2 - 0.05);
-          for (let x = -w / 2 + 1.5; x < w / 2 - 1; x += 2.4) M.box(bd, 0.18, 2.6, 0.4, trim, x, 1.5, -depth / 2 - 0.1);
-          M.box(bd, w + 0.2, 0.35, 0.6, trim, 0, 3.05, -depth / 2 - 0.2);
-          if (!tall && fl >= 3 && r() < 0.6) for (let f = 1; f < fl; f++) {
-            if (r() < 0.45) continue;
-            const bx = (r() - 0.5) * (w - 4);
-            M.box(bd, 3.2, 0.2, 1.2, trim, bx, f * 3.4 + 0.2, -depth / 2 - 0.6);
-            M.box(bd, 3.2, 0.8, 0.08, '#2d3436', bx, f * 3.4 + 0.7, -depth / 2 - 1.18);
-          }
-          if (r() < 0.5) for (let i = 0; i < 2; i++) M.box(bd, 0.9, 0.6, 0.5, '#d8d8d8', (r() - 0.5) * (w - 2), 4.5 + ((r() * Math.max(1, fl - 1)) | 0) * 3.4, -depth / 2 - 0.3);
-          this.place(bd, s + w / 2, side * (ROAD_HALF + 6.5 + depth / 2), side > 0 ? -Math.PI / 2 : Math.PI / 2);
-          g.add(bd);
-          // roof details
-          if (r() < 0.5) { const rt = M.box(g, w * 0.3, 1.5, 3, '#7d7d7d', 0, h + 0.75, 0); this.place(rt, s + w / 2, side * (ROAD_HALF + 6.5 + depth / 2), 0); }
-          // shop sign on the ground floor, facing the road
-          if (r() < 0.8) {
-            const shop = SHOPS[zone.id][(r() * SHOPS[zone.id].length) | 0];
-            const st = signTexture(shop[0], shop[1], shop[2], shop[3] || {});
-            const sw = Math.min(w - 1.5, 8);
-            const sp = new THREE.Mesh(new THREE.PlaneGeometry(sw, sw / st.aspect), new THREE.MeshBasicMaterial({ map: st.tex }));
-            sp.position.y = 4.2;
-            this.place(sp, s + w / 2, side * (ROAD_HALF + 6.3 - 1.0), side > 0 ? Math.PI / 2 : -Math.PI / 2);
-            sp.position.y = 4.4;
-            g.add(sp);
-            // awning
-            const aw = M.box(g, 2, 0.25, w * 0.8, shop[1], 0, 3.2, 0);
-            this.place(aw, s + w / 2, side * (ROAD_HALF + 5.6), 0);
-          }
-          s += w + 0.5 + r() * 2;
-        }
-      }
-      // ---- Far skyline: a second, taller row behind the street for depth ----
-      const farH = { toronto: [35, 130], vancouver: [30, 110], calgary: [25, 95], montreal: [14, 40] }[zone.id] || [15, 40];
-      for (const side of [-1, 1]) for (let s = s0 + r() * 10; s < s1; s += 16 + r() * 18) {
-        const h = farH[0] + r() * r() * (farH[1] - farH[0]), w = 14 + r() * 16, dep = 14 + r() * 10;
-        const st = r() < 0.6 ? 2 : 3;
-        const ftex = facadeTexture(st === 2 ? '#c9d3d8' : ['#e9e9e6', '#cfd4d6', '#3a3f44', '#b9b2a6'][(r() * 4) | 0], th.wins[(r() * 2) | 0], Math.max(3, Math.round(h / 3.6)), Math.max(3, Math.round(w / 3)), st);
-        const b = new THREE.Mesh(M.GEO.BOX, this.getMat('far' + ftex.uuid, () => new THREE.MeshLambertMaterial({ map: ftex })));
-        b.scale.set(w, h, dep); b.position.y = h / 2;
-        this.place(b, s, side * (ROAD_HALF + 34 + dep / 2 + r() * 30), 0);
-        g.add(b);
-        if (h > 60 && r() < 0.5) { const cap = M.box(g, w * 0.6, 4, dep * 0.6, '#9aa3a8', 0, h + 2, 0); cap.position.x = b.position.x; cap.position.z = b.position.z; cap.rotation.y = b.rotation.y; }
-      }
-      // ---- Street life ----
-      const face = (side) => (side > 0 ? Math.PI / 2 : -Math.PI / 2);
-      const curbD = ROAD_HALF + 1.3, treeD = ROAD_HALF + 3.0, shopD = ROAD_HALF + 5.4;
-      const anim = (o) => { (g.userData.anim ||= []).push(o); o.userData.keep = true; return o; };
-      for (let s = s0 + 8; s < s1; s += 20) for (const side of [-1, 1]) {
-        const lan = { toronto: 'lantern_maple', montreal: 'lantern_maple', vancouver: 'lantern_van', niagara: 'lantern_maple' }[zone.id];
-        const l = (lan && hasModel(lan) ? model(lan) : null) || gm('street_light', () => M.lampPost(zone.id === 'montreal' ? '#1d3b2a' : '#2d3436')); this.place(l, s, side * (ROAD_HALF + 1.0), face(side)); g.add(l);
-        if (zone.id !== 'calgary' && r() < 0.6) { if (hasModel('flower_basket')) { const fb = model('flower_basket'); this.place(fb, s, side * (ROAD_HALF + 1.25), 0); fb.position.y = 3.9; g.add(fb); } else { const bk = M.sph(g, 0.45, ['#ff5d8f', '#ffbe0b', '#e63946'][(r() * 3) | 0], 0, 0, 0, { ico: true }); this.place(bk, s, side * (ROAD_HALF + 1.0), 0); bk.position.y = 4.2; } }
-      }
-      for (let s = s0 + 4 + r() * 6; s < s1; s += 9 + r() * 6) for (const side of [-1, 1]) {
-        if (r() < 0.85) {
-          const t = treeAny(zone.id === 'calgary' && r() < 0.45 ? 'bare' : th.tree, r); t.scale.setScalar(1.2 + r() * 0.5); this.place(t, s, side * treeD, r() * 6); g.add(t);
-          const gr = M.treeGrate(); this.place(gr, s, side * treeD, 0); g.add(gr);
-        } else if (zone.id !== 'calgary') { const pl = r() < 0.5 ? gm('planter_box', () => M.planter(r, zone.id)) : gm('bush', () => M.planter(r, zone.id)); this.place(pl, s, side * treeD, 0); g.add(pl); }
-      }
-      // curb-side bits: hydrants, mailboxes, newspaper boxes, bins, bike racks, bus shelters
-      for (const side of [-1, 1]) {
-        let s = s0 + 3 + r() * 6;
-        while (s < s1 - 3) {
-          const k = r();
-          let o, len = 3;
-          if (k < 0.16) o = gm('hydrant', () => M.hydrant(zone.id === 'montreal' ? '#ffd23f' : '#d62828'));
-          else if (k < 0.27) o = M.mailbox();
-          else if (k < 0.4) o = M.newsBox(['#1c3f94', '#c8102e', '#2a9d8f'][(r() * 3) | 0], ['THE DAILY EH', 'LA PRESSE-ISH', 'METRO NEWS', 'THE STAR-ISH'][(r() * 4) | 0]);
-          else if (k < 0.55) o = gm('recycle_bin', () => M.trashBin(zone.id === 'montreal' ? '#1d3b2a' : '#2b5d3a'));
-          else if (k < 0.72) {
-            if (hasModel('bike_rack')) { o = new THREE.Group(); for (let i = 0; i < 3; i++) { const b = model('bike_rack'); b.position.z = (i - 1) * 1.1; o.add(b); } }
-            else o = M.bikeRack(r, 1 + ((r() * 3) | 0));
-            len = 3;
-          }
-          else if (k < 0.8) { const ads = { toronto: [['Timbits', 'Now in Maple!'], '#b4121b'], montreal: [['Poutine', 'Festival'], '#1a5fb4'], calgary: [['Stampede', 'July 2026'], '#7a4a21'], vancouver: [['Rain?', 'What rain?'], '#2a9d8f'] }[zone.id] || [['Canada', 'Eh!'], '#c8102e'];
-            o = M.busShelter(ads[0], ads[1]); len = 5; }
-          else if (k < 0.86) { o = anim(M.flagPole(zone.id === 'montreal' && r() < 0.5 ? 'quebec' : 'canada')); }
-          if (o) {
-            const rotFace = k < 0.72 && k >= 0.55 ? 0 : face(side);
-            this.place(o, s, side * curbD, rotFace);
-            if (k >= 0.72 && k < 0.8) this.place(o, s, side * (ROAD_HALF + 2.6), face(side));
-            g.add(o);
-          }
-          s += len + 3 + r() * 6;
-        }
-        // storefront zone: patios, fruit stands, benches
-        let t = s0 + 5 + r() * 10;
-        while (t < s1 - 5) {
-          const k = r();
-          let o = null;
-          if ((zone.id === 'montreal' || zone.id === 'toronto' || zone.id === 'vancouver') && k < 0.35) o = M.patio(r, ['#c8102e', '#1a5fb4', '#2a9d8f', '#ffbe0b'][(r() * 4) | 0]);
-          else if (k < 0.55 && zone.id !== 'calgary') { o = M.fruitStand(r); }
-          else if (k < 0.8) o = gm('bench', () => M.bench());
-          if (o) { this.place(o, t, side * shopD, k < 0.55 ? (side > 0 ? 0 : Math.PI) : face(side)); g.add(o); }
-          t += 8 + r() * 10;
-        }
-      }
-      // intersections with crosswalks and traffic lights
-      if (ci % 3 === 1) {
-        const sx = s0 + 30;
-        for (const off of [-3, 3]) {
-          const cw = new THREE.Mesh(new THREE.PlaneGeometry(2 * ROAD_HALF - 0.5, 3.2), this.getMat('xwalk', () => new THREE.MeshLambertMaterial({ map: crosswalkTexture(), transparent: true, depthWrite: false })));
-          const f = frame(sx + off); cw.rotation.set(-Math.PI / 2, f.h, 0, 'YXZ'); cw.position.set(f.x, 0.04, f.z); cw.userData.keep = true; g.add(cw);
-        }
-        for (const side of [-1, 1]) { const tl = hasModel('signal_mast') ? model('signal_mast') : anim(M.trafficLight(6)); this.place(tl, sx - side * 6, side * (ROAD_HALF + 1.2), side > 0 ? Math.PI : 0); g.add(tl);
-          if (hasModel('ped_signal')) { const ps = model('ped_signal'); this.place(ps, sx + side * 5, side * (ROAD_HALF + 1.0), face(side)); g.add(ps); }
-          if (hasModel('parking_sign') && r() < 0.7) { const pk = model('parking_sign'); this.place(pk, sx + side * 14, side * (ROAD_HALF + 0.8), face(side)); g.add(pk); } }
-      }
-      // manholes
-      for (let i = 0; i < 2; i++) {
-        const mh = new THREE.Mesh(new THREE.CircleGeometry(0.65, 16), this.getMat('manhole', () => new THREE.MeshLambertMaterial({ map: manholeTexture() })));
-        const f = toWorld(s0 + r() * CH, LANES[(r() * 4) | 0] + (r() - 0.5));
-        mh.rotation.set(-Math.PI / 2, f.h, 0, 'YXZ'); mh.position.set(f.x, 0.035, f.z); mh.userData.keep = true; g.add(mh);
-      }
-      // Toronto streetcar wires
-      if (zone.id === 'toronto') {
-        for (let s = s0; s < s1; s += 10) for (const d of [-2.2, 2.2]) { const w = M.box(g, 0.05, 0.05, 10.2, '#1c1c1c', 0, 6.2, 0); this.place(w, s + 5, d, 0); }
-        for (let s = s0 + 10; s < s1; s += 30) { const sp = M.box(g, 2 * ROAD_HALF + 2, 0.04, 0.04, '#1c1c1c', 0, 6.35, 0); this.place(sp, s, 0, 0); for (const side of [-1, 1]) { const po = M.box(g, 0.25, 6.8, 0.25, '#4a4a4a', 0, 3.4, 0); this.place(po, s, side * (ROAD_HALF + 0.8), 0); } }
-      }
-      // pedestrians
-      const np = 2 + ((r() * this.q.peds) | 0);
-      for (let i = 0; i < np; i++) {
-        const theme = zone.id === 'calgary' ? (r() < 0.3 ? 'cowboy' : 'winter') : zone.id === 'vancouver' ? 'rain' : zone.id === 'montreal' ? 'fall' : 'summer';
-        const p = M.streetPerson(r, theme);
-        const side = r() < 0.5 ? -1 : 1;
-        const w = { obj: p, s: s0 + r() * CH, d: side * (ROAD_HALF + 3.8 + r() * 1.4), v: (r() < 0.5 ? -1 : 1) * (1.1 + r() * 0.6), ph: r() * 6 };
-        p.userData.keep = true;
-        g.add(p);
-        this.walkers.push(w);
-        (g.userData.walkers ||= []).push(w);
-      }
-    } else if (!th.park) {
-      // Highway: trees, fields, billboards
-      for (let s = s0 + r() * 6; s < s1; s += 6 + r() * 10) for (const side of [-1, 1]) {
-        if (r() < 0.6) {
-          const kind = th.tree === 'prairie' ? (r() < 0.2 ? 'fall' : null) : r() < 0.6 ? (th.tree === 'snowpine' ? 'snowpine' : 'pine') : th.tree;
-          if (!kind) continue;
-          const t = treeAny(kind, r); this.place(t, s, side * (ROAD_HALF + 8 + r() * 40), 0); g.add(t);
-        }
-      }
-      if (zone.id === 'prairies') for (const side of [-1, 1]) { const f = M.wheatField(CH, 50); this.place(f, s0 + CH / 2, side * (ROAD_HALF + 32), 0); g.add(f); }
-      if (ci % 4 === 0 && BILLBOARDS[zone.id]) {
-        const list = BILLBOARDS[zone.id];
-        const bb = list[(ci / 4) % list.length | 0];
-        const side = (ci / 4) % 2 ? 1 : -1;
-        const bg = new THREE.Group();
-        M.box(bg, 0.5, 7, 0.5, '#555', -4, 3.5, 0); M.box(bg, 0.5, 7, 0.5, '#555', 4, 3.5, 0);
-        M.sign(bg, bb[0], bb[1], bb[2], 12, 0, 8.5, 0.3, 0, { w: 512, h: 192, border: '#ffffff' });
-        this.place(bg, s0 + 20, side * (ROAD_HALF + 9), side > 0 ? 2.3 : -2.3);
-        g.add(bg);
-      }
-    }
 
-    // Start / finish / welcome gates
+    if (terminal) { yield* this.busTerminal(c, s0, s1, r, zone); }
+    else if (city && !th.park) {
+      this.cityBlock(c, s0, s1, zone, th, r); yield;
+      this.streetLife(c, s0, s1, zone, th, r, ci); yield;
+    } else if (!th.park) this.highway(c, s0, s1, zone, th, r, ci);
+
+    // gates and drive-thrus
     if (START_S >= s0 && START_S < s1) g.add(this.gate(START_S, ['START · DOWNTOWN TORONTO'], '#c8102e', '#fff', true));
     if (FINISH_S >= s0 && FINISH_S < s1) g.add(this.gate(FINISH_S, ['FINISH · VANCOUVER'], '#111', '#fff', true));
     { const tz = ZONES.find((z) => z.id === 'toronto'), ts = tz.start + TERM0 + 4; if (ts >= s0 && ts < s1) g.add(this.gate(ts, ['UNION STATION BUS TERMINAL'], '#1b7a3e', '#fff', false)); }
     for (const t of DRIVE_THRUS) if (t >= s0 && t < s1) g.add(this.driveThru(t));
     for (const w of SWARMS) if (w.s0 - 40 >= s0 && w.s0 - 40 < s1) g.add(this.gate(w.s0 - 40, ['DELIVERY RUSH HOUR'], '#06c167', '#fff', false));
     for (const z of ZONES) if (z.city && z.start > 0 && z.start >= s0 && z.start < s1) g.add(this.gate(z.start + 5, [z.welcome.toUpperCase()], '#c8102e', '#fff', false));
+    yield;
 
-    g.userData.needsMerge = true; // merged on a later frame, so building and merging never land in the same frame
-    this.scene.add(g);
-    return g;
+    // weld what is unique to this block into one mesh per material
+    const keep = g.children.filter((o) => o.userData.keep); for (const o of keep) g.remove(o);
+    const parts = bake(g); for (const o of [...g.children]) g.remove(o); // never drawn, so there is nothing to free on the graphics card
+    for (const p of parts) { const m = new THREE.Mesh(p.geo, p.mat); m.receiveShadow = true; m.castShadow = p.mat === parts[0].mat && !p.mat.map && !p.noShadow; m.matrixAutoUpdate = false; g.add(m); }
+    for (const o of keep) g.add(o);
+    c.set.seal();
+    return c;
   }
 
-  // Bake every static mesh of a chunk into one mesh per material: far fewer draw calls, so we can afford more detail.
-  mergeChunk(g) {
-    g.updateMatrixWorld(true);
-    const groups = new Map(), remove = [];
-    const visit = (o, skip) => {
-      skip = skip || o.userData.keep;
-      for (const c of o.children) visit(c, skip);
-      if (skip || !o.isMesh || o.userData.noMerge || o.material.transparent || o.material.map && o.material.map.isCanvasTexture && o.material.isMeshBasicMaterial) return;
-      // keep geometry indexed (3-4x less data than toNonIndexed, so merging is much faster)
-      const geo = o.geometry.clone();
-      for (const k of Object.keys(geo.attributes)) if (!['position', 'normal', 'uv'].includes(k)) geo.deleteAttribute(k);
-      if (!geo.index) { const n = geo.attributes.position.count, ix = new (n > 65535 ? Uint32Array : Uint16Array)(n); for (let i = 0; i < n; i++) ix[i] = i; geo.setIndex(new THREE.BufferAttribute(ix, 1)); }
-      if (!geo.attributes.uv) geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count * 2), 2));
-      if (!geo.attributes.normal) geo.computeVertexNormals();
-      geo.applyMatrix4(o.matrixWorld);
-      // small props (benches, people, hydrants, flowers...) go into a separate "detail" batch that is hidden far away
-      if (!geo.boundingSphere) geo.computeBoundingSphere();
-      const small = geo.boundingSphere.radius < 2.2 && !o.userData.big;
-      const key = (small ? 'd' : 'b') + o.material.uuid;
-      if (!groups.has(key)) groups.set(key, { mat: o.material, geos: [], shadow: false, small });
-      const e = groups.get(key); e.geos.push(geo); if (!o.userData.noShadow) e.shadow ||= o.castShadow || o.geometry.type !== 'BufferGeometry';
-      remove.push(o);
-    };
-    visit(g, false);
-    for (const o of remove) o.parent.remove(o);
-    let detail = null;
-    for (const { mat, geos, shadow, small } of groups.values()) {
-      const merged = mergeGeometries(geos, false);
-      for (const x of geos) x.dispose();
-      if (!merged) continue;
-      const m = new THREE.Mesh(merged, mat);
-      m.castShadow = shadow; m.receiveShadow = true;
-      if (small) { if (!detail) { detail = new THREE.Group(); g.add(detail); g.userData.detail = detail; } detail.add(m); }
-      else g.add(m);
+  // storefront row, towers behind, picture props
+  cityBlock(c, s0, s1, zone, th, r) {
+    const set = GLB_SETS[zone.id];
+    for (const side of [-1, 1]) {
+      let resv = null;
+      for (const pr of PROPS) {
+        if (resv || !pr.zones.includes(zone.id) || r() >= pr.chance) continue;
+        const ps = s0 + 8 + r() * Math.max(1, (s1 - s0) - pr.width - 16); resv = [ps - 1, ps + pr.width + 1];
+        const pg = makeProp(pr, th.road === 'snow' ? 'snow' : 'default'), mid = ps + pr.width / 2, pos = toWorld(mid, side * (ROAD_HALF + 6.8)), aim = toWorld(mid - 12, 0);
+        pg.position.set(pos.x, 0, pos.z); pg.lookAt(aim.x, 0, aim.z); c.g.add(pg);
+        if (pg.userData.update) (c.anim ||= []).push(pg);
+      }
+      let s = s0 + r() * 3, guard = 0;
+      while (s < s1 - 6 && guard++ < 12) {
+        const name = set[(r() * set.length) | 0], p = getProto(name), w = p ? p.size.x : 14;
+        if (s + w > s1 + 4) { if (guard > 8) break; continue; }
+        if (resv && s + w > resv[0] && s < resv[1]) { s = resv[1] + 0.5; continue; }
+        this.building(c, name, s, side);
+        s += w + 0.4 + r() * 1.2;
+      }
+      // second row: taller towers for depth
+      const farH = { toronto: [35, 130], vancouver: [30, 110], calgary: [25, 95], montreal: [14, 40] }[zone.id] || [15, 40];
+      for (let t = s0 + r() * 10; t < s1; t += 16 + r() * 18) {
+        const h = farH[0] + r() * r() * (farH[1] - farH[0]), w = 14 + r() * 16, dep = 14 + r() * 10;
+        this.tower(c, t, side * (ROAD_HALF + 34 + dep / 2 + r() * 30), w, h, dep, GLASS_TINTS[(r() * GLASS_TINTS.length) | 0]);
+      }
     }
+  }
+
+  streetLife(c, s0, s1, zone, th, r, ci) {
+    const curbD = ROAD_HALF + 1.3, treeD = ROAD_HALF + 3.0, shopD = ROAD_HALF + 5.4, id = zone.id;
+    const lan = { toronto: 'lantern_maple', montreal: 'lantern_maple', vancouver: 'lantern_van' }[id] || 'street_light';
+    for (let s = s0 + 8; s < s1; s += 20) for (const side of [-1, 1]) {
+      this.inst(c, lan, s, side * (ROAD_HALF + 1.0), FACE(side));
+      if (id !== 'calgary' && r() < 0.6) this.inst(c, 'flower_basket', s, side * (ROAD_HALF + 1.25), 0, 1, 3.9);
+    }
+    for (let s = s0 + 4 + r() * 6; s < s1; s += 9 + r() * 6) for (const side of [-1, 1]) {
+      if (r() < 0.85) {
+        this.inst(c, TREE_GLB[id === 'calgary' && r() < 0.45 ? 'bare' : th.tree], s, side * treeD, r() * 6, 1.2 + r() * 0.5);
+        this.inst(c, 'grate', s, side * treeD, 0, 1, 0.14);
+      } else if (id !== 'calgary') this.inst(c, r() < 0.5 ? 'planter_box' : 'bush', s, side * treeD, 0, 1, 0.16);
+    }
+    for (const side of [-1, 1]) {
+      let s = s0 + 3 + r() * 6;
+      while (s < s1 - 3) {
+        const k = r(); let len = 3;
+        const at = (n, rot = FACE(side), d = curbD) => this.inst(c, n, s, side * d, rot, 1, 0.14);
+        if (k < 0.16) at('hydrant'); else if (k < 0.27) at('mailbox'); else if (k < 0.4) at('news:' + ((r() * 3) | 0)); else if (k < 0.55) at('recycle_bin');
+        else if (k < 0.72) for (let i = 0; i < 3; i++) this.inst(c, 'bike_rack', s + (i - 1) * 1.1, side * curbD, 0, 1, 0.14);
+        else if (k < 0.8) { at('shelter:' + id, FACE(side), ROAD_HALF + 2.6); len = 5; }
+        else if (k < 0.86) at('flag:' + (id === 'montreal' && r() < 0.5 ? 'quebec' : 'canada'));
+        s += len + 3 + r() * 6;
+      }
+      let t = s0 + 5 + r() * 10;
+      while (t < s1 - 5) {
+        const k = r();
+        if (id !== 'calgary' && k < 0.35) this.inst(c, 'patio:' + ((r() * 3) | 0), t, side * shopD, side > 0 ? 0 : Math.PI, 1, 0.16);
+        else if (k < 0.55 && id !== 'calgary') this.inst(c, 'fruit:' + ((r() * 2) | 0), t, side * shopD, side > 0 ? 0 : Math.PI, 1, 0.16);
+        else if (k < 0.8) this.inst(c, 'bench', t, side * shopD, FACE(side), 1, 0.16);
+        t += 8 + r() * 10;
+      }
+    }
+    if (ci % 3 === 1) this.crossing(c, s0 + 30, r);
+    for (let i = 0; i < 2; i++) {
+      const mh = new THREE.Mesh(new THREE.CircleGeometry(0.65, 16), this.getMat('manhole', () => new THREE.MeshLambertMaterial({ map: manholeTexture() })));
+      const f = toWorld(s0 + r() * CH, LANES[(r() * 4) | 0] + (r() - 0.5)); mh.rotation.set(-Math.PI / 2, f.h, 0, 'YXZ'); mh.position.set(f.x, 0.035, f.z); c.g.add(mh);
+    }
+    if (id === 'toronto') this.wires(c, s0, s1);
+    this.crowd(c, s0, r, PEOPLE_THEME[id] || 'summer', 2 + ((r() * 9) | 0));
+  }
+
+  crossing(c, sx, r) {
+    for (const off of [-3, 3]) {
+      const cw = new THREE.Mesh(new THREE.PlaneGeometry(2 * ROAD_HALF - 0.5, 3.2), this.getMat('xwalk', () => new THREE.MeshLambertMaterial({ map: crosswalkTexture(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })));
+      const f = frame(sx + off); cw.rotation.set(-Math.PI / 2, f.h, 0, 'YXZ'); cw.position.set(f.x, 0.04, f.z); c.g.add(cw);
+    }
+    for (const side of [-1, 1]) {
+      this.inst(c, 'signal_mast', sx - side * 6, side * (ROAD_HALF + 1.2), side > 0 ? Math.PI : 0);
+      this.inst(c, 'ped_signal', sx + side * 5, side * (ROAD_HALF + 1.0), FACE(side));
+      if (r() < 0.7) this.inst(c, 'parking_sign', sx + side * 14, side * (ROAD_HALF + 0.8), FACE(side));
+    }
+  }
+  wires(c, s0, s1) {
+    const g = c.g;
+    for (let s = s0; s < s1; s += 10) for (const d of [-2.2, 2.2]) this.place(M.box(g, 0.05, 0.05, 10.2, '#1c1c1c', 0, 6.2, 0), s + 5, d);
+    for (let s = s0 + 10; s < s1; s += 30) { this.place(M.box(g, 2 * ROAD_HALF + 2, 0.04, 0.04, '#1c1c1c', 0, 6.35, 0), s, 0); for (const side of [-1, 1]) this.place(M.box(g, 0.2, 6.8, 0.2, '#3a3d40', 0, 3.4, 0), s, side * (ROAD_HALF + 0.8)); }
+  }
+  // decorative walkers; how many are drawn depends on the graphics setting, never the gameplay
+  crowd(c, s0, r, theme, n, dBase = ROAD_HALF + 3.8, dSpread = 1.4) {
+    for (let i = 0; i < n; i++) {
+      const side = r() < 0.5 ? -1 : 1, v = (r() < 0.5 ? -1 : 1) * (1.1 + r() * 0.6), key = walkerKey(theme, (r() * PEOPLE) | 0);
+      const w = { key, h: null, rank: r(), s: s0 + r() * CH, d: side * (dBase + r() * dSpread), v, ph: r() };
+      c.walkers.push(w);
+    }
+  }
+
+  highway(c, s0, s1, zone, th, r, ci) {
+    for (let s = s0 + r() * 6; s < s1; s += 6 + r() * 10) for (const side of [-1, 1]) if (r() < 0.6) {
+      const kind = th.tree === 'prairie' ? (r() < 0.2 ? 'fall' : null) : r() < 0.6 ? (th.tree === 'snowpine' ? 'snowpine' : 'pine') : th.tree;
+      if (kind) this.inst(c, TREE_GLB[kind], s, side * (ROAD_HALF + 8 + r() * 40), r() * 6, 1 + r() * 0.5);
+    }
+    if (zone.id === 'prairies') for (const side of [-1, 1]) { const f = M.wheatField(CH, 50); this.place(f, s0 + CH / 2, side * (ROAD_HALF + 32), 0); c.g.add(f); }
+    if (ci % 4 === 0 && BILLBOARDS[zone.id]) {
+      const list = BILLBOARDS[zone.id], bb = list[(ci / 4) % list.length | 0], side = (ci / 4) % 2 ? 1 : -1, bg = new THREE.Group();
+      M.box(bg, 0.5, 7, 0.5, '#555', -4, 3.5, 0); M.box(bg, 0.5, 7, 0.5, '#555', 4, 3.5, 0);
+      M.sign(bg, bb[0], bb[1], bb[2], 12, 0, 8.5, 0.3, 0, { w: 512, h: 192, border: '#ffffff' });
+      this.place(bg, s0 + 20, side * (ROAD_HALF + 9), side > 0 ? 2.3 : -2.3); c.g.add(bg);
+    }
+  }
+
+  // Niagara Parkway: balustrade promenade on the gorge edge, the river far below, parkland and hotels on the right
+  parkway(c, s0, s1, th, r, ci) {
+    const g = c.g;
+    const rm = this.getMat('river', () => { const t = riverTexture('#1f6f73', 'rgba(255,255,255,0.45)').clone(); t.needsUpdate = true; t.repeat.set(1, 1); this.riverTex = t; return new THREE.MeshStandardMaterial({ map: t, roughness: 0.25 }); });
+    const rockM = this.getMat('gorgeRock', () => new THREE.MeshLambertMaterial({ color: '#8b7f6c', side: THREE.DoubleSide, map: sidewalkTexture('#8b7f6c', 'stone') }));
+    const grassM = this.getMat('parkGrass', () => new THREE.MeshLambertMaterial({ color: '#5f9e45' }));
+    g.add(this.ribbon(s0, s1, -620, -ROAD_HALF - 8, -GORGE + 0.5, rm, 1, false, 40), this.wallStrip(s0, s1, -ROAD_HALF - 7.9, -GORGE, 0, rockM), this.wallStrip(s0, s1, -330, -GORGE, 6, rockM),
+      this.ribbon(s0, s1, -900, -330, 6, grassM, 1, false, 40), this.ribbon(s0, s1, ROAD_HALF + 4, ROAD_HALF + 700, -0.22, grassM, 1, false, 40));
+    for (let s = s0 + r() * 20; s < s1; s += 14 + r() * 10) this.inst(c, r() < 0.7 ? 'tree_summer' : 'pine', s, -335 - r() * 40, r() * 6, 2 + r(), 6);
+    for (let s = s0; s < s1; s += 6) this.inst(c, 'balpost', s, -ROAD_HALF - 7.2);
+    for (let s = s0 + 5; s < s1; s += 18) for (const side of [-1, 1]) {
+      const dd = side < 0 ? -ROAD_HALF - 6.2 : ROAD_HALF + 1.0;
+      this.inst(c, 'lantern_maple', s, dd, side < 0 ? Math.PI / 2 : -Math.PI / 2); this.inst(c, 'flower_basket', s, dd, 0, 1, 3.9);
+    }
+    for (let s = s0 + r() * 8; s < s1; s += 5 + r() * 9) this.inst(c, 'stand:' + ((r() * 4) | 0), s, -ROAD_HALF - 6.1 + r() * 0.6, Math.PI / 2 + (r() - 0.5) * 0.8, 1, 0.16);
+    for (let s = s0 + r() * 8; s < s1; s += 7 + r() * 6) {
+      if (r() < 0.6) this.inst(c, r() < 0.8 ? 'tree_summer' : 'pine', s, ROAD_HALF + 9 + r() * 30, r() * 6, 1.4 + r() * 0.6);
+      if (r() < 0.7) this.inst(c, 'flowerbed', s, ROAD_HALF + 5.5, r() < 0.5 ? 0 : Math.PI);
+    }
+    if (ci % 3 === 0) this.tower(c, s0 + 15, ROAD_HALF + 120 + r() * 60, 24 + r() * 14, 40 + r() * 70, 20, [0xe9e2d0, 0xcfd8dc, 0xd8c3a5][(r() * 3) | 0]);
+    const wk = this.getMat('walk' + th.walk, () => new THREE.MeshLambertMaterial({ map: sidewalkTexture(th.walk, th.walkStyle) }));
+    g.add(this.ribbon(s0, s1, ROAD_HALF + 0.8, ROAD_HALF + 4, 0.16, wk, 6, false, 3), this.ribbon(s0, s1, -ROAD_HALF - 7.9, -ROAD_HALF - 0.8, 0.16, wk, 6, false, 3));
   }
 
   // Tim's drive-thru canopy over the right-hand lane
@@ -607,7 +423,7 @@ export class World {
     }
     // red lane under the canopy and the pickup window on the kerb side
     const lane = new THREE.Mesh(new THREE.PlaneGeometry(4.2, L + 4), M.mat('#8c3a2e'));
-    lane.userData.keep = true; lane.rotation.order = 'YXZ'; const f = toWorld(s + L / 2, d); lane.position.set(f.x, 0.03, f.z); lane.rotation.set(-Math.PI / 2, f.h, 0); g.add(lane);
+    lane.rotation.order = 'YXZ'; const f = toWorld(s + L / 2, d); lane.position.set(f.x, 0.03, f.z); lane.rotation.set(-Math.PI / 2, f.h, 0); g.add(lane);
     const booth = M.box(g, 1.6, 3, 4, '#6b3a24', 0, 1.5, 0); this.place(booth, s + L / 2, ROAD_HALF + 0.9, 0);
     const win = M.box(g, 0.1, 1.1, 2.2, '#ffe7a8', 0, 1.7, 0); this.place(win, s + L / 2, ROAD_HALF + 0.05, 0);
     const st = signTexture(["TIM'S DRIVE-THRU", 'FULL BOOST →'], '#c8102e', '#ffffff', { w: 512, h: 160, leaf: '#ffffff' });
@@ -641,95 +457,50 @@ export class World {
     return g;
   }
 
-  // A big city bus terminal: angled bus bays under long canopies on both sides,
-  // numbered bay signs, railings, waiting passengers with luggage, glass concourse behind.
-  busTerminal(g, s0, s1, r, zone) {
-    const H = 6.2, D0 = ROAD_HALF + 2.6, D1 = ROAD_HALF + 21;
+
+  // A big city bus terminal: angled bays under long canopies, bay signs, waiting passengers, glass concourse behind.
+  * busTerminal(c, s0, s1, r, zone) {
+    const g = c.g, H = 6.2, D0 = ROAD_HALF + 2.6, D1 = ROAD_HALF + 21;
     const concrete = this.getMat('termwalk', () => new THREE.MeshLambertMaterial({ map: sidewalkTexture('#cfcac0', 'slab') }));
-    const asphalt = this.getMat('termasph', () => new THREE.MeshLambertMaterial({ color: '#8f9297' }));
-    const roofM = this.getMat('termroof', () => new THREE.MeshLambertMaterial({ color: '#eef1f2', side: THREE.DoubleSide }));
-    const roofUnder = this.getMat('termroofu', () => new THREE.MeshLambertMaterial({ color: '#2f5d8a', side: THREE.DoubleSide }));
-    const glass = facadeTexture('#c9d3d8', '#2d5b73', 3, 6, 2);
-    const concM = this.getMat('termglass' + glass.uuid, () => new THREE.MeshLambertMaterial({ map: glass }));
+    const asphalt = this.getMat('termasph', () => new THREE.MeshStandardMaterial({ color: '#7d8186', roughness: 0.9 }));
+    const roofM = this.getMat('termroof', () => new THREE.MeshStandardMaterial({ color: '#eef1f2', roughness: 0.6, side: THREE.DoubleSide }));
+    const roofUnder = this.getMat('termroofu', () => new THREE.MeshStandardMaterial({ color: '#c9ced1', roughness: 0.6, side: THREE.DoubleSide }));
     const firstBay = Math.round((s0 - (zone.start + TERM0)) / BAY_GAP);
     for (const side of [-1, 1]) {
       const sd = (a, b) => (side > 0 ? [a, b] : [-b, -a]);
-      // island between the road and the bays, bay asphalt, rear platform
-      g.add(this.ribbon(s0, s1, ...sd(ROAD_HALF + 0.6, D0), 0.16, concrete, 2, false, 6));
-      g.add(this.ribbon(s0, s1, ...sd(D0, D1 - 3), 0.04, asphalt, 1, false, 44));
-      g.add(this.ribbon(s0, s1, ...sd(D1 - 3, D1 + 8), 0.16, concrete, 4, false, 6));
-      // canopy: white roof, blue underside, thick fascia, columns
-      g.add(this.ribbon(s0, s1, ...sd(ROAD_HALF + 1.2, D1 + 4), H + 0.35, roofM, 1));
-      g.add(this.ribbon(s0, s1, ...sd(ROAD_HALF + 1.2, D1 + 4), H, roofUnder, 1));
+      g.add(this.ribbon(s0, s1, ...sd(ROAD_HALF + 0.6, D0), 0.16, concrete, 2, false, 6), this.ribbon(s0, s1, ...sd(D0, D1 - 3), 0.04, asphalt, 1, false, 44), this.ribbon(s0, s1, ...sd(D1 - 3, D1 + 8), 0.16, concrete, 4, false, 6),
+        this.ribbon(s0, s1, ...sd(ROAD_HALF + 1.2, D1 + 4), H + 0.35, roofM, 1), this.ribbon(s0, s1, ...sd(ROAD_HALF + 1.2, D1 + 4), H, roofUnder, 1));
       for (let s = s0; s < s1; s += 10) {
-        const f = M.box(g, 0.6, 0.9, 10.05, '#1b7a3e', 0, H + 0.2, 0); this.place(f, s + 5, side * (ROAD_HALF + 1.2), 0);
-        const st = M.box(g, 0.2, 0.25, 10.05, '#f4f4f0', 0, H + 0.75, 0); this.place(st, s + 5, side * (ROAD_HALF + 1.2), 0);
+        this.place(M.box(g, 0.6, 0.9, 10.05, '#1b7a3e', 0, H + 0.2, 0), s + 5, side * (ROAD_HALF + 1.2));
+        this.place(M.box(g, 0.2, 0.25, 10.05, '#f4f4f0', 0, H + 0.75, 0), s + 5, side * (ROAD_HALF + 1.2));
       }
-      for (let s = s0 + 6; s < s1; s += 12) for (const dd of [D0 + 0.6, D1 - 1.5]) {
-        const c = M.box(g, 0.45, H, 0.45, '#d9dde0', 0, H / 2, 0); this.place(c, s, side * dd, 0);
-        const b = M.box(g, 0.7, 0.4, 0.7, '#9aa3a8', 0, 0.2, 0); this.place(b, s, side * dd, 0);
-      }
-      // concourse: glass building behind the platform
-      const cb = new THREE.Mesh(M.GEO.BOX, concM); cb.scale.set(s1 - s0, 11, 10); cb.position.y = 5.5; cb.castShadow = true;
-      cb.scale.set(10, 11, s1 - s0 + 0.2); this.place(cb, (s0 + s1) / 2, side * (D1 + 9), 0); g.add(cb);
-      const roofline = M.box(g, 10.6, 0.6, s1 - s0 + 0.2, '#1b7a3e', 0, 11.2, 0); this.place(roofline, (s0 + s1) / 2, side * (D1 + 9), 0);
-      // bays
+      for (let s = s0 + 6; s < s1; s += 12) for (const dd of [D0 + 0.6, D1 - 1.5]) { this.place(M.cyl(g, 0.2, H, '#d9dde0', 0, H / 2, 0), s, side * dd); this.place(M.cyl(g, 0.34, 0.4, '#9aa3a8', 0, 0.2, 0), s, side * dd); }
+      this.tower(c, (s0 + s1) / 2, side * (D1 + 9), s1 - s0 + 0.2, 11, 10, 0xc9d3d8);
+      this.place(M.box(g, 10.6, 0.6, s1 - s0 + 0.2, '#1b7a3e', 0, 11.2, 0), (s0 + s1) / 2, side * (D1 + 9));
+      yield;
       let n = 0;
       for (let s = s0 + BAY_GAP / 2; s < s1; s += BAY_GAP, n++) {
-        const bayNo = firstBay + n + 1 + (side > 0 ? 0 : 40);
-        // bay sign hanging at the road edge of the canopy
-        const sgn = new THREE.Group();
+        const bayNo = firstBay + n + 1 + (side > 0 ? 0 : 40), sgn = new THREE.Group();
         M.box(sgn, 0.08, 0.8, 0.08, '#333', 0, H - 0.4, 0);
         M.sign(sgn, [String(bayNo)], '#1b7a3e', '#fff', 1.3, 0, H - 1.25, 0.06, 0, { w: 128, h: 128 });
-        M.sign(sgn, [String(bayNo)], '#1b7a3e', '#fff', 1.3, 0, H - 1.25, -0.06, Math.PI, { w: 128, h: 128 });
-        this.place(sgn, s, side * (D0 + 0.2), 0); sgn.rotation.y += Math.PI / 2; g.add(sgn);
-        // painted bay lines
-        const ln = M.box(g, 0.15, 0.02, 14, '#f2f0e6', 0, 0.06, 0); this.place(ln, s - BAY_GAP / 2, side * (D0 + 8), side > 0 ? Math.PI / 2 - 0.6 + Math.PI : -Math.PI / 2 + 0.6 + Math.PI);
-        // parked bus, angled toward the road
-        if (r() < 0.85) {
-          const kind = r();
-          const bus = kind < 0.6 && hasModel('bus_go') ? model('bus_go') : kind >= 0.8 && hasModel('bus_city') ? model('bus_city') : kind < 0.6 ? M.bus('#1b7a3e', ['GO 12', 'GO 16', 'GO 40', 'GO 48', 'GO 96'][(r() * 5) | 0], true)
-            : kind < 0.8 ? M.bus('#da291c', ['TTC 97', 'TTC 6', 'TTC 72'][(r() * 3) | 0], false, 'TTC')
-            : M.bus(['#00539b', '#f4a300', '#5a2d82'][(r() * 3) | 0], ['EXPRESS', 'OTTAWA', 'NIAGARA'][(r() * 3) | 0], false, ['COACH', 'MEGA', 'FLIX'][(r() * 3) | 0]);
-          this.place(bus, s, side * (D0 + 8.5), side > 0 ? Math.PI / 2 - 0.6 : -Math.PI / 2 + 0.6);
-          g.add(bus);
-        }
-        // railing segment on the island, with a gap for boarding
-        const rl = new THREE.Group();
-        M.box(rl, 0.06, 0.06, BAY_GAP - 3, '#222', 0, 1.0, 0); M.box(rl, 0.06, 0.06, BAY_GAP - 3, '#222', 0, 0.55, 0);
+        this.place(sgn, s, side * (D0 + 0.2)); sgn.rotation.y += Math.PI; g.add(sgn);
+        this.place(M.box(g, 0.15, 0.02, 14, '#f2f0e6', 0, 0.06, 0), s - BAY_GAP / 2, side * (D0 + 8), side > 0 ? Math.PI / 2 - 0.6 + Math.PI : -Math.PI / 2 + 0.6 + Math.PI);
+        if (r() < 0.85) this.inst(c, ['bus_go', 'bus_go', 'bus_city'][(r() * 3) | 0], s, side * (D0 + 8.5), side > 0 ? Math.PI / 2 - 0.6 : -Math.PI / 2 + 0.6);
+        const rl = new THREE.Group(); M.box(rl, 0.06, 0.06, BAY_GAP - 3, '#222', 0, 1.0, 0); M.box(rl, 0.06, 0.06, BAY_GAP - 3, '#222', 0, 0.55, 0);
         for (let z = -(BAY_GAP - 3) / 2; z <= (BAY_GAP - 3) / 2; z += 1.1) M.box(rl, 0.06, 1.0, 0.06, '#222', 0, 0.6, z);
-        this.place(rl, s + 1.5, side * (ROAD_HALF + 1.4), 0); g.add(rl);
-        // passengers waiting on the rear platform, facing the buses
+        this.place(rl, s + 1.5, side * (ROAD_HALF + 1.4)); g.add(rl);
         const np = 1 + ((r() * 3) | 0);
-        for (let i = 0; i < np; i++) {
-          const p = M.human(r, { season: 'summer' });
-          const pd = side * (D1 - 2 + r() * 2.5);
-          this.place(p, s + (r() - 0.5) * 6, pd, side > 0 ? -Math.PI / 2 + (r() - 0.5) * 0.8 : Math.PI / 2 + (r() - 0.5) * 0.8);
-          p.position.y = 0.16; g.add(p);
-          if (r() < 0.4) { const lug = new THREE.Group(); M.box(lug, 0.4, 0.6, 0.25, ['#1d3557', '#c8102e', '#333', '#e9c46a'][(r() * 4) | 0], 0, 0.45, 0); M.box(lug, 0.04, 0.4, 0.04, '#999', 0, 0.95, 0); this.place(lug, 0, 0, 0); lug.position.copy(p.position); lug.position.x += 0.45; lug.position.y = 0.16; g.add(lug); }
-        }
-        // bench + departures screen
-        if (n % 2 === 0) {
-          const b = gm('bench', () => M.bench()); this.place(b, s + 3, side * (D1 + 1.5), side > 0 ? -Math.PI / 2 : Math.PI / 2); g.add(b);
-          const sc = new THREE.Group(); M.box(sc, 0.12, 2.4, 0.12, '#333', 0, 1.2, 0);
-          M.sign(sc, ['DEPARTURES', 'Bay ' + bayNo + ' · On time'], '#111', '#ffb000', 1.8, 0, 2.6, 0.08, 0, { w: 512, h: 256 });
-          this.place(sc, s - 2, side * (D1 + 0.5), side > 0 ? -Math.PI / 2 : Math.PI / 2); g.add(sc);
-        }
+        for (let i = 0; i < np; i++) this.inst(c, 'stand:' + ((r() * 4) | 0), s + (r() - 0.5) * 6, side * (D1 - 2 + r() * 2.5), (side > 0 ? -1 : 1) * Math.PI / 2 + (r() - 0.5) * 0.8, 1, 0.16);
+        if (n % 2 === 0) this.inst(c, 'bench', s + 3, side * (D1 + 1.5), side > 0 ? -Math.PI / 2 : Math.PI / 2, 1, 0.16);
       }
+      yield;
     }
-    // a few people crossing on the island
-    for (let i = 0; i < 2; i++) {
-      const side = r() < 0.5 ? -1 : 1;
-      const p = M.streetPerson(r, 'summer');
-      const w = { obj: p, s: s0 + r() * CH, d: side * (ROAD_HALF + 1.9), v: (r() < 0.5 ? -1 : 1) * (1.0 + r() * 0.5), ph: r() * 6 };
-      p.userData.keep = true; g.add(p); this.walkers.push(w); (g.userData.walkers ||= []).push(w);
-    }
+    this.crowd(c, s0, r, 'summer', 3, ROAD_HALF + 1.7, 0.4);
   }
 
+
   place(obj, s, d, rot = 0) {
-    const w = toWorld(s, d);
-    obj.position.x = w.x; obj.position.z = w.z;
-    obj.rotation.y = w.h + rot;
+    toWorld(s, d, _w); obj.position.x = _w.x; obj.position.z = _w.z; obj.rotation.y = _w.h + rot;
   }
 
   // a vertical strip along the road at offset d, from height y0 to y1 (gorge walls, cliffs)
@@ -796,6 +567,7 @@ export class World {
     return new THREE.Mesh(geo, material);
   }
 
+
   getRoadMat(theme) {
     // fall and rain roads are wet: a glossy PBR surface that picks up the sky reflections
     const wet = theme === 'fall' || theme === 'rain';
@@ -804,84 +576,94 @@ export class World {
       : new THREE.MeshLambertMaterial({ map: roadTexture(theme) }));
   }
   getMat(key, make) {
-    if (!this.roadMat.has(key)) this.roadMat.set(key, make());
-    return this.roadMat.get(key);
+    if (!this.matCache.has(key)) this.matCache.set(key, make());
+    return this.matCache.get(key);
   }
 
-  disposeChunk(g) {
-    if (g.userData.walkers) this.walkers = this.walkers.filter((w) => !g.userData.walkers.includes(w));
-    g.traverse((o) => { if (o.isMesh && o.geometry !== M.GEO.BOX && !Object.values(M.GEO).includes(o.geometry)) o.geometry.dispose(); });
-    this.scene.remove(g);
+
+  // ---------- Streaming ----------
+  range(s) { return [Math.max(0, Math.floor((s - 80) / CH)), Math.min(Math.floor((TOTAL - 1) / CH), Math.floor((s + this.q.view) / CH))]; }
+  request(s, v = 0) {
+    const [c0, c1] = this.range(s + v * 1.2); // look further ahead the faster you go
+    for (let ci = Math.max(0, Math.floor((s - 80) / CH)); ci <= c1; ci++) if (!this.chunks.has(ci)) {
+      const key = 'chunk:' + ci;
+      if (!this.jobs.has(key)) this.jobs.add(key, 10 + ci - c0, () => this.buildChunk(ci), (c) => { this.chunks.set(ci, c); this.scene.add(c.g); this.dirty = true; });
+    }
+  }
+  ready(s, blocks) { const c0 = Math.max(0, Math.floor((s - 60) / CH)); for (let i = c0; i < c0 + blocks; i++) if (!this.chunks.has(i)) return false; return true; }
+  disposeChunk(c) {
+    c.g.traverse((o) => o.geometry?.dispose());
+    this.scene.remove(c.g);
+  }
+  // back to the start line: blocks that are still valid are kept, so a restart is instant
+  reset(s = 0) {
+    const [c0, c1] = this.range(s);
+    this.jobs.cancel((k) => k.startsWith('chunk:'));
+    for (const [ci, c] of this.chunks) if (ci < c0 || ci > c1) { this.disposeChunk(c); this.chunks.delete(ci); }
+    this.dirty = true;
   }
 
-  // models arrived mid-race: refresh the blocks ahead a few at a time (no full rebuild, no hitch)
-  refreshAhead() { this.staleGen = (this.staleGen || 0) + 1; }
+  updateLandmarks(s) {
+    for (const l of this.landmarks) {
+      const near = l.s > s - l.behind && l.s < s + l.view;
+      if (near && !l.obj && !l.ready) this.queueLandmark(l, 40);
+      if (l.ready && near !== !!l.obj) { if (near) { l.obj = l.ready; this.scene.add(l.obj); } else { this.scene.remove(l.obj); l.obj = null; } }
+      if (l.obj && l.obj.userData.beam) l.obj.userData.beam.rotation.x = Math.sin(this.time * 1.5) * 0.25;
+      if (l.obj && l.obj.userData.update && Math.abs(l.s - s) < 900) l.obj.userData.update(this.time);
+    }
+  }
+  queueLandmark(l, prio) {
+    const self = this;
+    this.jobs.add('land:' + l.i, prio, function* () {
+      let o = l.build(rng(l.seed)); if (!o) return null;
+      yield;
+      if (!o.userData.update && !o.userData.beam) { const b = new THREE.Group(); for (const p of bake(o)) { const m = new THREE.Mesh(p.geo, p.mat); m.receiveShadow = true; b.add(m); } o = b; }
+      o.scale.setScalar(l.scale); self.place(o, l.s, l.d, l.rot); o.position.y += l.y;
+      if (l.faceS !== undefined) { const t = toWorld(l.faceS, 0); o.rotation.y = Math.atan2(t.x - o.position.x, t.z - o.position.z); }
+      yield; return o;
+    }, (o) => { l.ready = o; });
+  }
+  prebuildLandmarks() { for (const l of this.landmarks) if (!l.ready) this.queueLandmark(l, 60 + l.i); }
 
-  reset() {
-    for (const g of this.chunks.values()) this.disposeChunk(g);
-    this.chunks.clear();
-    for (const l of this.landmarks) if (l.obj) { this.scene.remove(l.obj); l.obj = null; }
-    this.walkers = [];
+  // copy the visible street into the instanced meshes (only when the view has moved enough to matter)
+  refresh(camera, q, dyn) {
+    camera.updateMatrixWorld(); this._pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); this.frustum.setFromProjectionMatrix(this._pm);
+    const cx = camera.position.x, cz = camera.position.z;
+    const yaw = Math.atan2(camera.matrixWorld.elements[8], camera.matrixWorld.elements[10]);
+    const moved = this.lastRefresh.distanceToSquared(camera.position) > 9 || Math.abs(yaw - this.lastYaw) > 0.03;
+    if (moved || this.dirty) {
+      this.lastRefresh.copy(camera.position); this.lastYaw = yaw; this.dirty = false;
+      this.statics.begin();
+      for (const c of this.chunks.values()) {
+        this._sph.center.copy(c.mid); const dx = c.mid.x - cx, dz = c.mid.z - cz;
+        c.visible = dx * dx + dz * dz < 8100 || this.frustum.intersectsSphere(this._sph);
+        c.g.visible = c.visible;
+        if (c.visible) this.statics.addSet(c.set, cx, cz, q);
+      }
+      this.statics.commit();
+    }
+    // walkers: only their position moves here, the walking itself happens on the graphics card
+    for (const c of this.chunks.values()) if (c.visible) for (const w of c.walkers) {
+      if (w.rank > q.crowd) continue;
+      toWorld(w.s + w.v * this.time, w.d, _w); // time-based, so skipped frames never matter
+      const dx = _w.x - cx, dz = _w.z - cz, d2 = dx * dx + dz * dz;
+      if (d2 > 150 * 150) continue;
+      if (!w.h) { const p = getProto(w.key); if (!p) continue; w.h = makeHandle(p, 0xffffff, w.ph, Math.abs(w.v) * 0.85); }
+      setYaw(w.h.m, _w.x, 0.16, _w.z, _w.h + (w.v > 0 ? 0 : Math.PI)); dyn.addOne(w.h, d2, q);
+    }
   }
 
   // ---------- Per-frame ----------
-  update(dt, s, camera) {
+  update(dt, s, camera, v = 0) {
     this.time += dt;
-    const ahead = this.q.view, behind = 80;
-    const c0 = Math.max(0, Math.floor((s - behind) / CH)), c1 = Math.floor((s + ahead) / CH);
-    for (const [ci, g] of this.chunks) if (ci < c0 || ci > c1) { this.disposeChunk(g); this.chunks.delete(ci); }
-    // blocks built before the models arrived are quietly rebuilt once they are far enough ahead not to pop
-    if (this.staleGen) {
-      for (const [ci, g] of this.chunks) if (g.userData.gen !== this.staleGen && ci * CH > s + 260) { this.disposeChunk(g); this.chunks.delete(ci); break; }
-    }
-    // spread the work: build at most one chunk per frame, more only if the road just ahead is missing
-    let built = 0;
-    const urgent = Math.floor((s + 150) / CH);
-    // finish one pending merge per frame first (nearest first); if we merged, only build when urgent
-    let merged = false;
-    for (let ci = c0; ci <= c1; ci++) { const g = this.chunks.get(ci); if (g && g.userData.needsMerge) { this.mergeChunk(g); g.userData.needsMerge = false; merged = true; built = 1; break; } }
-    for (let ci = c0; ci <= c1; ci++) if (!this.chunks.has(ci) && ci * CH < TOTAL) {
-      if (built >= 1 && ci > urgent) break;
-      const g = this.buildChunk(ci); g.userData.gen = this.staleGen; g.userData.mid = toWorld(ci * CH + CH / 2, 0); g.userData.mid = new THREE.Vector3(g.userData.mid.x, 0, g.userData.mid.z);
-      this.chunks.set(ci, g); built++;
-    }
-    // level of detail: small props only within ~240 m of the camera
-    for (const g of this.chunks.values()) if (g.userData.detail && g.userData.mid) {
-      const dx = g.userData.mid.x - camera.position.x, dz = g.userData.mid.z - camera.position.z;
-      g.userData.detail.visible = dx * dx + dz * dz < 240 * 240;
-    }
-
-    for (const l of this.landmarks) {
-      const near = l.s > s - l.behind && l.s < s + l.view;
-      if (near && !l.obj) {
-        l.obj = l.build(rng(l.seed));
-        if (!l.obj) continue;
-        if (!l.obj.userData.update && !l.obj.userData.beam) this.mergeChunk(l.obj);
-        l.obj.scale.setScalar(l.scale);
-        l.obj.traverse((o) => { if (o.isMesh) o.receiveShadow = true; });
-        this.place(l.obj, l.s, l.d, l.rot); l.obj.position.y += l.y;
-        if (l.faceS !== undefined) { const t = toWorld(l.faceS, 0); l.obj.rotation.y = Math.atan2(t.x - l.obj.position.x, t.z - l.obj.position.z); }
-        this.scene.add(l.obj);
-      } else if (!near && l.obj) { this.scene.remove(l.obj); l.obj = null; }
-      if (l.obj && l.obj.userData.beam) l.obj.userData.beam.rotation.x = Math.sin(this.time * 1.5) * 0.25;
-      if (l.obj && l.obj.userData.update) l.obj.userData.update(this.time);
-    }
-
+    const [c0, c1] = this.range(s);
+    for (const [ci, c] of this.chunks) if (ci < c0 || ci > c1 + 2) { this.disposeChunk(c); this.chunks.delete(ci); this.dirty = true; }
+    this.request(s, v);
+    // last resort: the block right in front of you must exist
+    for (let ci = c0; ci <= Math.floor((s + 120) / CH); ci++) if (!this.chunks.has(ci) && this.jobs.has('chunk:' + ci)) this.jobs.finish('chunk:' + ci);
+    this.updateLandmarks(s);
     if (this.riverTex) this.riverTex.offset.y = (-this.time * 0.12) % 1;
-    const cx = camera.position.x, cz = camera.position.z;
-    for (const w of this.walkers) {
-      w.s += w.v * dt;
-      const p = toWorld(w.s, w.d);
-      // people far away are hidden and not animated
-      const far = (p.x - cx) * (p.x - cx) + (p.z - cz) * (p.z - cz) > 170 * 170;
-      w.obj.visible = !far;
-      if (far) continue;
-      w.obj.position.set(p.x, 0.16 + Math.abs(Math.sin(this.time * 6 + w.ph)) * 0.08, p.z);
-      w.obj.rotation.y = p.h + (w.v > 0 ? 0 : Math.PI);
-      const L = w.obj.userData.legs;
-      if (L) { const a = Math.sin(this.time * 7 * Math.abs(w.v) + w.ph) * 0.55; L[0].rotation.x = a; L[1].rotation.x = -a; if (L[0].userData.shin) { L[0].userData.shin.rotation.x = Math.max(0, -a) * 0.9; L[1].userData.shin.rotation.x = Math.max(0, a) * 0.9; } w.obj.userData.arms[0].rotation.x = -a * 0.8; w.obj.userData.arms[1].rotation.x = a * 0.8; w.obj.position.y = 0.16 + Math.abs(Math.cos(this.time * 7 * Math.abs(w.v) + w.ph)) * 0.05; }
-    }
-    for (const g of this.chunks.values()) if (g.userData.anim) for (const o of g.userData.anim) o.userData.update(this.time);
+    for (const c of this.chunks.values()) if (c.anim && c.visible) for (const o of c.anim) o.userData.update(this.time);
 
     // environment blend
     const z = zoneAt(s);
@@ -898,14 +680,14 @@ export class World {
 
     this.sky.position.copy(camera.position);
     // mountains fade in from the end of the prairies to Vancouver
-    const mStart = ZONES.find((zz) => zz.id === 'prairies').end - 400;
+    const mStart = MOUNTAINS_S;
     const mAmt = Math.max(0, Math.min(1, (s - mStart) / 400));
     this.backdrop.visible = mAmt > 0.01;
     if (this.backdrop.visible) {
       this.backdrop.position.set(camera.position.x, 0, camera.position.z);
       for (const m of this.backdropMats) m.opacity = mAmt;
-      this.backdropMats[0].color.copy(this.env.fog).lerp(new THREE.Color('#6f7f96'), 0.55);
-      this.backdropMats[2].color.copy(this.env.fog).lerp(new THREE.Color('#8a9ab0'), 0.3);
+      this.backdropMats[0].color.copy(this.env.fog).lerp(_c1.set('#6f7f96'), 0.55);
+      this.backdropMats[2].color.copy(this.env.fog).lerp(_c1.set('#8a9ab0'), 0.3);
     }
     this.clouds.position.set(camera.position.x, 0, camera.position.z);
     this.sun.position.set(camera.position.x + 700, 520, camera.position.z + 440);
@@ -917,33 +699,9 @@ export class World {
     // weather
     let wkind = THEMES[z.id].weather;
     if (z.id === 'vancouver' && Math.floor(s / 700) % 2 === 1) wkind = 'blossom';
-    if (wkind && this.q.particles > 0) {
-      this.weather.visible = true;
-      this.weather.material = this.weatherMats[wkind];
-      const pos = this.weather.geometry.attributes.position;
-      const fall = wkind === 'rain' ? 28 : wkind === 'snow' ? 4 : 2.2;
-      for (let i = 0; i < pos.count; i++) {
-        let y = pos.getY(i) - fall * dt;
-        let x = pos.getX(i) + (wkind === 'rain' ? 0 : Math.sin(this.time + i) * dt * 1.5);
-        if (y < 0) { y += 40; }
-        pos.setX(i, x); pos.setY(i, y);
-      }
-      pos.needsUpdate = true;
-      this.weather.position.set(camera.position.x, 0, camera.position.z);
-      // keep particles in a box around the camera
-      for (let i = 0; i < pos.count; i += 7) {
-        const dx = pos.getX(i), dz = pos.getZ(i);
-        if (Math.abs(dx) > 60) pos.setX(i, -Math.sign(dx) * 59);
-        if (Math.abs(dz) > 60) pos.setZ(i, -Math.sign(dz) * 59);
-      }
-    } else this.weather.visible = false;
+    const f = frame(s, _a); _vel.set(f.fx * v, 0, f.fz * v);
+    this.weather.update(dt, wkind, 1, this.q.particles, camera.position, _vel, Math.min(1, this.env.light));
   }
-}
-
-function shade(hex, amt) {
-  const c = new THREE.Color(hex);
-  c.offsetHSL(0, 0, amt);
-  return '#' + c.getHexString();
 }
 function smooth(t) { return t * t * (3 - 2 * t); }
 const hexCache = new Map();
