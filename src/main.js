@@ -136,11 +136,11 @@ function popup(text, cls = '') {
   setTimeout(() => el.remove(), 1300);
 }
 let bannerTimer = 0;
-function showBanner(main, sub) {
-  $('bannerMain').textContent = main; $('bannerSub').textContent = sub;
-  hud.banner.classList.add('show');
+function showBanner(main, sub, icon = '🍁', glow = '#ff4d5e') {
+  const b = hud.banner; $('bannerMain').textContent = main; $('bannerSub').textContent = sub; $('bannerIcon').textContent = icon; b.style.setProperty('--glow', glow);
+  b.classList.remove('show'); void b.offsetWidth; b.classList.add('show'); // from the start again, also when one follows another
   clearTimeout(bannerTimer);
-  bannerTimer = setTimeout(() => hud.banner.classList.remove('show'), 3200);
+  bannerTimer = setTimeout(() => b.classList.remove('show'), 3000);
 }
 let chipTimer = 0;
 function showChip(text) {
@@ -258,7 +258,7 @@ function startRace() {
   hud.hint.style.opacity = 1;
   G.state = 'countdown'; G.countdown = 3.6; radio.setHome(false); radio.setActive(true); schools.watch(true);
   $('ghostChip').classList.toggle('hidden', !G.rival); if (G.rival) $('ghostChip').textContent = `👻 ${G.rival.name}`;
-  if (G.race.twist) setTimeout(() => { if (G.state === 'countdown') showBanner(`${G.race.twist.icon} ${G.race.twist.name}`, G.rival ? `Racing ${G.rival.name}'s ghost` : daily.done(G.race.day) ? 'Practice: today is already counted' : 'Daily Drive · this race counts'); }, 60);
+  if (G.race.twist) setTimeout(() => { if (G.state === 'countdown') showBanner(G.race.twist.name, G.rival ? `Racing ${G.rival.name}'s ghost` : daily.done(G.race.day) ? 'Practice: today is already counted' : 'Daily Drive · this race counts'); }, 60);
   snapCamera();
 }
 
@@ -290,13 +290,13 @@ function finishRace() {
   G.place = 1 + ents.rivals.filter((r) => r.done && r.finishTime < G.finishTime).length;
   audio.oCanada(); for (const t of [0, 3600, 7400]) setTimeout(() => { if (G.finished) audio.fx.play('cheer', { vol: t ? 0.26 : 0.4 }); }, t);
   finale.start(); G.brake = Math.max(8, P.v * P.v / 2 / Math.max(20, STOP_S - P.s)); G.shown = false; ents.list = ents.list.filter((e) => e.s < P.s - 6);
-  showBanner('YOU MADE IT!', `Vancouver in ${fmt(G.finishTime)}`);
+  showBanner('YOU MADE IT!', `Vancouver in ${fmt(G.finishTime)}`, '🏁', '#ffc93c');
   G.endT = setTimeout(endParty, 6500);
 }
 function ordinal(n) { return n + (['th', 'st', 'nd', 'rd'][(n % 100 - 20) % 10] || ['th', 'st', 'nd', 'rd'][n % 100] || 'th'); }
 
 // the results come after a moment with the crowd; a tap or a key brings them sooner
-function endParty() { clearTimeout(G.endT); if (!G.finished || G.shown || G.state !== 'race') return; G.shown = true; showResults(); if (G.paint) { showBanner('NEW PAINT!', `${G.paint} is in the garage`); G.paint = null; } }
+function endParty() { clearTimeout(G.endT); if (!G.finished || G.shown || G.state !== 'race') return; G.shown = true; showResults(); if (G.paint) { showBanner('NEW PAINT!', `${G.paint} is in the garage`, '🎨', '#2ec4b6'); G.paint = null; } }
 for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => { if (G.finished && finale.t > 2) endParty(); });
 let lastRun = null;
 function showResults() {
@@ -743,7 +743,7 @@ function handleEvents(events) {
       G.bestCombo = Math.max(G.bestCombo, G.combo);
       G.knocks++;
       if (ev.kind === 'cone') coneHit();
-      if (ev.kind === 'goose' && goose.knock()) { goose.start(); audio.fx.play('goose', { vol: 0.9, rate: 0.5, vary: 0 }); showBanner('YOU ANGERED THE GOOSE BOSS', 'Dodge 3 lunges, or BOOST into it'); }
+      if (ev.kind === 'goose' && goose.knock()) { goose.start(); audio.fx.play('goose', { vol: 0.9, rate: 0.5, vary: 0 }); showBanner('YOU ANGERED THE GOOSE BOSS', 'Dodge 3 lunges, or BOOST into it', '🪿', '#ffc93c'); }
       const pts = ev.pts * G.combo;
       G.knockPts += pts;
       // in a rush-hour swarm you plough on at full speed; big things cost a bit more
@@ -791,7 +791,7 @@ function handleEvents(events) {
     } else if (ev.type === 'puddle') {
       P.v *= 0.93; P.shake = 0.2; audio.fx.play('puddle', { vol: 0.6 }); popup('SPLASH!', 'good');
     } else if (ev.type === 'heli') {
-      audio.fx.play('radio', { vol: 0.5 }); showBanner('★★★★★', 'POLICE HELICOPTER! BOOST TO ESCAPE THE SEARCHLIGHT');
+      audio.fx.play('radio', { vol: 0.5 }); showBanner('POLICE HELICOPTER!', 'Boost to escape the searchlight', '🚁', '#4da3ff');
     } else if (ev.type === 'police') {
       audio.fx.play('radio', { vol: 0.45 }); popup('POLICE! LOSE THEM!', 'cop');
     } else if (ev.type === 'copDown') {
@@ -802,7 +802,7 @@ function handleEvents(events) {
     } else if (ev.type === 'busted') {
       const fine = Math.min(G.knockPts, 1000 + Math.round(G.knockPts * 0.1));
       G.knockPts -= fine; P.v *= 0.15; P.shake = 0.8; G.combo = 0; G.comboT = 0;
-      audio.fx.play('busted', { vol: 0.7, vary: 0 }); showBanner('BUSTED!', `−${fine.toLocaleString()} pts fine`);
+      audio.fx.play('busted', { vol: 0.7, vary: 0 }); showBanner('BUSTED!', `−${fine.toLocaleString()} pts fine`, '🚨', '#4da3ff');
     } else if (ev.type === 'rammed') {
       P.v *= 0.93; P.shake = 0.45; audio.fx.hit('police');
       if (ev.left) popup(police.capture > 0.65 ? 'ALMOST CAUGHT! BOOST!' : 'RAMMED! GET AWAY!', 'bad');
@@ -824,7 +824,7 @@ function coneHit() {
   if (G.mayor) { G.knockPts += 100; return; }
   if (G.cones === CONES_NEEDED) {
     G.mayor = true; G.knockPts += 5000; P.boost = 1;
-    audio.fx.play('driveThru', { vol: 0.7, vary: 0 }); showBanner('MAYOR OF CONSTRUCTION!', `${CONES_NEEDED} cones in a row · +5,000 · full boost`);
+    audio.fx.play('driveThru', { vol: 0.7, vary: 0 }); showBanner('MAYOR OF CONSTRUCTION!', `${CONES_NEEDED} cones in a row · +5,000 · full boost`, '🚧', '#ff9f2e');
   } else if (G.cones % 3 === 0) popup(`CONES ${G.cones}/${CONES_NEEDED}`, 'good');
 }
 function gooseEvent(ev) {
@@ -838,14 +838,14 @@ function gooseEvent(ev) {
 const NTH = ['', '1ST', '2ND', '3RD', '4TH'];
 function bikeEvent(ev) {
   const good = (pts, text) => { G.knockPts += pts; popup(`${text} +${pts}`, 'good'); };
-  if (ev.what === 'club') { audio.horn(); showBanner('THE SORRY BOYS MC', 'Stay beside them on the right to ride along'); }
+  if (ev.what === 'club') { audio.horn(); showBanner('THE SORRY BOYS MC', 'Ride beside them, on the right', '🏍️', '#ff9f2e'); }
   else if (ev.what === 'member') { audio.fx.play('score', { vol: 0.6 }); P.boost = 1; good(1500, 'HONORARY MEMBER! FULL BOOST'); }
   else if (ev.what === 'scatter') popup('SORRY! SORRY! SORRY!', 'bad');
-  else if (ev.what === 'dare') { audio.fx.play('gapWarn', { vol: 0.4, vary: 0 }); showBanner('BIKE RACE!', 'Three bikers dare you. First to the flag!'); }
+  else if (ev.what === 'dare') { audio.fx.play('gapWarn', { vol: 0.4, vary: 0 }); showBanner('BIKE RACE!', 'Three bikers dare you. First to the flag!', '🏁', '#ffc93c'); }
   else if (ev.what === 'gone') popup('THE BIKERS WAVE GOODBYE');
   else if (ev.what === 'last') { purse.coins += 5; good(1500, 'LAST ONE ROLLING! 5 COINS'); }
   else if (ev.what === 'result') {
-    if (ev.place === 1) { purse.coins += 10; audio.fx.play('cheer', { vol: 0.5 }); good(3000, 'YOU WON THE BIKE RACE! 10 COINS'); showBanner('BIKE RACE WINNER!', '+3000 points and 10 maple coins'); }
+    if (ev.place === 1) { purse.coins += 10; audio.fx.play('cheer', { vol: 0.5 }); good(3000, 'YOU WON THE BIKE RACE! 10 COINS'); showBanner('BIKE RACE WINNER!', '+3000 points and 10 maple coins', '🏆', '#ffc93c'); }
     else { audio.fx.play('score', { vol: 0.45 }); good([0, 0, 1200, 600, 200][ev.place], `BIKE RACE: ${NTH[ev.place]}`); }
   } else if (ev.what === 'hit') {
     if (ev.h) ents.throwHandle(ev.h, ev.s, ev.d, P.v, P.d);
@@ -902,7 +902,7 @@ function updateWanted(dt) {
   audio.chopper(G.state === 'race' && police.heli ? Math.max(0.2, 1 - Math.abs(police.heli.s - P.s) / 200) : 0);
   // the swarm banner
   const sw = inSwarm(P.s + 60);
-  if (sw && G.swarmShown !== sw && G.state === 'race') { G.swarmShown = sw; showBanner('DELIVERY RUSH HOUR', 'Plough through, you will not slow down!'); }
+  if (sw && G.swarmShown !== sw && G.state === 'race') { G.swarmShown = sw; showBanner('DELIVERY RUSH HOUR', 'Plough through, you will not slow down!', '🛵', '#3ddc84'); }
 }
 
 // ---------- Camera ----------

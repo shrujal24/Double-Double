@@ -2,6 +2,7 @@
 import { landMaterial } from './land.js';
 import * as THREE from 'three';
 import { model } from './assets.js';
+import { scooterRider, ridersReady } from './people.js';
 import { rng } from './track.js';
 import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
 import { signTexture, labelTexture, waterfallTexture, riverTexture, dotTexture, flagTexture, adTexture } from './textures.js';
@@ -359,6 +360,13 @@ export function pedestrian(theme, r) {
   return g;
 }
 
+// the square insulated bag on a courier's back
+function courierBag({ name, color }) {
+  const b = new THREE.Group(); box(b, 0.46, 0.48, 0.34, color, 0, 0, 0); box(b, 0.47, 0.03, 0.35, '#1c1e21', 0, 0.15, 0); box(b, 0.36, 0.02, 0.02, '#e8e8e4', 0, -0.17, -0.172);
+  sign(b, [name], color, '#fff', 0.42, 0, 0, -0.176, Math.PI, { w: 256, h: 160 });
+  sign(b, [name], color, '#fff', 0.32, 0.236, 0, 0, Math.PI / 2, { w: 256, h: 192 }); sign(b, [name], color, '#fff', 0.32, -0.236, 0, 0, -Math.PI / 2, { w: 256, h: 192 });
+  return b;
+}
 export function cyclist(shirt = '#3a86ff', bikeColor = '#2bb3a0', courier = null, opts = {}) {
   const g = new THREE.Group();
   const bikeGlb = model(opts.bixi ? 'bixi' : 'bicycle');
@@ -372,6 +380,7 @@ export function cyclist(shirt = '#3a86ff', bikeColor = '#2bb3a0', courier = null
   }
   // a real rider on the saddle: leaning forward, hands on the bars, one pedal up
   const season = opts.season || 'summer';
+  if (opts.bare) { if (courier) { const b = courierBag(courier); b.position.set(0, 1.38, -0.25); b.rotation.x = 0.5; g.add(b); } return g; } // the rider comes separately, already pedalling
   const rider = human(Math.random, { season, top: courier ? courier.color : shirt, hat: season === 'winter' ? 'toque' : undefined });
   rider.position.set(0, -0.02, -0.24); rider.rotation.x = 0.32; g.add(rider);
   const [l0, l1] = rider.userData.legs || [];
@@ -384,11 +393,7 @@ export function cyclist(shirt = '#3a86ff', bikeColor = '#2bb3a0', courier = null
     h.scale.set(1, 0.9, 1.15); h.position.set(0, 1.77, 0); rider.add(h);
   }
   if (courier) {
-    const b = new THREE.Group(); b.position.set(0, 1.35, -0.32); rider.add(b);
-    box(b, 0.55, 0.55, 0.42, courier.color, 0, 0, 0);
-    sign(b, [courier.name], courier.color, '#fff', 0.52, 0, 0, -0.22, Math.PI, { w: 256, h: 192 });
-    sign(b, [courier.name], courier.color, '#fff', 0.4, 0.28, 0, 0, Math.PI / 2, { w: 256, h: 192 });
-    sign(b, [courier.name], courier.color, '#fff', 0.4, -0.28, 0, 0, -Math.PI / 2, { w: 256, h: 192 });
+    const b = courierBag(courier); b.position.set(0, 1.35, -0.32); rider.add(b);
   }
   return g;
 }
@@ -1101,13 +1106,12 @@ export function moped(brandId, variant = 0) {
   const bike = model('scooter') || new THREE.Group();
   bike.traverse((o) => { if (o.isMesh && o.material.name === 'paint') { o.material = o.material.clone(); o.material.color.set(b.bg === '#111111' ? '#26282c' : b.bg); } });
   g.add(bike);
-  const rider = human(r, { top: b.bg, bottom: '#222' });
+  const seated = ridersReady() ? scooterRider(variant + brandId.length, b.bg) : null, rider = seated ? new THREE.Group() : human(r, { top: b.bg, bottom: '#222' }); g.userData.rider = seated;
   rider.position.set(0, -0.03, -0.32); rider.rotation.x = 0.1; g.add(rider);
   const [l0, l1] = rider.userData.legs || [];
   if (l0) for (const L of [l0, l1]) { L.rotation.x = -1.35; L.userData.shin.rotation.x = 1.45; }
   for (const a of rider.userData.arms || []) a.rotation.x = -1.15;
-  const h = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 8), smat(b.bg)); h.scale.set(1, 1, 1.12); h.position.set(0, 1.72, 0); rider.add(h);
-  box(rider, 0.26, 0.08, 0.04, '#222', 0, 1.7, 0.17);
+  if (!seated) { const h = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 8), smat(b.bg)); h.scale.set(1, 1, 1.12); h.position.set(0, 1.72, 0); rider.add(h); box(rider, 0.26, 0.08, 0.04, '#222', 0, 1.7, 0.17); }
   // the delivery box on the back
   const bx = new THREE.Group(); bx.position.set(0, 1.22, -0.86); g.add(bx);
   box(bx, 0.6, 0.54, 0.5, b.bg, 0, 0, 0); box(bx, 0.63, 0.05, 0.53, '#1c1e21', 0, 0.2, 0);

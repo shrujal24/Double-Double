@@ -75,11 +75,19 @@ kbd { display: inline-block; min-width: 1.8em; padding: 0.1em 0.45em; border: 2p
 .popup { position: absolute; left: 50%; top: 32%; transform: translateX(-50%); color: #fff; font-size: 1.6em; text-shadow: 0 0.08em 0 var(--ink); white-space: nowrap; animation: rise 1.2s forwards; }
 .popup.bad { color: #ff8a8a; font-size: 2.2em; }
 .popup.good { color: #7ff0e4; }
-#banner { position: absolute; top: 22%; left: 50%; transform: translate(-50%, -30px) scale(0.9); text-align: center; opacity: 0; transition: all 0.45s cubic-bezier(.2,1.6,.4,1); background: var(--red); color: #fff;
-  border: 5px solid #fff; border-radius: 0.6em; padding: 0.3em 1.2em 0.4em; box-shadow: 0 0.3em 0 var(--ink); max-width: 94vw; }
-#banner.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
-.b-sub { font-size: 1.1em; opacity: 0.95; }
-.b-main { font-size: 3.2em; line-height: 1; white-space: nowrap; }
+/* messages: a small pane of tinted glass that drops in, catches the light once and flies off. No backdrop blur: that would have the
+   phone read the whole 3D picture back in every frame. Only transform and opacity move. */
+#banner { position: absolute; left: 50%; display: flex; align-items: center; gap: 0.6em; width: max-content; max-width: min(27em, 92vw); padding: 0.4em 1.1em 0.5em 0.45em; text-align: left; color: #fff; overflow: hidden; pointer-events: none; opacity: 0; border-radius: 1.5em;
+  background: linear-gradient(170deg, rgba(255,255,255,0.34) 0, rgba(255,255,255,0.08) 42%, rgba(255,255,255,0.02) 60%, rgba(255,255,255,0.14) 100%), rgba(24,16,30,0.5); border: 1.5px solid rgba(255,255,255,0.55); box-shadow: 0 0.35em 1.3em rgba(8,12,24,0.35), inset 0 1px 0 rgba(255,255,255,0.6);
+  transform: translate(-50%, -2.6em) scale(0.92); transition: transform 0.28s cubic-bezier(.5,0,.9,.4), opacity 0.24s; }
+#banner.show { opacity: 1; transform: translate(-50%, 0); transition: opacity 0.15s; animation: bIn 0.55s cubic-bezier(.2,.9,.3,1); }
+@keyframes bIn { 0% { transform: translate(-50%, -3em) scale(0.8) rotate(-3deg); } 55% { transform: translate(-50%, 0.35em) scale(1.04) rotate(0.8deg); } 100% { transform: translate(-50%, 0); } }
+.b-ico { flex: none; display: grid; place-items: center; width: 2em; height: 2em; font-size: 1.15em; font-style: normal; border-radius: 50%; background: radial-gradient(circle at 35% 28%, rgba(255,255,255,0.75), transparent 45%), var(--glow, #ff4d5e); box-shadow: 0 0 0.9em var(--glow, #ff4d5e); }
+.show .b-ico { animation: bIco 0.9s 0.12s cubic-bezier(.3,1.5,.5,1) backwards; } @keyframes bIco { 0% { transform: scale(0) rotate(-90deg); } 45% { transform: scale(1.25) rotate(14deg); } 70% { transform: scale(0.94) rotate(-7deg); } }
+.b-txt { min-width: 0; } .b-main { font-size: 1.3em; line-height: 1.05; letter-spacing: 0.01em; text-shadow: 0 1px 3px rgba(0,0,0,0.55); } .b-sub { font-size: 0.8em; line-height: 1.2; margin-top: 0.1em; color: #fff4dc; text-shadow: 0 1px 2px rgba(0,0,0,0.6); }
+.b-sheen { position: absolute; top: -20%; bottom: -20%; left: 0; width: 34%; background: linear-gradient(100deg, transparent, rgba(255,255,255,0.5), transparent); transform: translateX(-130%) skewX(-18deg); } .show .b-sheen { animation: bSheen 0.9s 0.4s ease-in-out both; } @keyframes bSheen { to { transform: translateX(420%) skewX(-18deg); } }
+.b-time { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--glow, #ff4d5e); transform-origin: left; } .show .b-time { animation: bTime 3s linear both; } @keyframes bTime { to { transform: scaleX(0); } }
+@media (prefers-reduced-motion: reduce) { #banner.show, .show .b-ico, .show .b-sheen { animation: none; } }
 #hint { position: absolute; bottom: calc(4.2em + var(--safe-b)); left: 50%; transform: translateX(-50%); background: var(--gold); color: var(--ink); border: 3px solid var(--ink); border-radius: 0.6em; padding: 0.2em 0.8em; font-size: 1.1em; white-space: nowrap; transition: opacity 0.5s; }
 #hint kbd { font-size: 0.8em; }
 #countdown { position: fixed; inset: 0; z-index: 15; display: flex; align-items: center; justify-content: center; pointer-events: none; font-size: calc(var(--u) * 10); color: var(--gold); text-shadow: 0 0.06em 0 var(--red2), 0 0.1em 0 var(--ink); }
@@ -127,7 +135,6 @@ body.touch #hint { display: none; }
 /* Portrait phones: tighter HUD */
 @media (orientation: portrait) and (max-width: 700px) {
   :root { --u: clamp(9px, 2.6vw, 16px); }
-  .b-main { font-size: 2.2em; white-space: normal; }
   #combo { font-size: 3.2em; }
   #minimap { width: calc(var(--u) * 9); height: calc(var(--u) * 6); bottom: calc(var(--u) * 17 + var(--safe-b)); }
   #boostWrap { bottom: calc(var(--u) * 9 + var(--safe-b)); }
@@ -181,7 +188,7 @@ body.touch #hint { display: none; }
 @media (max-width: 720px), (max-height: 480px) { #title.poster .title-card { font-size: calc(var(--u) * 0.75); } }
 /* touch: the corners belong to the thumbs, so the minimap and speedo move to the top */
 body.touch #minimap { top: calc(0.8em + var(--safe-t)); bottom: auto !important; left: calc(0.8em + var(--safe-l)); }
-body.touch #speedo { top: calc(var(--u) * 5.9 + var(--safe-t)); bottom: auto !important; right: calc(0.6em + var(--safe-r)); }
+body.touch #speedo { top: calc(var(--u) * 6.6 + var(--safe-t)); bottom: auto !important; right: calc(0.6em + var(--safe-r)); }
 body.touch #boostWrap { bottom: calc(0.9em + var(--safe-b)) !important; }
 
 #title.poster .title-card .lbl { display: none; }
@@ -323,9 +330,8 @@ body.touch #radio { top: calc(1.6em + var(--u) * 8 + var(--safe-t)); } /* phones
 @media (orientation: landscape) { body.touch #radio { top: calc(0.8em + var(--safe-t)); left: calc(1.8em + var(--u) * 12 + var(--safe-l)); } }
 
 /* ---------- the road stays clear: messages live in the sky, the boost bar is slim, nothing covers the truck ---------- */
-#banner { top: calc(3.9em + var(--safe-t)); padding: 0.18em 0.9em 0.28em; border-width: 3px; }
-.b-main { font-size: 1.9em; } .b-sub { font-size: 0.85em; }
-#banner.show ~ #wanted, #banner.show ~ .zone-chip { opacity: 0; }
+#banner { top: calc(3.9em + var(--safe-t)); }
+@media (orientation: landscape) { #hud:has(#banner.show) :is(#wanted, .zone-chip) { opacity: 0; } }
 #hint { bottom: auto; top: calc(8.6em + var(--safe-t)); font-size: 0.9em; }
 #boostWrap { bottom: calc(0.55em + var(--safe-b)); font-size: 0.85em; padding: 0.12em 0.45em 0.12em 0.8em; border-width: 2px; }
 #boostBar { height: 0.7em; }
@@ -347,7 +353,7 @@ body.bigbtn #touch .t-left { transform: scale(1.22); transform-origin: left bott
 #title.poster.tall #setBtn .lbl { display: inline; }
 #settings .card { font-size: max(var(--u), 14px); }
 /* phones: below the dials, never on top of them */
-@media (orientation: portrait) and (max-width: 700px) { #banner { top: calc(var(--u) * 14 + var(--safe-t)); } }
+@media (orientation: portrait) and (max-width: 700px) { #banner { top: calc(var(--u) * 12.6 + var(--safe-t)); max-width: 72vw; } }
 
 /* phone home page: one slim start button with leaderboard and settings side by side, so the truck on the poster stays in view */
 #title.poster.tall .title-card { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6em; width: min(82vw, 24em); margin-bottom: calc(0.7em + var(--safe-b)); }

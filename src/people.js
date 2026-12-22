@@ -8,18 +8,20 @@ import { animTime } from './surface.js';
 const half = THREE.DataUtils.toHalfFloat;
 const SEASON = { summer: { warm: 0, puff: 0 }, fall: { warm: 1, puff: 0.012 }, winter: { warm: 1, puff: 0.035 }, rain: { warm: 1, puff: 0.018 } };
 export const CLOTH = [0xc8102e, 0x1f4e8c, 0xe9e4da, 0x2f6f4f, 0xe0a526, 0x2b2f36, 0x7a3b6b, 0xd9643a, 0x5b7f95, 0xa9b0b6, 0x8c5a3c, 0x3aa6a0];
-let file = null, map = null, up = null;
+let file = null, riders = null, map = null, up = null;
+const unpack = (b) => { const n = new DataView(b).getUint32(0, true); return { b, from: 4 + n, ...JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))) }; };
 export function loadPeople(upload) {
   up = upload;
   const pic = new THREE.TextureLoader().loadAsync('assets/textures/people.webp').then((t) => { t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.premultiplyAlpha = false; t.anisotropy = 4; map = t; up(t); });
-  const bin = new THREE.FileLoader().setResponseType('arraybuffer').loadAsync('assets/models/people.bin').then((b) => { const n = new DataView(b).getUint32(0, true); file = { b, from: 4 + n, ...JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))) }; });
-  return Promise.all([pic, bin]);
+  const get = (name) => new THREE.FileLoader().setResponseType('arraybuffer').loadAsync(`assets/models/${name}.bin`).then(unpack);
+  const bin = get('people').then((f) => { file = f; }), sat = get('riders').then((f) => { riders = f; });
+  return Promise.all([pic, bin, sat]);
 }
 export const peopleReady = () => !!file && !!map;
 
-function read(i) {
-  const h = file.people[i % file.people.length], F = file.poses; let o = file.from + h.at;
-  const q = new Uint16Array(file.b.slice(o, o += h.n * F * 6)), uv = new Uint16Array(file.b.slice(o, o += h.n * 4)), puff = new Uint8Array(file.b.slice(o, o += h.n + (h.n % 2))), ix = new Uint16Array(file.b.slice(o, o + h.i * 2));
+function read(i, from = file) {
+  const h = from.people[i % from.people.length], F = h.poses || from.poses; let o = from.from + h.at;
+  const q = new Uint16Array(from.b.slice(o, o += h.n * F * 6)), uv = new Uint16Array(from.b.slice(o, o += h.n * 4)), puff = new Uint8Array(from.b.slice(o, o += h.n + (h.n % 2))), ix = new Uint16Array(from.b.slice(o, o + h.i * 2));
   const P = new Float32Array(q.length); for (let k = 0; k < q.length; k++) P[k] = h.lo[k % 3] + (q[k] / 65535) * (h.hi[k % 3] - h.lo[k % 3]);
   return { n: h.n, F, P, uv: Array.from(uv, (v) => v / 65535), puff: Array.from(puff.subarray(0, h.n), (v) => v / 255), ix: Array.from(ix) };
 }
@@ -80,9 +82,8 @@ function depthOf(vat, frames) {
   d.customProgramCacheKey = () => 'people-depth'; return d;
 }
 
-export function* walker(name, i, season) {
-  if (!peopleReady()) return;
-  const d = read(i); if (season === 'winter' && i % 3 !== 1) wear(d, toque()); if (season === 'rain' && i % 2 === 0) wear(d, umbrella()); yield;
+// all poses in one small picture, one row of places and one row of directions each
+function* film(d) {
   const { n, F, P } = d, same = sameSpots(P, n), data = new Uint16Array(n * F * 2 * 4); let N0 = null;
   for (let f = 0; f < F; f++) {
     const N = normals(P, f * n * 3, n, d.ix, same); N0 ||= N;
@@ -90,6 +91,13 @@ export function* walker(name, i, season) {
     if (f % 4 === 3) yield;
   }
   const vat = new THREE.DataTexture(data, n, F * 2, THREE.RGBAFormat, THREE.HalfFloatType); vat.needsUpdate = true; vat.onUpdate = () => { vat.source.data = { data: null, width: n, height: F * 2 }; }; up(vat);
+  return { vat, N0 };
+}
+
+export function* walker(name, i, season) {
+  if (!peopleReady()) return;
+  const d = read(i); if (season === 'winter' && i % 3 !== 1) wear(d, toque()); if (season === 'rain' && i % 2 === 0) wear(d, umbrella()); yield;
+  const { vat, N0 } = yield* film(d), { n, F, P } = d;
   const p = defineProto(name, [{ dist: Infinity, parts: [{ geo: geometry(d, P.slice(0, n * 3), N0), mat: clothes(SEASON[season], vat, F), depth: depthOf(vat, F) }] }], { view: LITE ? 110 : 150 }); p.anim = { tex: vat, frames: F };
 }
 // Someone standing about: the middle of all the poses of a walk is a person at rest
@@ -102,3 +110,32 @@ export function stander(name, i, season) {
   if (!still.has(season)) still.set(season, clothes(SEASON[season], null, 0));
   return defineProto(name, [{ dist: Infinity, parts: [{ geo: geometry(d, A, normals(A, 0, n, d.ix, sameSpots(P, n))), mat: still.get(season) }] }], { view: LITE ? 130 : 180 });
 }
+
+// ---------- riders ----------
+// The same people, sitting: four on scooters (one pose) and five on bicycles (eight poses of pedalling). Made by tools/people/build_riders.py.
+const dome = (r, sy, sz, to) => new THREE.SphereGeometry(r, 12, 7, 0, Math.PI * 2, 0, Math.PI * to).scale(1, sy, sz);
+const scooterHelmet = () => [[dome(0.142, 1.04, 1.1, 0.72).translate(0, -0.105, 0.005), 1], [new THREE.SphereGeometry(0.146, 10, 4, Math.PI * 0.12, Math.PI * 0.76, Math.PI * 0.36, Math.PI * 0.24).scale(1, 1.04, 1.12).translate(0, -0.105, 0.005), 2]];
+const bikeHelmet = (paint) => [[dome(0.122, 1, 1.24, 0.5).translate(0, -0.075, 0), paint], [new THREE.BoxGeometry(0.035, 0.03, 0.2).translate(0, 0.045, -0.01), 2]];
+const seated = new Map();
+function dress(geo, color) { const c = new THREE.Color(color), n = geo.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) c.toArray(a, i * 3); geo.setAttribute('color', new THREE.BufferAttribute(a, 3)); return geo; }
+const sitting = (kind, i) => { const at = riders.people.map((p, k) => (p.on === kind ? k : -1)).filter((k) => k >= 0); return read(at[i % at.length], riders); };
+export const ridersReady = () => peopleReady() && !!riders;
+// someone on a scooter, in the colour of the company: one part, ready to be simplified; `paint` puts the colour on it afterwards
+export function scooterRider(i, color) {
+  const d = sitting('scooter', i); wear(d, scooterHelmet());
+  if (!seated.has('scooter')) { const m = clothes(SEASON.fall, null, 0); m.vertexColors = true; seated.set('scooter', m); }
+  return { part: { geo: geometry(d, d.P, normals(d.P, 0, d.n, d.ix, sameSpots(d.P, d.n))), mat: seated.get('scooter') }, color, paint: (p) => ({ ...p, geo: dress(p.geo, color) }) };
+}
+// someone pedalling; hangs on the bicycle's proto together with the poses
+export function* pedaller(i, season, color) {
+  const d = sitting('bicycle', i); wear(d, season === 'winter' ? toque() : bikeHelmet(1 + (i % 3))); yield;
+  const { vat, N0 } = yield* film(d), mat = clothes(SEASON[season], vat, d.F); mat.vertexColors = true;
+  return { part: { geo: dress(geometry(d, d.P.slice(0, d.n * 3), N0), color), mat, depth: depthOf(vat, d.F) }, anim: { tex: vat, frames: d.F } };
+}
+// The same person in plain colours, to be baked into the vehicle: far away nobody sees the face, and it saves a draw call for each kind
+export function plainRider(geo, color) {
+  const g = geo.clone(), P = g.attributes.position, W = g.attributes.aPuff, top = new THREE.Color(color), dark = new THREE.Color('#23262b'), n = P.count, a = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) (W.getX(i) < -1.5 ? dark : W.getX(i) < -0.5 || P.getY(i) > 1.02 ? top : dark).toArray(a, i * 3);
+  g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return new THREE.Mesh(g, PLAIN);
+}
+const PLAIN = new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, roughness: 0.8, name: 'far rider' });
