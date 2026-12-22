@@ -11,7 +11,7 @@ import { Leaderboard, cleanName } from './leaderboard.js';
 import { loadAssets, loadEnvironment, whenLoaded, model, CORE, progress, failedCore, retryFailed } from './assets.js';
 import { libraryJobs, buildLibrary } from './library.js';
 import { JobQueue } from './jobs.js';
-import { Instancer, allProtos } from './instancer.js';
+import { Instancer, allProtos, setUploader } from './instancer.js';
 import { animTime } from './surface.js';
 import { Quality } from './quality.js';
 import { Post } from './post.js';
@@ -29,6 +29,7 @@ renderer.toneMapping = THREE.NoToneMapping;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
 renderer.info.autoReset = false;
 $('app').appendChild(renderer.domElement);
+setUploader((t) => renderer.initTexture(t));
 const post = new Post(renderer), prof = new Profiler(renderer), jobs = new JobQueue();
 
 const scene = new THREE.Scene();
@@ -167,13 +168,13 @@ function drawSpeedo(kmh, boosting) {
   g.clearRect(0, 0, W, W);
   g.fillStyle = '#13293d'; g.strokeStyle = '#fff4dc'; g.lineWidth = 6;
   g.beginPath(); g.arc(cx, cy, R, 0, 7); g.fill(); g.stroke();
-  const a0 = Math.PI * 0.75, a1 = Math.PI * 2.25, max = 240;
+  const a0 = Math.PI * 0.75, a1 = Math.PI * 2.25, max = 360;
   g.strokeStyle = '#fff4dc'; g.lineWidth = 3; g.font = '16px "Lilita One", sans-serif'; g.fillStyle = '#fff4dc'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  for (let k = 0; k <= max; k += 20) {
+  for (let k = 0; k <= max; k += 30) {
     const a = a0 + (a1 - a0) * (k / max);
-    const r1 = R - 6, r2 = R - (k % 40 ? 14 : 20);
+    const r1 = R - 6, r2 = R - (k % 60 ? 14 : 20);
     g.beginPath(); g.moveTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1); g.lineTo(cx + Math.cos(a) * r2, cy + Math.sin(a) * r2); g.stroke();
-    if (k % 40 === 0) g.fillText(k, cx + Math.cos(a) * (R - 34), cy + Math.sin(a) * (R - 34));
+    if (k % 60 === 0) g.fillText(k, cx + Math.cos(a) * (R - 34), cy + Math.sin(a) * (R - 34));
   }
   const a = a0 + (a1 - a0) * Math.min(1, kmh / max);
   g.strokeStyle = boosting ? '#ffc93c' : '#ff6b3d'; g.lineWidth = 6;
@@ -192,7 +193,26 @@ function resetRace() {
   hud.popups.innerHTML = '';
 }
 
+// A race is remembered every two seconds, so a page the phone had to restart can offer to carry on.
+const SNAP = 'ddd_race';
+let snapT = 0;
+function saveSnapshot(force) {
+  if (!force && (snapT -= 1) > 0) return; snapT = 120;
+  if (G.finished || !['race', 'countdown', 'paused'].includes(G.state)) return;
+  try { localStorage.setItem(SNAP, JSON.stringify({ at: Date.now(), s: P.s, boost: P.boost, G: { raceTime: G.raceTime, knocks: G.knocks, knockPts: G.knockPts, pickupPts: G.pickupPts, bestCombo: G.bestCombo } })); } catch { /* private mode */ }
+}
+function clearSnapshot() { try { localStorage.removeItem(SNAP); } catch { /* private mode */ } $('continueBtn').classList.add('hidden'); }
+function readSnapshot() {
+  try { const o = JSON.parse(localStorage.getItem(SNAP)); return o && Date.now() - o.at < 15 * 60e3 && o.G.raceTime > 5 && o.s < FINISH_S - 200 ? o : null; } catch { return null; }
+}
+function continueRace() {
+  const o = readSnapshot(); startRace(); if (!o) return;
+  Object.assign(G, o.G); P.s = Math.max(START_S - 8, o.s - 20); P.boost = o.boost; G.nextFly = G.raceTime + 15;
+  world.request(P.s); snapCamera();
+}
+
 function startRace() {
+  clearSnapshot();
   audio.init();
   if (isTouch && fsOK && !document.fullscreenElement) goFull(); // phones: full screen, locked sideways
   setTimeout(resize, 400);
@@ -209,6 +229,7 @@ function quietLoops() { audio.sirenLoop(0, 0); audio.chopper(0); }
 function pause() { if (G.state !== 'race' && G.state !== 'countdown') return; quietLoops(); G.prevState = G.state; G.state = 'paused'; syncToggles(); showScreen('pause'); }
 function resume() { if (G.state !== 'paused') return; G.state = G.prevState || 'race'; showScreen(null); last = performance.now(); acc = 0; }
 function toMenu() {
+  clearSnapshot();
   quietLoops(); G.state = 'menu'; showScreen('title');
   $('hud').classList.add('hidden'); $('touch').classList.add('hidden'); $('countdown').classList.add('hidden');
   resetRace(); snapCamera();
@@ -217,13 +238,14 @@ addEventListener('blur', () => pause());
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 
 function computeScore() {
-  const timeBonus = Math.max(0, Math.round((470 - G.finishTime) * 120));
+  const timeBonus = Math.max(0, Math.round((390 - G.finishTime) * 120));
   const placeBonus = [6000, 4000, 3000, 2200, 1500, 1000, 600, 300][G.place - 1] || 0;
   const total = G.knockPts + G.pickupPts + timeBonus + placeBonus;
   return { timeBonus, placeBonus, total };
 }
 
 function finishRace() {
+  clearSnapshot();
   G.finished = true; G.finishTime = G.raceTime; police.reset();
   G.place = 1 + ents.rivals.filter((r) => r.done && r.finishTime < G.finishTime).length;
   audio.oCanada();
@@ -315,7 +337,7 @@ function showScreen(id, overlay = false) {
 document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => {
   b.closest('.screen').classList.add('hidden');
 }));
-$('startBtn').onclick = startRace;
+$('startBtn').onclick = startRace; $('continueBtn').onclick = continueRace;
 $('lbBtn').onclick = () => openLeaderboard();
 $('howBtn').onclick = () => showScreen('how', true);
 $('pauseBtn').onclick = pause;
@@ -390,7 +412,7 @@ $('soundToggle').onclick = () => { audio.init(); audio.setMuted(!audio.muted); s
 }
 
 // ---------- Physics ----------
-const V_MAX = 70, V_BOOST = 100, ACC = 23; // Dec 22: faster
+const V_MAX = 86, V_BOOST = 118, ACC = 30; // metres a second; raised from 70 / 100 / 23 when normal driving felt slow
 function updatePlayer(dt, inp) {
   const f = frame(P.s);
   const vmax = P.boosting ? V_BOOST : V_MAX;
@@ -414,7 +436,7 @@ function updatePlayer(dt, inp) {
   const target = inp.steer * steerPow;
   P.vd += (target - P.vd) * Math.min(1, dt * 7 * P.grip);
   // centrifugal drift on curves (positive curvature = left bend pushes you right)
-  const drift = f.k * P.v * P.v * 0.22;
+  const drift = f.k * P.v * P.v * 0.148; // tuned so bends pull as hard at top speed as they did before it was raised
   P.d += (P.vd + drift) * dt;
   P.s += P.v * dt;
   updateVertical(dt);
@@ -447,7 +469,7 @@ function updatePlayer(dt, inp) {
 function updateVertical(dt) {
   const sf = fly.at(P.s);
   if (!P.air) {
-    if (sf) { P.y = sf.h; P.vy = P.v * sf.k; return; }
+    if (sf) { P.y = sf.h; P.vy = Math.min(21, P.v * sf.k); return; } // capped: very fast jumps stay readable
     P.air = true; G.airT = 0; audio.whoosh(); // off the kicker!
   }
   G.airT += dt;
@@ -569,12 +591,12 @@ function scheduleFlyover() {
     if (f && !f.warned && P.s > f.a - 140) { f.warned = true; popup('BRIDGE OUT AHEAD! BOOST!', 'bad'); }
     return;
   }
-  let a = P.s + Math.max(240, Math.min(470, P.v * 6.5));
+  let a = P.s + Math.max(240, Math.min(560, P.v * 6.5));
   for (const w of SWARMS) if (a + FLY_LEN + 30 > w.s0 && a - 30 < w.s1) a = w.s1 + 40;
   for (const t of DRIVE_THRUS) if (a + FLY_LEN + 30 > t && a - 30 < t + DT_LEN) a = t + DT_LEN + 40;
   G.nextFly = G.raceTime + 6.5 + 30;
   if (a + FLY_LEN > FINISH_S - 150 || a - P.s > 900) return;
-  ents.clearRange(a - 15, a + FLY_LEN + 15);
+  ents.clearRange(a - 15, a + FLY_LEN + 90); // room to land
   G.flyWarn = fly.spawn(a);
 }
 
@@ -628,6 +650,7 @@ function simulate(dt) {
   G.comboT -= dt;
   if (G.comboT <= 0 && G.combo) { G.combo = 0; hud.combo.classList.remove('show'); }
   if (!G.finished && P.s >= FINISH_S && G.state === 'race') finishRace();
+  saveSnapshot();
   if (Math.abs(P.s - prev.s) > 6) { prev.s = P.s; prev.y = P.y; } // teleported (fell in the gap): do not smear
 }
 function countdown(dt) {
@@ -737,7 +760,7 @@ let resizeT = 0; addEventListener('resize', () => { clearTimeout(resizeT); resiz
 
 // the graphics driver can take the 3D context away (phone calls, tab switching): pause, then carry on when it is back
 renderer.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); contextLost = true; pause(); });
-renderer.domElement.addEventListener('webglcontextrestored', () => { contextLost = false; loadEnvironment(renderer, scene, ENV_URL).catch(() => {}); world.dirty = true; needPausedFrame = true; });
+renderer.domElement.addEventListener('webglcontextrestored', () => { saveSnapshot(true); location.reload(); }); // comes back with "Continue race"
 
 // ---------- Boot: load the start, prepare it in slices, warm up the graphics card, then show the menu ----------
 const ENV_URL = 'assets/hdri/kloofendal_48d_partly_cloudy_puresky_1k.hdr';
@@ -747,16 +770,17 @@ async function warmUp() {
   const warm = new THREE.Group(); scene.add(warm);
   for (const p of allProtos()) p.levels[0].parts.forEach((part) => {
     if (part.warm) return; part.warm = true;
-    const geo = part.geo.clone(); if (p.anim) geo.setAttribute('aAnim', new THREE.InstancedBufferAttribute(new Float32Array(2), 2));
+    const geo = new THREE.BufferGeometry(); geo.index = part.geo.index; for (const k in part.geo.attributes) geo.setAttribute(k, part.geo.attributes[k]); // shares the data
+    if (p.anim) geo.setAttribute('aAnim', new THREE.InstancedBufferAttribute(new Float32Array(2), 2));
     const m = new THREE.InstancedMesh(geo, part.mat, 1); if (part.mat.customProgramCacheKey().startsWith('surface')) m.setColorAt(0, new THREE.Color(1, 1, 1));
-    m.setMatrixAt(0, new THREE.Matrix4().makeTranslation(camera.position.x, -500, camera.position.z)); m.frustumCulled = false; m.receiveShadow = true; m.castShadow = p.shadow && !part.noShadow; if (part.depth) m.customDepthMaterial = part.depth;
+    m.setMatrixAt(0, new THREE.Matrix4().makeTranslation(camera.position.x, -500, camera.position.z)); m.frustumCulled = false; m.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6); m.receiveShadow = true; m.castShadow = p.shadow && !part.noShadow; if (part.depth) m.customDepthMaterial = part.depth;
     warm.add(m);
   });
   const all = []; scene.traverse((o) => { if (!o.visible && o !== world.weather.mesh) return; all.push(o); });
   world.weather.mesh.visible = true;
   try { await renderer.compileAsync(scene, camera); } catch { /* falls back to compiling when first drawn */ }
   world.weather.mesh.visible = false;
-  return () => { scene.remove(warm); for (const m of warm.children) { m.geometry.dispose(); m.dispose(); } };
+  return () => { scene.remove(warm); for (const m of warm.children) m.dispose(); /* the geometry data stays: the real batches share it */ };
 }
 async function boot() {
   const lib = libraryJobs(), stops = ['Toronto', 'Niagara Falls', 'Ottawa', 'Québec', 'Montréal', 'Calgary', 'Vancouver'];
@@ -790,6 +814,7 @@ async function boot() {
   for (let i = 0; i < 6; i++) { const t = performance.now(); draw(1 / 60, 1); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); best = Math.min(best, performance.now() - t); await nextTick(); }
   done(); quality.assess(best); show(1);
   const l = $('loading'); l.style.opacity = 0; setTimeout(() => l.remove(), 450);
+  $('continueBtn').classList.toggle('hidden', !readSnapshot());
   document.body.classList.add('ready');
   // the rest of Canada is prepared while the menu is up and in spare moments of the first minutes
   jobs.add('library2', 50, () => buildLibrary(lib.later), () => jobs.add('warm2', 90, function* () { const end = warmUp(); yield; end.then((f) => f()); }));
