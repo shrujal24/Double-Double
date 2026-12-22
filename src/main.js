@@ -1,3 +1,4 @@
+import './version.js';
 import * as THREE from 'three';
 import { ZONES, zoneAt, frame, toWorld, sampleRoute, ROAD_HALF, START_S, FINISH_S, TOTAL, LANES } from './track.js';
 import { World } from './world.js';
