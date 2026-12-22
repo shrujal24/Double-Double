@@ -41,6 +41,8 @@ awning_red.jpg, awning_yellow.jpg, livery_city.jpg, livery_go.jpg, dest_sign.jpg
 
 ## Models (original, procedural, CC0)
 
+- **Ballpark in the big turn** (`src/stadium.js`) and **Mount Royal with the city view** (`src/royal.js`): drawn in code for this game. "Rodgers Centre" and the team name are parodies; no real logos. The lookout's paving and walls use the Poly Haven pictures listed on this page.
+
 Sizes are listed by the build script when it runs (`EXPORTED name: tris, KB`).
 
 | Model | What | Approx. tris |
@@ -111,7 +113,7 @@ Rebuild everything: `python3 tools/textures/make_props_textures.py && blender -b
 
 ## Music
 
-The radio's songs are not files in this project. They play in YouTube's own embedded player from the videos listed in `src/radio.js` (artists' and labels' uploads), with the player visible as YouTube's rules ask. The built-in tune is synthesised in `src/audio.js`.
+The six songs in `assets/music/` are original, composed and synthesised for this game by `tools/music/compose.py` (no samples, recordings or outside melodies), so there is nothing to license. Rebuild: `python3 tools/music/compose.py` (numpy, scipy, ffmpeg).
 
 ## Vehicles (modelled)
 

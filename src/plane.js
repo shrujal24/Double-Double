@@ -6,7 +6,7 @@ import { bake } from './instancer.js';
 import * as M from './models.js';
 
 // where it shows up: [zone, metres into it]; Toronto cheers for baseball, everyone else for hockey
-const STOPS = [['toronto', 330], ['toronto', 1250], ['niagara', 170], ['montreal', 60], ['montreal', 1180], ['calgary', 500], ['vancouver', 420]];
+const STOPS = [['toronto', 330], ['toronto', 1250], ['niagara', 170], ['montreal', 60], ['montreal', 1230], ['calgary', 500], ['vancouver', 420]];
 const PASSES = STOPS.map(([id, off]) => ZONES.find((z) => z.id === id).start + off);
 const HABS = { text: 'GO HABS GO!', edge: '#af1e2d', bg: '#192168' }, JAYS = { text: "LET'S GO, BLUE JAYS!", edge: '#e8291c', bg: '#1d4f9e' };
 const AHEAD = 230, HEIGHT = 56, REACH = 360, TIME = 14;
@@ -59,6 +59,6 @@ export class SkyBanner {
     if (this.t < 0) return;
     this.t += dt; const k = this.t / TIME; if (k > 1) { this.t = -1; this.obj.visible = false; return; }
     const o = this.obj, u = k * 2 - 1, d = this.dir * (117 + 60 * u + REACH * u * u * u); /* quick in and out, slow while the banner is over the road, between the towers */ toWorld(s + AHEAD, d, _p);
-    o.visible = true; o.position.set(_p.x, HEIGHT + Math.sin(this.t * 0.8) * 1.5, _p.z); o.rotation.set(0, _p.h - (this.dir * Math.PI) / 2, Math.sin(this.t * 0.7) * 0.05); this.cloth.userData.wave.value = this.t;
+    o.visible = true; o.position.set(_p.x, _p.y + HEIGHT + Math.sin(this.t * 0.8) * 1.5, _p.z); o.rotation.set(0, _p.h - (this.dir * Math.PI) / 2, Math.sin(this.t * 0.7) * 0.05); this.cloth.userData.wave.value = this.t;
   }
 }

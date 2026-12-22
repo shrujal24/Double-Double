@@ -1,6 +1,6 @@
 import './version.js';
 import * as THREE from 'three';
-import { ZONES, zoneAt, frame, toWorld, sampleRoute, ROAD_HALF, START_S, FINISH_S, TOTAL, LANES } from './track.js';
+import { ZONES, zoneAt, frame, toWorld, sampleRoute, SCENIC, inScenic, hillView, ROAD_HALF, START_S, FINISH_S, TOTAL, LANES } from './track.js';
 import { World } from './world.js';
 import { Entities, inSwarm, SWARMS, DRIVE_THRUS, DT_LEN } from './entities.js';
 import { Flyovers, FLY_LEN, H as FLY_H } from './flyover.js';
@@ -81,7 +81,7 @@ addEventListener('keydown', (e) => {
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) e.preventDefault();
   keys[e.code] = true;
   audio.init();
-  if (e.code === 'KeyM') { audio.setMuted(!audio.muted); radio.setMuted(audio.muted); syncToggles(); }
+  if (e.code === 'KeyM') { audio.setMuted(!audio.muted); syncToggles(); }
   if (e.code === 'KeyN' && !e.repeat && G.state === 'race') radio.next();
   if (e.code === 'KeyH' && G.state === 'race') audio.horn();
   if (e.code === 'Escape' && !$('settings').classList.contains('hidden')) { $('settings').classList.add('hidden'); return; }
@@ -388,13 +388,13 @@ $('shareBtn').onclick = async () => {
   const text = `I drove Toronto → Vancouver in ${fmt(lastRun.time)} and knocked over ${lastRun.knocks} things in Double Double! 🍁 Score: ${lastRun.score.toLocaleString()}`;
   try { if (navigator.share) await navigator.share({ text, url: location.href }); else { await navigator.clipboard.writeText(text + ' ' + location.href); popup('Copied to clipboard!', 'good'); } } catch { /* cancelled */ }
 };
-const radio = new Radio(audio, matchMedia('(hover: hover) and (min-width: 900px)').matches); radio.onchange = syncToggles;
+const radio = new Radio(audio); radio.onchange = syncToggles;
 function syncToggles() {
   $('musicToggle').textContent = radio.on ? 'Music on' : 'Music off';
   $('soundToggle').textContent = audio.muted ? 'Sound off' : 'Sound on';
 }
 $('musicToggle').onclick = () => { radio.toggle(); };
-$('soundToggle').onclick = () => { audio.init(); audio.setMuted(!audio.muted); radio.setMuted(audio.muted); syncToggles(); };
+$('soundToggle').onclick = () => { audio.init(); audio.setMuted(!audio.muted); syncToggles(); };
 
 // Title poster: landscape art on wide screens; on phones the tall cover sits at the top (Meter Down style)
 // with the "Double Double" logo on its own layer so it can sway, maple leaves drifting down, and
@@ -443,9 +443,9 @@ function updatePlayer(dt, inp) {
   const f = frame(P.s);
   const vmax = P.boosting ? V_BOOST : V_MAX;
   P.boosting = inp.boost && P.boost > 0.02 && G.state === 'race';
-  if (P.boosting) { P.boost = Math.max(0, P.boost - dt * 0.28); if (!G.wasBoosting) audio.fx.play('boostOn', { vol: 0.75, vary: 0.02 }); }
+  if (P.boosting) { P.boost = Math.max(0, P.boost - dt * 0.28); if (!G.wasBoosting) audio.fx.play('boostOn', { vol: 0.5, vary: 0.02 }); }
   else P.boost = Math.min(1, P.boost + dt * 0.012);
-  if (G.wasBoosting && !P.boosting && G.state === 'race') audio.fx.play(P.boost <= 0.03 ? 'boostEmpty' : 'boostOff', { vol: 0.5 });
+  if (G.wasBoosting && !P.boosting && G.state === 'race') audio.fx.play(P.boost <= 0.03 ? 'boostEmpty' : 'boostOff', { vol: 0.32 });
   G.wasBoosting = P.boosting;
 
   if (G.state !== 'race' || G.finished) { inp = { ...inp, gas: G.finished, brake: false }; }
@@ -463,7 +463,7 @@ function updatePlayer(dt, inp) {
   const target = inp.steer * steerPow;
   P.vd += (target - P.vd) * Math.min(1, dt * 7 * P.grip);
   // centrifugal drift on curves (positive curvature = left bend pushes you right)
-  const drift = f.k * P.v * P.v * 0.148; // tuned so bends pull as hard at top speed as they did before it was raised
+  const drift = f.k * P.v * P.v * (inScenic(P.s) ? 0.055 : 0.148); // tuned so bends pull as hard at top speed as they did before it was raised
   P.d += (P.vd + drift) * dt;
   P.s += P.v * dt;
   updateVertical(dt);
@@ -656,6 +656,7 @@ function scheduleFlyover() {
   }
   let a = P.s + Math.max(240, Math.min(560, P.v * 6.5));
   for (const w of SWARMS) if (a + FLY_LEN + 30 > w.s0 && a - 30 < w.s1) a = w.s1 + 40;
+  for (const w of SCENIC) if (a + FLY_LEN + 60 > w.s0 && a - 30 < w.s1) a = w.s1 + 40;
   for (const t of DRIVE_THRUS) if (a + FLY_LEN + 30 > t && a - 30 < t + DT_LEN) a = t + DT_LEN + 40;
   G.nextFly = G.raceTime + 6.5 + 30;
   if (a + FLY_LEN > FINISH_S - 150 || a - P.s > 900) return;
@@ -781,9 +782,10 @@ function draw(dt, alpha) {
   toWorld(R.s, R.d, _view);
   _sunDir.set(_sf.x - _view.x, 41, _sf.z - _view.z).normalize();
   const texel = (Q.shadowDist * 2) / Q.shadowSize * 4;
-  sun.target.position.set(Math.round(_w.x / texel) * texel, 0, Math.round(_w.z / texel) * texel); sun.position.copy(sun.target.position).addScaledVector(_sunDir, 120);
+  sun.target.position.set(Math.round(_w.x / texel) * texel, _w.y, Math.round(_w.z / texel) * texel); sun.position.copy(sun.target.position).addScaledVector(_sunDir, 120);
   sun.color.lerp(SUN_TINT[zone.id], dt ? Math.min(1, dt * 0.8) : 1);
   if (driving) skyBanner.update(dt, R.s);
+  { const w = driving ? hillView(R.s) : 0; scene.fog.near = 130 + w * 420; scene.fog.far = Q.view * 0.95 + w * 1500; } // clear air on the mountain: the whole city shows
   world.update(dt, R.s, camera, driving ? P.v : 0, _sunDir);
   sunK += (LIGHT.sun[zone.id === 'toronto' ? 0 : 1] - sunK) * (dt ? Math.min(1, dt * 0.8) : 1);
   hemi.intensity = LIGHT.hemi * world.env.light; sun.intensity = sunK * world.env.light; scene.environmentIntensity = LIGHT.sky;
@@ -823,10 +825,9 @@ function hudFrame(dt) {
   if (bite && !G.wasBraking) audio.fx.play('skid', { vol: 0.2 + bite * 0.35, gap: 0.3 });
   if (!P.braking && G.wasBraking) audio.fx.play('brakeHiss', { vol: 0.22, gap: 0.3 });
   G.wasBraking = P.braking && (bite > 0 || G.wasBraking);
-  audio.fx.level('squealLoop', bite * 0.3, Math.round((0.75 + bite * 0.35) * 20) / 20);
-  audio.fx.level('boostLoop', P.boosting ? 0.32 : 0);
+  audio.fx.level('squealLoop', bite * 0.22, Math.round((0.75 + bite * 0.35) * 20) / 20);
+  audio.fx.level('boostLoop', P.boosting ? 0.2 : 0);
   audio.ambience(z.id, dt, { falls: Math.max(0, 1 - Math.abs(P.s - ZONES.find((q) => q.id === 'niagara').start - 980) / 600) });
-  audio.music(z.id, true);
 }
 
 // ---------- Resize ----------
@@ -859,7 +860,8 @@ async function warmUp() {
   });
   const bridge = { a: -4000, obj: new THREE.Group(), cups: [] }; for (const _ of fly.build(bridge)) { /* all at once: we are behind the loading screen */ }
   bridge.obj.position.y = -900; warm.add(bridge.obj);
-  world.weather.mesh.visible = true;
+  if (booted) warm.visible = false; // in the middle of a race: prepared, but never drawn
+  world.weather.mesh.visible = !booted;
   try { await renderer.compileAsync(scene, camera); } catch { /* falls back to compiling when first drawn */ }
   world.weather.mesh.visible = false;
   return () => { scene.remove(warm); for (const m of warm.children) m.dispose?.(); /* the geometry data stays: the real batches share it */ };
@@ -895,8 +897,8 @@ async function boot() {
   booted = true; last = performance.now();
   // draw a few real frames behind the loading screen: uploads everything and measures this device
   const gl = renderer.getContext(), px = new Uint8Array(4); let best = 1e9;
-  for (let i = 0; i < 6; i++) { const t = performance.now(); draw(1 / 60, 1); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); best = Math.min(best, performance.now() - t); await nextTick(); }
-  done(); quality.assess(best); show(1);
+  for (let i = 0; i < 8; i++) { if (i === 3) done(); /* everything has been uploaded; from here on measure what a race draws */ const t = performance.now(); draw(1 / 60, 1); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); if (i > 3) best = Math.min(best, performance.now() - t); await nextTick(); }
+  quality.assess(best); show(1);
   const l = $('loading'); l.style.opacity = 0; setTimeout(() => l.remove(), 450);
   $('continueBtn').classList.toggle('hidden', !readSnapshot());
   document.body.classList.add('ready');

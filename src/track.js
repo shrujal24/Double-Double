@@ -8,21 +8,47 @@ export const LANES = [-6.6, -2.2, 2.2, 6.6];
 
 // Zones, in order. The whole route takes about two minutes at normal speed. `city` zones get a welcome banner.
 export const ZONES = [
-  { id: 'toronto',   city: 'Toronto',   welcome: 'Welcome to Toronto',      sub: 'The 6ix · Summer',          len: 1920 },
+  { id: 'toronto',   city: 'Toronto',   welcome: 'Welcome to Toronto',      sub: 'The 6ix · Summer',          len: 2840 },
   { id: 'qew',       road: 'QEW to Niagara Falls',                                                                  len: 260 },
   { id: 'niagara',   city: 'Niagara Falls', welcome: 'Welcome to Niagara Falls', sub: 'Ontario · Summer',        len: 1100 },
-  { id: 'hwy401',    road: 'QEW & Highway 401 East to Montréal',                                                    len: 400 },
-  { id: 'montreal',  city: 'Montréal',  welcome: 'Bienvenue à Montréal',     sub: 'Welcome to Montreal · Fall', len: 1920 },
-  { id: 'prairies',  road: 'Trans-Canada Highway · The Prairies',                                                  len: 460 },
-  { id: 'calgary',   city: 'Calgary',   welcome: 'Welcome to Calgary',       sub: 'Cowtown · Winter',          len: 1920 },
-  { id: 'rockies',   road: 'The Rockies · Banff',                                                                  len: 460 },
-  { id: 'vancouver', city: 'Vancouver', welcome: 'Welcome to Vancouver',     sub: 'Rain City · Spring',        len: 2100 },
+  { id: 'hwy401',    road: 'QEW & Highway 401 East to Montréal',                                                    len: 300 },
+  { id: 'montreal',  city: 'Montréal',  welcome: 'Bienvenue à Montréal',     sub: 'Welcome to Montreal · Fall', len: 2640 },
+  { id: 'prairies',  road: 'Trans-Canada Highway · The Prairies',                                                  len: 360 },
+  { id: 'calgary',   city: 'Calgary',   welcome: 'Welcome to Calgary',       sub: 'Cowtown · Winter',          len: 1500 },
+  { id: 'rockies',   road: 'The Rockies · Banff',                                                                  len: 360 },
+  { id: 'vancouver', city: 'Vancouver', welcome: 'Welcome to Vancouver',     sub: 'Rain City · Spring',        len: 1740 },
 ];
 let acc = 0;
 for (const z of ZONES) { z.start = acc; acc += z.len; z.end = acc; }
 export const START_S = 40;
 export const FINISH_S = acc - 120;
 export const TOTAL = acc;
+
+// Two set pieces with a road of their own. The loop swings right around the stadium at the end of Toronto: a bend to
+// the left, 250 degrees to the right, a longer bend to the left, and the road carries on straight, away from the city. The hill climbs
+// Mount Royal halfway through Montréal, runs along the top past the lookout and comes down again, always turning left,
+// so the summit is on the left and the whole city on the right.
+const begin = (id) => ZONES.find((z) => z.id === id).start;
+const LOOP_R = 170, TURN = 2 * Math.PI * 250 / 360, SIDE = (TURN - Math.PI) / 2, SIDE_R = 115, EASE = 50; // EASE: metres to turn the wheel in and out
+const OUT = SIDE + 50 * Math.PI / 180; // the last bend turns further, so the highway leaves the city behind instead of running beside it
+const sideLen = SIDE * SIDE_R + EASE, outLen = OUT * SIDE_R + EASE, turnLen = TURN * LOOP_R + EASE;
+export const LOOP = { s0: begin('toronto') + 1690, r: LOOP_R, in0: 0, in1: 0, mid: 0, s1: 0 };
+LOOP.in0 = LOOP.s0 + sideLen; LOOP.in1 = LOOP.in0 + turnLen; LOOP.mid = (LOOP.in0 + LOOP.in1) / 2; LOOP.s1 = LOOP.in1 + outLen;
+export const HILL = { s0: begin('montreal') + 960, up: 460, top: 240, down: 460, h: 78, s1: begin('montreal') + 2120 };
+export const SCENIC = [{ s0: LOOP.s0 - 20, s1: LOOP.s1 + 20 }, { s0: HILL.s0 - 20, s1: HILL.s1 + 20 }];
+export const inScenic = (s, pad = 0) => SCENIC.some((q) => s > q.s0 - pad && s < q.s1 + pad);
+const ease = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * t * (t * (t * 6 - 15) + 10));
+// height of the road above the plain, and its slope
+export function elev(s) {
+  const x = s - HILL.s0; if (x <= 0 || s >= HILL.s1) return 0;
+  return HILL.h * (x < HILL.up ? ease(x / HILL.up) : ease((HILL.s1 - s) / HILL.down));
+}
+export const slopeAt = (s) => (s <= HILL.s0 || s >= HILL.s1 ? 0 : (elev(s + 1) - elev(s - 1)) / 2);
+// 0 to 1: how much of the wide, cinematic view to use
+export const loopView = (s) => ease((s - LOOP.s0 - 40) / 160) * ease((LOOP.s1 - 40 - s) / 160);
+export const hillView = (s) => ease((s - HILL.s0 - 60) / 260) * ease((HILL.s1 - 60 - s) / 260);
+// curvature that comes on, holds and goes off smoothly; it turns through k * (length - EASE)
+const hold = (s, a, b, k) => k * ease((s - a) / EASE) * ease((b - s) / EASE);
 
 export function zoneAt(s) {
   for (const z of ZONES) if (s < z.end) return z;
@@ -49,10 +75,13 @@ const X = new Float32Array(N), Z = new Float32Array(N), H = new Float32Array(N),
   const r = rng(2026);
   const bends = [];
   const nz = ZONES.find((z) => z.id === 'niagara');
+  // stretches that random bends must stay away from
+  const mt = begin('montreal'), keep = [[LOOP.s0 - 60, LOOP.s1 + 60], [mt + 610, mt + 900], [HILL.s0 - 30, HILL.s1 + 30]];
   let s = 320; // downtown start: a straight run past the terminal first
   while (s < TOTAL - 300) {
     const z = zoneAt(s);
     if (s + 600 > nz.start && s < nz.end) { s = nz.end + 20; continue; } // the Parkway gets its own sweep
+    const block = keep.find(([a, b]) => s + 320 > a && s < b); if (block) { s = block[1]; continue; }
     const highway = !z.city;
     const len = highway ? 260 + r() * 260 : 120 + r() * 200;
     const sharp = !highway && r() < 0.25;
@@ -75,6 +104,8 @@ const X = new Float32Array(N), Z = new Float32Array(N), H = new Float32Array(N),
         break;
       }
     }
+    if (si > LOOP.s0 && si < LOOP.s1) k = hold(si, LOOP.s0, LOOP.in0, 1 / SIDE_R) + hold(si, LOOP.in0, LOOP.in1, -1 / LOOP_R) + hold(si, LOOP.in1, LOOP.s1, 1 / SIDE_R);
+    if (si > HILL.s0 && si < HILL.s1) k = hold(si, HILL.s0, HILL.s1, 1 / 480);
     K[i] = k; X[i] = x; Z[i] = zz; H[i] = h;
     h += k * STEP;
     x += Math.sin(h) * STEP;
@@ -102,6 +133,7 @@ export function toWorld(s, d, out = {}) {
   out.x = _f.x + _f.rx * d;
   out.z = _f.z + _f.rz * d;
   out.h = _f.h;
+  out.y = elev(s); // height of the road surface: 0 everywhere but on the hill
   return out;
 }
 
@@ -114,4 +146,11 @@ export function sampleRoute(count) {
     pts.push([f.x, f.z]);
   }
   return pts;
+}
+
+// is (x, z) at least m metres from every other part of the road? (the stretch around s itself does not count)
+const _far = []; for (let s = 0; s < TOTAL; s += 12) { const f = frame(s, {}); _far.push(s, f.x, f.z); }
+export function roadClear(x, z, s, m, skip = 170) {
+  for (let i = 0; i < _far.length; i += 3) { if (Math.abs(_far[i] - s) < skip) continue; const dx = _far[i + 1] - x, dz = _far[i + 2] - z; if (dx * dx + dz * dz < m * m) return false; }
+  return true;
 }

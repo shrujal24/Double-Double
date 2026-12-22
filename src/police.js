@@ -4,7 +4,7 @@
 // Every ram fills the capture meter and knocks the cruiser back, so there is always a moment to run;
 // the meter drains as soon as you have space. BUSTED only when it is full. Get clear to lose a star.
 import { copHandle } from './traffic.js';
-import { toWorld, LANES, ROAD_HALF } from './track.js';
+import { toWorld, slopeAt, LANES, ROAD_HALF } from './track.js';
 import * as THREE from 'three';
 import * as M from './models.js';
 import { getProto, makeHandle } from './instancer.js';
@@ -142,14 +142,14 @@ export class Police {
       const want = p.s + 6;
       hl.v = Math.min(vmax * 1.06, Math.max(0, (want - hl.s) * 1.5 + p.v * 0.9));
       hl.s += hl.v * dt; hl.d += (p.d * 0.6 + 5 - hl.d) * Math.min(1, dt * 1.5);
-      const w = toWorld(hl.s, hl.d), y = 20 + Math.sin(time * 1.3) * 0.8 + p.y;
+      const w = toWorld(hl.s, hl.d), y = 20 + Math.sin(time * 1.3) * 0.8 + p.y + w.y;
       hl.g.position.set(w.x, y, w.z); hl.g.rotation.set(0.12, w.h, Math.sin(time * 0.9) * 0.05);
       hl.rotor.rotation.y += dt * 40; hl.tail.rotation.x += dt * 50;
       // beam from the heli to just behind the truck (or wherever it last saw you)
       hl.lock = p.s - hl.s < 60;
       const t = toWorld(hl.lock ? p.s : hl.s + 25, hl.lock ? p.d : hl.d);
-      hl.spot.position.set(t.x, (hl.lock ? p.y : 0) + 0.06, t.z); hl.spot.scale.setScalar(4.2);
-      _dir.set(t.x - w.x, (hl.lock ? p.y : 0) - y + 1.4, t.z - w.z);
+      const ty = t.y + (hl.lock ? p.y : 0); hl.spot.position.set(t.x, ty + 0.06, t.z); hl.spot.scale.setScalar(4.2);
+      _dir.set(t.x - w.x, ty - y + 1.4, t.z - w.z);
       const len = _dir.length(); _dir.normalize();
       hl.beam.position.set(w.x, y - 1.4, w.z); hl.beam.quaternion.setFromUnitVectors(_up, _dir); hl.beam.scale.set(4.2, len, 4.2);
       if (hl.lock) nearest = Math.min(nearest, 60); // can't shake the cops while the searchlight is on you
@@ -176,7 +176,7 @@ export class Police {
   draw(back, dt, cx, cz, q, dyn) {
     this.flash += dt * 7; blink.value = this.flash;
     const on = Math.sin(this.flash) > 0; M.POLICE_LIGHTS.red.color.set(on ? '#ff2020' : '#3a0000'); M.POLICE_LIGHTS.blue.color.set(on ? '#000a3a' : '#2050ff');
-    for (const c of this.cops) { toWorld(c.s - c.v * back, c.d, _w); setYaw(c.h.m, _w.x, c.y, _w.z, _w.h + (c.yaw || 0)); dyn.addOne(c.h, (_w.x - cx) ** 2 + (_w.z - cz) ** 2, q); }
+    for (const c of this.cops) { toWorld(c.s - c.v * back, c.d, _w); setYaw(c.h.m, _w.x, _w.y + c.y, _w.z, _w.h + (c.yaw || 0), 1, slopeAt(c.s)); dyn.addOne(c.h, (_w.x - cx) ** 2 + (_w.z - cz) ** 2, q); }
   }
   bust() {
     for (let i = this.cops.length - 1; i >= 0; i--) this.remove(i);

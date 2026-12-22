@@ -311,20 +311,15 @@ body.touch #boostWrap { bottom: calc(0.9em + var(--safe-b)) !important; }
 #title.poster:not(.side):not(.tall) .title-art { background-position: 50% 10%; }
 #lbList li.empty { display: block; text-align: center; }
 
-/* ---------- Radio: music on/off, next song, and the song's own video player (YouTube needs at least 200 x 200, uncovered) ---------- */
+/* ---------- Radio: music on/off, next song, and the song's name ---------- */
 #radio { position: absolute; top: calc(0.8em + var(--safe-t)); left: calc(0.8em + var(--safe-l, 0px)); pointer-events: auto; }
 #radio .r-row { display: flex; align-items: center; gap: 0.45em; }
 #radio .chip { position: static; font: inherit; font-size: 1.3em; padding: 0.2em 0.5em; cursor: pointer; }
 #radio #nextBtn { font-size: 1.05em; }
-#songName { color: var(--cream); font-size: 0.95em; text-shadow: 0 0.1em 0.2em rgba(0,0,0,0.6); max-width: 9em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#songName { color: var(--cream); font-size: 0.85em; text-shadow: 0 0.1em 0.2em rgba(0,0,0,0.6); max-width: 13em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #radio.off #musicBtn { opacity: 0.55; } #radio.off #nextBtn, #radio.off #songName { display: none; }
-#radio .r-video { display: none; width: 240px; height: 200px; margin-top: 0.6em; border: 3px solid var(--cream); border-radius: 0.6em; overflow: hidden; background: #000; }
-#radio.video .r-video { display: block; } #radio iframe { display: block; width: 100%; height: 100%; border: 0; }
-@media (max-width: 700px) { #radio .r-video { width: 206px; height: 206px; } #songName { display: none; } }
 body.touch #radio { top: calc(1.6em + var(--u) * 8 + var(--safe-t)); } /* phones: under the map, or beside it when held sideways */
 @media (orientation: landscape) { body.touch #radio { top: calc(0.8em + var(--safe-t)); left: calc(1.8em + var(--u) * 12 + var(--safe-l)); } }
-@media (orientation: portrait) and (max-width: 700px) { #radio.video ~ #banner { left: auto; right: 0.5em; transform: none; width: calc(100vw - 234px); } #radio.video ~ #banner .b-main { font-size: 1.1em; white-space: normal; } }
-@media (max-height: 500px) { #radio .r-video { width: 206px; height: 206px; } }
 
 /* ---------- the road stays clear: messages live in the sky, the boost bar is slim, nothing covers the truck ---------- */
 #banner { top: calc(3.9em + var(--safe-t)); padding: 0.18em 0.9em 0.28em; border-width: 3px; }
@@ -350,7 +345,11 @@ body.bigbtn #touch .t-left { transform: scale(1.22); transform-origin: left bott
 #title.poster.tall #setBtn { background: transparent; color: var(--cream); border: 3px solid var(--cream); outline: 0; box-shadow: none; font-size: 1.05em; padding: 0.45em 0; }
 #title.poster.tall #setBtn .lbl { display: inline; }
 #settings .card { font-size: max(var(--u), 14px); }
-/* phones: below the dials and beside the radio's video, never on top of either */
+/* phones: below the dials, never on top of them */
 @media (orientation: portrait) and (max-width: 700px) { #banner { top: calc(var(--u) * 14 + var(--safe-t)); } }
-@media (orientation: landscape) and (max-height: 500px) { #radio.video ~ #banner { left: 62%; } }
-@media (orientation: landscape) and (max-height: 500px) and (max-width: 750px) { #radio.video ~ #banner { left: 71%; } }
+
+/* phone home page: one slim start button with leaderboard and settings side by side, so the truck on the poster stays in view */
+#title.poster.tall .title-card { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6em; width: min(82vw, 24em); margin-bottom: calc(0.7em + var(--safe-b)); }
+#title.poster.tall .title-card > * { grid-column: 1 / -1; }
+#title.poster.tall .title-card .btn.big { font-size: 1.35em; padding: 0.34em 0; }
+#title.poster.tall #lbBtn, #title.poster.tall #setBtn { grid-column: auto; font-size: 0.92em; padding: 0.55em 0.2em; margin: 0; white-space: nowrap; }
