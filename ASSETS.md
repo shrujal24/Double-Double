@@ -134,6 +134,7 @@ Ten songs in `assets/music/` (played while driving) are original, composed and s
 | street_canada.glb | [Downtown City MegaKit](https://quaternius.com/packs/downtowncitymegakit.html) by Quaternius | CC0 | Pieces of the kit with our own walls, stairs, balconies, roofs and parody signs: eleven buildings for Montréal, Calgary and Vancouver (`tools/street/`) |
 | moose.glb | Our own work (`tools/animals/build_moose.py`) | ours | Soft shapes melted together, turned into a mesh |
 | people.bin, textures/people.webp | [Low Detail Animated Crowd](https://sketchfab.com/3d-models/4fe76fdec12d456f9b0db06b45cc53d6) by shahriyarshahrabi | CC BY 4.0 | Walk baked to 12 poses, clothes made colourable, winter clothes added (`tools/people/`) |
+| riders.bin | the same crowd by shahriyarshahrabi | CC BY 4.0 | Nine people posed on a scooter (1 pose) or a bicycle (8 poses of pedalling), helmets added in code (`tools/people/build_riders.py`) |
 | textures/grass_ground_512.jpg | [Grass Ground](https://polyhaven.com/a/grass_ground) by Poly Haven | CC0 | Resized to 512 px, grey |
 | asphalt_02_*.jpg | [Asphalt 02](https://polyhaven.com/a/asphalt_02) by Poly Haven | CC0 | Resized to 512 px |
 | tree_summer, tree_fall, tree_cherry | Original work | | `tools/trees/build_trees.py` |

@@ -3,12 +3,12 @@
 import * as THREE from 'three';
 import { rng } from './track.js';
 import * as M from './models.js';
-import { model, hasModel, protoWithLods, whenLoaded } from './assets.js';
+import { model, hasModel, protoWithLods, simplifyPart, whenLoaded } from './assets.js';
 import { bake, defineProto, defineAnimated, LITE } from './instancer.js';
 import { groundProtos } from './entities.js';
 import { towerMaterial } from './towers.js';
 import { bikeFlag, CRUISERS, SPORTS } from './bikers.js';
-import { walker, stander } from './people.js';
+import { walker, stander, ridersReady, pedaller, plainRider } from './people.js';
 import { openCar, ponyCar, heistTruck, barrel, diploma } from './gags.js';
 
 const small = [[1, 30], [0.3, Infinity]], mid = [[1, 45], [0.3, 110], [0.12, Infinity]];
@@ -24,6 +24,19 @@ function afterModels(names, make) {
 // anything baked by defineAnimated has to be one untextured surface: brand boxes are added as a rigid second proto
 function strip(o) { const kill = []; o.traverse((m) => { if (m.isMesh && (m.material.map || m.material.transparent)) kill.push(m); }); for (const m of kill) m.parent.remove(m); return o; }
 function wrap(child) { const g = new THREE.Group(); g.add(child); return g; }
+
+// a bicycle and the person pedalling it: two parts of one thing, because only the person moves
+function* onSaddle(name, bike, i, season, color) {
+  const parts = bake(bike), { part, anim } = yield* pedaller(i, season, color), plain = parts.filter((p) => !p.mat.map); yield; // the name on the bag can only be read from near
+  const far = bake(wrap(bike).add(plainRider(part.geo, color))).filter((p) => !p.mat.map).map((p) => simplifyPart(p, 0.15)); yield;
+  const p = defineProto(name, [{ dist: 26, parts: [...parts, part] }, { dist: 50, parts: [...plain.map((q) => simplifyPart(q, 0.3)), part] }, { dist: Infinity, parts: far }], { view: 300 }); p.anim = anim;
+}
+function* scooterWithRider(name, g) {
+  const who = g.userData.rider, parts = bake(g); yield;
+  const near = (k) => [...parts.map((p) => simplifyPart(p, k)), ...(who ? [who.paint({ ...who.part, geo: who.part.geo.clone() })] : [])];
+  const all = who ? bake(wrap(g).add(plainRider(who.part.geo, who.color))) : parts, far = (k) => all.map((p) => simplifyPart(p, k)).filter((p) => p.geo.index.count); yield;
+  defineProto(name, [{ dist: 14, parts: near(0.8) }, { dist: 28, parts: near(0.3) }, { dist: 70, parts: far(0.12) }, { dist: Infinity, parts: far(0.04) }], { view: Infinity });
+}
 
 export function* buildLibrary(list) { for (const f of list) { const steps = f(); if (steps?.next) yield* steps; yield; } }
 
@@ -56,18 +69,19 @@ export function libraryJobs() {
   }
   for (let i = 0; i < 4; i++) core.push(() => { stander('stand:' + i, i * 4 + 1, 'summer'); });
   // cyclists: pedalling riders
-  const ped = (name, make, list) => list.push(() => afterModels(['bicycle', 'bixi'], () => {
+  const ped = (name, make, list, i, season, color) => list.push(() => afterModels(['bicycle', 'bixi'], () => {
+    if (ridersReady()) return onSaddle(name, make(true), i, season, color);
     const c = strip(make()), g = wrap(c), [l0, l1] = c.userData.legs || [];
     return defineAnimated(name, g, (k) => { if (!l0) return; const ph = k * Math.PI * 2; l0.rotation.x = -0.9 - Math.sin(ph) * 0.38; l1.rotation.x = -0.9 + Math.sin(ph) * 0.38; l0.userData.shin.rotation.x = 1 + Math.cos(ph) * 0.38; l1.userData.shin.rotation.x = 1 - Math.cos(ph) * 0.38; }, 10, { view: 300 });
   }));
   const shirts = ['#e63946', '#3a86ff', '#ffbe0b'];
   for (const s of seasons) for (let i = 0; i < RIDERS; i++) {
-    ped(`cyc:${s}:${i}`, () => M.cyclist(shirts[i], '#2bb3a0', null, { season: s }), s === 'summer' ? core : later);
-    if (s === 'fall') ped(`bixi:${i}`, () => M.cyclist(shirts[i], '#c8102e', null, { season: s, bixi: true }), later);
+    ped(`cyc:${s}:${i}`, (bare) => M.cyclist(shirts[i], '#2bb3a0', null, { season: s, bare }), s === 'summer' ? core : later, i, s, shirts[i]);
+    if (s === 'fall') ped(`bixi:${i}`, (bare) => M.cyclist(shirts[i], '#c8102e', null, { season: s, bixi: true, bare }), later, i + 3, s, shirts[i]);
   }
-  for (const s of seasons) for (const b of FOOD) ped(`cour:${s}:${b}`, () => M.cyclist(M.BRANDS[b].bg, '#333', { name: M.BRANDS[b].name, color: M.BRANDS[b].bg }, { season: s }), s === 'summer' ? core : later);
+  for (const s of seasons) for (const b of FOOD) ped(`cour:${s}:${b}`, (bare) => M.cyclist(M.BRANDS[b].bg, '#333', { name: M.BRANDS[b].name, color: M.BRANDS[b].bg }, { season: s, bare }), s === 'summer' ? core : later, FOOD.indexOf(b) + 1, s, M.BRANDS[b].bg);
   for (const b of Object.keys(M.BRANDS)) { put(core, `dcar:${b}`, () => M.deliveryCar(b, 0), mid, { view: Infinity }); put(core, `topper:${b}`, () => M.roofSign(b), [[1, Infinity]], { shadow: false }); } // (the box car only stands in if the traffic model fails to load)
-  for (const b of FOOD) for (let i = 0; i < 3; i++) core.push(() => afterModels(['scooter'], function* () { protoWithLods(`moped:${b}:${i}`, M.moped(b, i), [[0.8, 14], [0.3, 32], [0.1, 70], [0.035, Infinity]], { view: Infinity }); }));
+  for (const b of FOOD) for (let i = 0; i < 3; i++) core.push(() => afterModels(['scooter'], () => scooterWithRider(`moped:${b}:${i}`, M.moped(b, i))));
   put(core, 'bikeflag', bikeFlag, [[1, Infinity]], { view: Infinity, shadow: false });
   for (let i = 0; i < CRUISERS; i++) core.push(() => afterModels(['cruiser'], function* () { protoWithLods(`biker:${i}`, M.biker(i), [[1, 10], [0.4, 24], [0.14, 55], [0.05, Infinity]], { view: Infinity }); }));
   for (let i = 0; i < SPORTS; i++) core.push(() => afterModels(['sportbike'], function* () { protoWithLods(`racer:${i}`, M.racer(i), [[1, 10], [0.4, 24], [0.14, 55], [0.05, Infinity]], { view: Infinity }); }));
