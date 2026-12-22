@@ -7,6 +7,7 @@ import { Flyovers, FLY_LEN, H as FLY_H } from './flyover.js';
 import { Police } from './police.js';
 import { Goose } from './gags.js';
 import { Bikers } from './bikers.js';
+import { HomeScreen } from './homescreen.js';
 import { SkyBanner } from './plane.js';
 import { Radio } from './radio.js';
 import { Truck } from './truck.js';
@@ -74,6 +75,7 @@ const fly = new Flyovers(scene, jobs);
 const police = new Police(scene);
 const audio = new Audio();
 const lb = new Leaderboard();
+const home = new HomeScreen(store);
 const schools = new SchoolBoard(lb, store), daily = new DailyBoard(lb, store), ghosts = new GhostBoard(lb), purse = new Purse(lb, schools, store);
 const rec = new Recorder(), ghost = new GhostTruck(scene), flags = new TowerFlags(scene), finale = new Finale(scene);
 const truck = new Truck();
@@ -242,7 +244,7 @@ function begin(race = NORMAL, rival = null) { G.race = race; G.rival = rival; st
 function startRace() {
   leaveRace(); clearSnapshot(); purse.start();
   audio.init();
-  if (isTouch && fsOK && !document.fullscreenElement) goFull(); // phones: full screen, locked sideways
+  if (fsOK) goFull(); // a race fills the screen; phones are also locked sideways
   setTimeout(resize, 400);
   resetRace();
   showScreen(null);
@@ -262,7 +264,7 @@ function resume() { if (G.state !== 'paused') return; G.state = G.prevState || '
 function leaveRace() { const r = purse.end(false, G.raceTime); if (r) purse.flush().catch((e) => console.warn('points', e)); }
 function toMenu() {
   leaveRace(); clearSnapshot();
-  G.race = NORMAL; G.rival = null; schools.watch(false); quietLoops(); G.state = 'menu'; showScreen('title');
+  G.race = NORMAL; G.rival = null; schools.watch(false); quietLoops(); G.state = 'menu'; showScreen('title'); leaveFull();
   $('hud').classList.add('hidden'); $('touch').classList.add('hidden'); $('countdown').classList.add('hidden');
   resetRace(); snapCamera();
 }
@@ -293,7 +295,7 @@ function endParty() { clearTimeout(G.endT); if (!G.finished || G.shown || G.stat
 for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => { if (G.finished && finale.t > 2) endParty(); });
 let lastRun = null;
 function showResults() {
-  G.state = 'results'; schools.watch(false);
+  G.state = 'results'; schools.watch(false); leaveFull();
   const sc = computeScore();
   lastRun = { score: sc.total, time: G.finishTime, place: G.place, knocks: G.knocks, combo: G.bestCombo, day: G.race.day, twist: G.race.twist, fly: [...G.flown], path: rec.usable ? rec.encode() : null, rival: G.rival, points: G.purse };
   $('resPlace').textContent = fmt(G.finishTime);
@@ -307,7 +309,7 @@ function showResults() {
   $('resTitle').textContent = lastRun.rival ? (lastRun.time < lastRun.rival.time ? `You beat ${lastRun.rival.name}!` : `${lastRun.rival.name} wins this one`) : lastRun.twist ? `${lastRun.twist.icon} ${lastRun.twist.name}` : 'You made it to Vancouver, eh!';
   $('dailyBox').textContent = ''; renderGhostBox();
   renderSaveBox();
-  showScreen('results');
+  showScreen('results'); home.ask(() => G.state === 'results' && !$('results').classList.contains('hidden'));
   $('touch').classList.add('hidden');
   if (lastRun.day && daily.done(lastRun.day)) lastRun.practice = true;
   saveRun();
@@ -516,17 +518,21 @@ for (const id of ['setBtn', 'setBtn2']) $(id).onclick = () => { refreshSettings?
 $('pauseBtn').onclick = pause;
 // ---------- Full screen + landscape ----------
 const fsOK = document.fullscreenEnabled || document.webkitFullscreenEnabled;
+const isFull = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
 function goFull() {
+  if (isFull()) return Promise.resolve();
   const el = document.documentElement;
   const req = el.requestFullscreen || el.webkitRequestFullscreen;
   if (!req) return Promise.resolve();
   return Promise.resolve(req.call(el, { navigationUI: 'hide' })).then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape')).catch(() => {});
 }
-function toggleFull() {
-  if (document.fullscreenElement || document.webkitFullscreenElement) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
-  else goFull();
+function leaveFull() { if (isFull()) Promise.resolve((document.exitFullscreen || document.webkitExitFullscreen).call(document)).catch(() => {}); }
+function toggleFull() { if (isFull()) leaveFull(); else goFull(); }
+// iPhone browsers have no full screen for a game: there the button shows how to get it from the home screen
+for (const id of ['fsBtn', 'fsBtn2']) {
+  const b = $(id); if (!fsOK && !home.canExplain) { b.style.display = 'none'; continue; }
+  b.onclick = (e) => { e.stopPropagation(); if (fsOK) toggleFull(); else { pause(); home.explain(); } };
 }
-for (const id of ['fsBtn', 'fsBtn2']) { const b = $(id); if (!fsOK) b.style.display = 'none'; else b.onclick = (e) => { e.stopPropagation(); toggleFull(); }; }
 addEventListener('keydown', (e) => { if (e.code === 'KeyF' && fsOK) toggleFull(); });
 $('resumeBtn').onclick = resume;
 $('restartBtn').onclick = startRace;
@@ -1117,4 +1123,4 @@ requestAnimationFrame(loop);
 boot().catch((e) => { console.error(e); $('loading').classList.add('error'); $('retryBtn').onclick = () => location.reload(); });
 
 // debugging / testing hook
-window.__ddd = { LIGHT, finale, simulate, endParty, lb, schools, purse, daily, ghosts, ghost, flags, rec, begin, dailyRace, saveRun, get lastRun() { return lastRun; }, skyBanner, radio, goose, bikers, audio, G, P, R, ents, world, fly, police, startRace, finishRace, Q, quality, camera, truck, sun, hemi, scene, renderer, jobs, prof, post, dyn, chase, draw, warmUp };
+window.__ddd = { LIGHT, finale, simulate, endParty, lb, schools, purse, daily, ghosts, ghost, flags, rec, begin, dailyRace, saveRun, get lastRun() { return lastRun; }, skyBanner, home, radio, goose, bikers, audio, G, P, R, ents, world, fly, police, startRace, finishRace, Q, quality, camera, truck, sun, hemi, scene, renderer, jobs, prof, post, dyn, chase, draw, warmUp };
