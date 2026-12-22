@@ -2,6 +2,7 @@
 // gabled brick wings and green copper roofs, the chapel with its spire, and the arcade between them. The road aims straight
 // at the tower, swings right across the lawns and goes through the arch of the arcade into the quadrangle behind.
 // Everything is placed around the point where the road passes the front: x to the right, y up, z back towards the driver.
+import { landMaterial } from './land.js';
 import * as THREE from 'three';
 import { LOYOLA, ROAD_HALF, frame, toWorld, rng } from './track.js';
 import { LITE } from './instancer.js';
@@ -159,7 +160,7 @@ export function* loyola() {
 
 // what the blocks of road through the campus add: lawns, autumn trees, conifers, fences, lamps, students
 export function loyolaBlock(w, c, s0, s1, r) {
-  const K = ROAD_HALF, g = c.g, lawn = w.getMat('loyLawn', () => new THREE.MeshLambertMaterial({ color: '#4f8a2f' })), stone = w.getMat('loyWalk', () => new THREE.MeshLambertMaterial({ color: '#b3aa9a' }));
+  const K = ROAD_HALF, g = c.g, lawn = w.getMat('loyLawn', () => landMaterial({ color: '#55663a', mown: true, leaves: true })), stone = w.getMat('loyWalk', () => new THREE.MeshLambertMaterial({ color: '#b3aa9a' }));
   g.add(w.ribbon(s0, s1, -K - 110, -K - 0.8, 0.06, lawn), w.ribbon(s0, s1, K + 0.8, K + 110, 0.06, lawn), w.ribbon(s0, s1, -K - 4.4, -K - 0.7, 0.13, stone), w.ribbon(s0, s1, K + 0.7, K + 4.4, 0.13, stone));
   // keep the lawn in front of the tower open, and stay out of the buildings
   const free = (x, z, m) => { if (z > 8 && Math.abs(x - TOWER) < 13 + m) return false; if (z < 12 + m && z > -34 - m && x > -84 - m && x < 54 + m) return false; if (z > -172 - m && z < -34 && Math.abs(x) > 24 - m && Math.abs(x) < 62 + m) return false; return z < 6 || Math.abs(x) > 18 + m || z > 70; };

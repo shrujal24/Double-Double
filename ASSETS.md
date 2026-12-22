@@ -8,7 +8,7 @@ blender -b --factory-startup -P tools/blender/build_assets.py -- assets/textures
 ```
 
 Preview a model: serve the repo (`python3 -m http.server`) and open
-`tools/preview/index.html?m=bldg_victorian`.
+`tools/preview/index.html?m=bench`.
 
 No paid services, subscriptions or paid APIs are used.
 
@@ -49,10 +49,6 @@ Sizes are listed by the build script when it runs (`EXPORTED name: tris, KB`).
 
 | Model | What | Approx. tris |
 |---|---|---|
-| bldg_victorian.glb | 3-storey red-brick corner shop, green storefront, awnings, window boxes, cornice | 5.2k |
-| bldg_condo.glb | 6-storey brick/stone condo, glass balconies, rooftop units | 4.4k |
-| bldg_modern.glb | 2-storey stone + glass commercial, wood fins, planters | 2.2k |
-| bldg_greystone.glb | Montréal greystone, mansard slate roof, dormers, outdoor stairs, vines | 3.9k |
 | bus_city.glb | 12 m low-floor city bus, LED destination sign | 1.7k |
 | bus_go.glb | GO-style highway coach, twin rear axles | 1.8k |
 | cn_tower.glb | CN Tower: Y-shaped shaft, main pod, SkyPod, antenna, podium | 3.3k |
@@ -75,10 +71,6 @@ Decal textures come from `tools/textures/make_props_textures.py` (Pillow, origin
 | bicycle | 102 KB | |
 | bike_rack | 15 KB | |
 | bixi | 117 KB | |
-| bldg_condo | 665 KB | |
-| bldg_greystone | 675 KB | |
-| bldg_modern | 367 KB | |
-| bldg_victorian | 633 KB | |
 | bollard | 19 KB | |
 | bush | 11 KB | |
 | chevron_sign | 33 KB | |
@@ -137,5 +129,8 @@ The ten songs in `assets/music/` are original, composed and synthesised for this
 | File | Made from | Licence | What was changed |
 |---|---|---|---|
 | street_toronto.glb | [Downtown City MegaKit](https://quaternius.com/packs/downtowncitymegakit.html) by Quaternius | CC0 | Pieces assembled into eight shop buildings with new signs and interiors, `tools/street/build_street.py` |
+| street_canada.glb | [Downtown City MegaKit](https://quaternius.com/packs/downtowncitymegakit.html) by Quaternius | CC0 | Pieces of the kit with our own walls, stairs, balconies, roofs and parody signs: eleven buildings for Montréal, Calgary and Vancouver (`tools/street/`) |
+| moose.glb | Our own work (`tools/animals/build_moose.py`) | ours | Soft shapes melted together, turned into a mesh |
+| textures/grass_ground_512.jpg | [Grass Ground](https://polyhaven.com/a/grass_ground) by Poly Haven | CC0 | Resized to 512 px, grey |
 | asphalt_02_*.jpg | [Asphalt 02](https://polyhaven.com/a/asphalt_02) by Poly Haven | CC0 | Resized to 512 px |
 | tree_summer, tree_fall, tree_cherry | Original work | | `tools/trees/build_trees.py` |

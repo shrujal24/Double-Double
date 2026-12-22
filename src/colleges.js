@@ -2,6 +2,7 @@
 // Sheridan: a tall block of dark brick with a glass stair and orange stairs inside, white halls beside it, and a glass
 // bridge for students over the road. Mohawk: the Joyce Centre with its two great wings of solar panels on slanting columns,
 // the glass library, and the long brick and concrete main building opposite. Every building faces +z, towards the road.
+import { landMaterial } from './land.js';
 import * as THREE from 'three';
 import { SHERIDAN, MOHAWK, ROAD_HALF, toWorld } from './track.js';
 import { rand, lamp, curtain, wallMat, wall, block } from './campus.js';
@@ -78,7 +79,7 @@ function* campus(name) {
 export const sheridan = () => campus('sheridan'), mohawk = () => campus('mohawk');
 const FOOT = { sheridan: [[124, 62, 46, 15], [149, 66, -44, 15]], mohawk: [[132, 57, 48, 15], [128, 44, -46, 15]] };
 export function collegeBlock(w, c, s0, s1, r) {
-  const K = ROAD_HALF, g = c.g, name = s0 < SHERIDAN.s1 ? 'sheridan' : 'mohawk', Z = PLACES[name][0], lawn = w.getMat('coLawn', () => new THREE.MeshLambertMaterial({ color: '#5a9a3a' })), walk = w.getMat('coWalk', () => new THREE.MeshLambertMaterial({ color: '#c6c1b6' }));
+  const K = ROAD_HALF, g = c.g, name = s0 < SHERIDAN.s1 ? 'sheridan' : 'mohawk', Z = PLACES[name][0], lawn = w.getMat('coLawn', () => landMaterial({ color: '#55663a', mown: true })), walk = w.getMat('coWalk', () => new THREE.MeshLambertMaterial({ color: '#c6c1b6' }));
   g.add(w.ribbon(s0, s1, -K - 110, -K - 0.8, 0.06, lawn), w.ribbon(s0, s1, K + 0.8, K + 110, 0.06, lawn), w.ribbon(s0, s1, -K - 4.6, -K - 0.7, 0.13, walk), w.ribbon(s0, s1, K + 0.7, K + 4.6, 0.13, walk));
   const inside = (s, d, m) => FOOT[name].some(([mid, half, far, near]) => Math.abs(s - Z.s0 - mid) < half + m && Math.sign(d) === Math.sign(far) && Math.abs(d) < Math.abs(far) + m && Math.abs(d) > near + 2 - m);
   for (let s = s0 + 5; s < s1; s += 12) for (const side of [-1, 1]) if (s - Z.s0 > 24 && r() < (inside(s, side * 20, 0) ? 0.35 : 0.85)) w.inst(c, 'tree_summer', s + r() * 3, side * (K + 6.6), r() * 6, 0.95 + r() * 0.4);

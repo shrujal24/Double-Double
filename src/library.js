@@ -41,7 +41,7 @@ export function libraryJobs() {
   core.push(() => defineProto('tower', [{ parts: [{ geo: new THREE.BoxGeometry(1, 1, 1).translate(0, 0, 0), mat: towerMaterial() }] }], { shadow: false }));
   put(core, 'mailbox', () => M.mailbox());
   [['#1c3f94', 'THE DAILY EH'], ['#c8102e', 'LA PRESSE-ISH'], ['#2a9d8f', 'METRO NEWS']].forEach(([c, l], i) => put(core, 'news:' + i, () => M.newsBox(c, l)));
-  const ads = { toronto: [['Timbits', 'Now in Maple!'], '#b4121b'], montreal: [['Poutine', 'Festival'], '#1a5fb4'], calgary: [['Stampede', 'July 2026'], '#7a4a21'], vancouver: [['Rain?', 'What rain?'], '#2a9d8f'] };
+  const ads = { toronto: [['Tim-bitz', 'Now in Maple!'], '#b4121b'], montreal: [['Poutine', 'Festival'], '#1a5fb4'], calgary: [['Stampede', 'July 2026'], '#7a4a21'], vancouver: [['Rain?', 'What rain?'], '#2a9d8f'] };
   for (const z in ads) put(z === 'toronto' ? core : later, 'shelter:' + z, () => M.busShelter(...ads[z]), mid);
   ['#c8102e', '#1a5fb4', '#2a9d8f'].forEach((c, i) => put(core, 'patio:' + i, () => M.patio(rng(5 + i), c), mid));
   for (const i of [0, 1]) put(core, 'fruit:' + i, () => M.fruitStand(rng(9 + i)), mid);
@@ -52,7 +52,7 @@ export function libraryJobs() {
   put(core, 'coffee', () => M.coffeeCup(), [[1, Infinity]]); put(core, 'timbits', () => M.timbits(), [[1, Infinity]]);
   put(core, 'leaf', () => M.mapleCoin(), [[1, Infinity]], { shadow: false });
   put(core, 'bolt', () => M.boostBolt(), [[1, Infinity]], { shadow: false });
-  put(later, 'hay', () => M.hayBale(), [[1, Infinity]]); put(later, 'couch', () => M.couch(), [[1, Infinity]]); put(later, 'moose', () => M.moose(), [[1, Infinity]]);
+  put(later, 'hay', () => M.hayBale(), [[1, Infinity]]); put(later, 'couch', () => M.couch(), [[1, Infinity]]);
   put(later, 'bus:ttc', () => M.bus('#da291c', 'TTC 97', false, 'TTC'), mid);
   for (const n of [['balpost', () => { const g = new THREE.Group(); M.box(g, 0.7, 1.25, 0.7, '#d6ccb4', 0, 0.62, 0); M.box(g, 0.85, 0.14, 0.85, '#d6ccb4', 0, 1.3, 0); M.box(g, 0.12, 0.08, 6, '#1c1f22', 0, 1.05, 3); M.box(g, 0.12, 0.06, 6, '#1c1f22', 0, 0.3, 3); for (let k = 1; k < 10; k++) M.box(g, 0.04, 0.8, 0.04, '#1c1f22', 0, 0.68, k * 0.6); return g; }]]) put(later, n[0], n[1], [[1, 60], [0.5, Infinity]]);
   put(later, 'flowerbed', () => { const g = new THREE.Group(), r = rng(3); for (let k = 0; k < 7; k++) { const x = (r() - 0.5) * 5, z = (r() - 0.5) * 2; M.sph(g, 0.55 + r() * 0.3, ['#3f7f35', '#4c8f3e'][k % 2], x, 0.35, z, { ry: 0.45 }); for (let f = 0; f < 6; f++) M.sph(g, 0.13, ['#ffffff', '#f6f1ff', '#e63946', '#ff8fab', '#ffd23f'][(r() * 5) | 0], x + (r() - 0.5) * 1.1, 0.75 + r() * 0.2, z + (r() - 0.5) * 0.9, { ico: true }); } return g; }, small);

@@ -4,9 +4,9 @@
 import * as THREE from 'three';
 import { LITE } from './instancer.js';
 
-const CELL = LITE ? 128 : 256, PER_ROW = 3, ROWS = 4, GAP = 3; // one building: two cells for its front, one for its side, two high
+const CELL = LITE ? 128 : 256, PER_ROW = 3, ROWS = 7, GAP = 3; // one building: two cells for its front, one for its side, two high
 const W = CELL * 3 * PER_ROW, H = CELL * 2 * ROWS;
-let target = null, material = null, used = 0;
+let target = null, photo = null, material = null, used = 0;
 const mats = new Map(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), scene = new THREE.Scene();
 
 // colours only, darker the further a part lies behind the front; stored as square roots, which keeps the dark tones smooth
@@ -42,8 +42,13 @@ function paint(m) {
   mats.set(m, p); return p;
 }
 
+// a picture is taken with smooth edges on a small sheet, then copied to its place on the big one
+const copy = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: { from: { value: null } }, depthTest: false, depthWrite: false, vertexShader: 'varying vec2 u; void main(){ u = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: 'varying vec2 u; uniform sampler2D from; void main(){ gl_FragColor = texture2D(from, u); }' }));
+copy.frustumCulled = false; const plate = new THREE.Scene(); plate.add(copy);
+
 function setup() {
-  target = new THREE.WebGLRenderTarget(W, H, { samples: 4, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter }); target.texture.anisotropy = 8;
+  photo = new THREE.WebGLRenderTarget(CELL * 2, CELL * 2, { samples: 4, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); copy.material.uniforms.from.value = photo.texture;
+  target = new THREE.WebGLRenderTarget(W, H, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter }); target.texture.anisotropy = 8;
   material = new THREE.MeshStandardMaterial({ map: target.texture, roughness: 0.8, envMapIntensity: 0.7, alphaTest: 0.5, name: 'facade' });
   material.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', 'vec4 shot = texture2D(map, vMapUv); diffuseColor.rgb *= shot.rgb * shot.rgb / max(0.5, shot.a * shot.a); diffuseColor.a *= shot.a;'); };
   material.customProgramCacheKey = () => 'facade';
@@ -72,8 +77,8 @@ export function facade(renderer, parts, box) {
   const shoot = (x, w, half, from, dir, back) => {
     cam.left = -half; cam.right = half; cam.bottom = 0; cam.top = h; cam.near = 0; cam.far = 400; cam.updateProjectionMatrix(); cam.position.copy(from); cam.lookAt(from.x - dir.x, 0, from.z - dir.z); cam.updateMatrixWorld();
     for (const m of meshes) { m.material.uniforms.deep.value.set(dir.x, 0, dir.z, back); m.material.uniformsNeedUpdate = true; }
-    target.viewport.set(x + GAP, y0 + GAP, w - GAP * 2, CELL * 2 - GAP * 2); target.scissor.copy(target.viewport); target.scissorTest = true;
-    renderer.setRenderTarget(target); renderer.clear(); renderer.render(scene, cam);
+    photo.viewport.set(GAP, GAP, w - GAP * 2, CELL * 2 - GAP * 2); renderer.setRenderTarget(photo); renderer.clear(); renderer.render(scene, cam);
+    target.viewport.set(x, y0, CELL * 2, CELL * 2); target.scissor.set(x, y0, w, CELL * 2); target.scissorTest = true; renderer.setRenderTarget(target); renderer.render(plate, cam);
   };
   renderer.autoClear = false; renderer.setClearColor(0x000000, 0);
   const cx = (min.x + max.x) / 2, cz = (min.z + wall) / 2, hw = (max.x - min.x) / 2, hd = (wall - min.z) / 2;

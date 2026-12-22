@@ -1,6 +1,6 @@
 """Builds the Toronto street buildings from Quaternius' Downtown City MegaKit (CC0) plus our own shops.
 
-  python3 -I build_street.py <kit glTF folder> <sign_atlas.json> <out.glb>
+  python3 -I build_street.py <kit glTF folder> <sign_atlas.json> <out.gltf> <toronto|canada>
 
 Each building is one named node made of a handful of materials shared by the whole street:
   brick, trim, metal   the kit's tiling pictures, tinted through vertex colours
@@ -13,7 +13,7 @@ Fronts face +Z at z = 0, x runs along the pavement, metres everywhere.
 import json, math, os, random, struct, sys
 import numpy as np
 
-KIT, ATLAS, OUT = sys.argv[1:4]
+KIT, ATLAS, OUT, SET = sys.argv[1:5]
 SIGNS = json.load(open(ATLAS))
 CT = {5120: np.int8, 5121: np.uint8, 5122: np.int16, 5123: np.uint16, 5125: np.uint32, 5126: np.float32}
 NC = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4}
@@ -449,8 +449,266 @@ def basket(seed=9):
     return m
 
 
+# ---------- Montréal, Calgary and Vancouver ----------
+def win(m, x0, x1, y0, y1, z, frame, bars=1, sill=None):
+    """A window or glass door in a flat wall: frame, glass, glazing bars."""
+    m.quad('window', (x0, y0, z + 0.02), (x1, y0, z + 0.02), (x1, y1, z + 0.02), (x0, y1, z + 0.02), '#ffffff'); t = 0.07
+    for a, b, c, d in ((x0 - t, x1 + t, y0 - t, y0), (x0 - t, x1 + t, y1, y1 + t), (x0 - t, x0, y0, y1), (x1, x1 + t, y0, y1)):
+        m.box('plain', a, b, c, d, z, z + 0.1, frame, 'b')
+    for k in range(1, bars + 1):
+        c = x0 + (x1 - x0) * k / (bars + 1); m.box('plain', c - 0.025, c + 0.025, y0, y1, z, z + 0.06, frame, 'btd')
+    m.box('plain', x0, x1, y0 + (y1 - y0) * 0.62 - 0.02, y0 + (y1 - y0) * 0.62 + 0.02, z, z + 0.06, frame, 'blr')
+    if sill:
+        m.box('plain', x0 - 0.16, x1 + 0.16, y0 - 0.2, y0 - t, z - 0.02, z + 0.2, sill, 'b'); m.box('plain', x0 - 0.16, x1 + 0.16, y1 + t, y1 + 0.32, z - 0.02, z + 0.08, sill, 'b')
+
+
+def door(m, x, y, z, col, frame='#e9e4d8'):
+    m.box('plain', x - 0.6, x + 0.6, y, y + 2.75, z, z + 0.08, frame, 'bd'); m.box('plain', x - 0.47, x + 0.47, y, y + 2.12, z, z + 0.12, col, 'bd')
+    m.quad('window', (x - 0.3, y + 1.0, z + 0.13), (x + 0.3, y + 1.0, z + 0.13), (x + 0.3, y + 1.9, z + 0.13), (x - 0.3, y + 1.9, z + 0.13), '#ffffff')
+    m.quad('window', (x - 0.47, y + 2.22, z + 0.09), (x + 0.47, y + 2.22, z + 0.09), (x + 0.47, y + 2.6, z + 0.09), (x - 0.47, y + 2.6, z + 0.09), '#ffffff')
+
+
+def rail(m, x0, x1, y, z, col, h=1.0):
+    """Wrought iron: a top rail, a foot rail and bars, seen from the front."""
+    m.box('plain', x0, x1, y + h - 0.045, y + h, z - 0.03, z + 0.03, col); m.box('plain', x0, x1, y + 0.1, y + 0.13, z - 0.015, z + 0.015, col, 'b')
+    n = max(2, round((x1 - x0) / 0.2))
+    for q in range(n + 1):
+        x = x0 + (x1 - x0) * q / n; m.box('plain', x - 0.011, x + 0.011, y, y + h, z - 0.011, z + 0.011, col, 'btd')
+
+
+def balcony(m, x0, x1, y, col, deep=1.25, floor='#8b7b68'):
+    m.box('plain', x0, x1, y - 0.14, y, 0, deep, floor); rail(m, x0, x1, y, deep - 0.05, col)
+    for x in (x0, x1):
+        m.box('plain', x - 0.02, x + 0.02, y + 0.96, y + 1.0, 0, deep, col); m.box('plain', x - 0.02, x + 0.02, y + 0.5, y + 0.53, 0, deep, col)
+        m.quad('plain', (x - 0.02, y - 0.14, 0.05), (x + 0.02, y - 0.14, 0.05), (x + 0.02, y - 0.14, deep), (x - 0.02, y - 0.14, deep), col)
+        P = [(x, y - 0.14, 0.02), (x, y - 0.75, 0.02), (x, y - 0.14, deep * 0.7)]; m.add('plain', P + P, [(1, 0, 0)] * 3 + [(-1, 0, 0)] * 3, None, lin(col), [0, 1, 2, 3, 5, 4])
+
+
+def stairs(m, x0, x1, y0, y1, z0, z1, col, tread='#7d6d5c'):
+    """The outside staircase of a Montréal triplex: from the pavement at x0 up to the balcony at x1."""
+    n = 15
+    for q in range(n):
+        t0, t1 = q / n, (q + 1) / n; a, b = sorted((x0 + (x1 - x0) * t0, x0 + (x1 - x0) * t1)); y = y0 + (y1 - y0) * t1; m.box('plain', a - 0.03, b + 0.03, y - 0.05, y, z0, z1, tread)
+    for z in (z0, z1):
+        P = [(x0, y0 - 0.12, z), (x1, y1 - 0.28, z), (x1, y1 + 0.02, z), (x0, y0 + 0.2, z)]
+        for s in (1, -1):
+            m.add('plain', [(p[0], p[1], p[2] + s * 0.012) for p in P], [(0, 0, s)] * 4, None, lin(col), [0, 1, 2, 0, 2, 3] if (s > 0) == (x1 > x0) else [0, 2, 1, 0, 3, 2])
+        P = [(x0, y0 + 0.95, z), (x1, y1 + 0.95, z), (x1, y1 + 1.0, z), (x0, y0 + 1.0, z)]
+        for s in (1, -1):
+            m.add('plain', [(p[0], p[1], p[2] + s * 0.02) for p in P], [(0, 0, s)] * 4, None, lin(col), [0, 1, 2, 0, 2, 3] if (s > 0) == (x1 > x0) else [0, 2, 1, 0, 3, 2])
+        for q in range(n + 1):
+            t = q / n; x = x0 + (x1 - x0) * t; y = y0 + (y1 - y0) * t; m.box('plain', x - 0.011, x + 0.011, y, y + 0.96, z - 0.011, z + 0.011, col, 'td')
+
+
+def gable(m, x, w, y, h, z, col, edge=None):
+    P = [(x - w / 2, y, z), (x + w / 2, y, z), (x, y + h, z)]; m.add('plain', P, [(0, 0, 1)] * 3, None, lin(col), [0, 1, 2])
+    if edge:
+        for s in (-1, 1):
+            a, b = (x + s * w / 2, y), (x, y + h); q = [(a[0], a[1], z + 0.14), (b[0], b[1], z + 0.14), (b[0], b[1] + 0.13, z + 0.14), (a[0] + s * 0.12, a[1], z + 0.14)]; m.quad('plain', *(q if s < 0 else [q[0], q[3], q[2], q[1]]), edge)
+
+
+def snow(m, x0, x1, y, z0, z1, h=0.16):
+    m.box('plain', x0, x1, y, y + h * 0.6, z0, z1, '#eef4fa', 'bd'); m.box('plain', x0 + 0.05, x1 - 0.05, y + h * 0.6, y + h, z0, z1 - 0.06, '#f8fbff', 'bd')
+
+
+def stonewall(m, W, y0, y1, tint, course=0.42):
+    """Cut stone in courses, each block a slightly different tone."""
+    r = m.rnd; base = lin(tint); y = y0; k = 0
+    while y < y1 - 0.02:
+        h = min(course, y1 - y); x = -W / 2 - (0.45 if k % 2 else 0)
+        while x < W / 2 - 0.01:
+            b = min(W / 2, x + 0.8 + r.random() * 0.35); a = max(-W / 2, x); m.quad('plain', (a, y, 0), (b, y, 0), (b, y + h - 0.018, 0), (a, y + h - 0.018, 0), base * (0.84 + r.random() * 0.26)); x = b
+        m.quad('plain', (-W / 2, y + h - 0.018, 0), (W / 2, y + h - 0.018, 0), (W / 2, y + h, 0), (-W / 2, y + h, 0), base * 0.5); y += h; k += 1
+
+
+def triplex(seed, stone, trim, iron, doors, crown, flip=1):
+    m = Mesh(seed); W = 8; F = 3.35; y = 0.75; T = {'brick': '#c08a76', 'trim': trim, 'metal': crown}
+    if stone:
+        stonewall(m, W, 0, y + 3 * F, stone)
+    else:
+        for f in range(4):
+            row(m, 'Brick_Plain_3', W, 2, f * 2.75, T, 2.75 / 3)
+    for f in range(3):
+        b = y + f * F
+        for x in (-2.9, 0.1) if f else (-2.9, -0.9):
+            win(m, flip * x - 0.62, flip * x + 0.62, b + 0.62, b + 2.65, 0.0, '#f3efe6', 1, trim)
+        door(m, flip * 2.1, b, 0.0, doors[f % len(doors)]); door(m, flip * 3.3, b, 0.0, doors[(f + 1) % len(doors)]) if f < 2 else win(m, flip * 3.2 - 0.4, flip * 3.2 + 0.4, b + 0.62, b + 2.65, 0, '#f3efe6', 0, trim)
+    for k in range(4):
+        m.box('plain', *sorted((flip * 1.3, flip * 3.9)), 0, y - k * 0.18, 0, 0.35 + k * 0.28, '#9b958b', 'b')
+    a, b = sorted((flip * -0.9, flip * 3.95)); balcony(m, a, b, y + F, iron); a, b = sorted((flip * -0.4, flip * 3.95)); balcony(m, a, b, y + 2 * F, iron)
+    stairs(m, flip * -3.85, flip * -0.9, 0.1, y + F, 0.35, 1.2, iron)
+    top = y + 3 * F; row(m, 'Cornice_Metal_Center', W, 2, top, T, 0.8); m.box('plain', -1.5, 1.5, top + 0.7, top + 1.25, -0.2, 0.22, crown, 'b'); gable(m, 0, 3.0, top + 1.25, 0.7, 0.2, crown, trim)
+    shell(m, W, top + 0.6, tint={'brick': '#b58270'}); return m
+
+
+def mansard(seed, a, b, slate, copper, stone):
+    m = Mesh(seed); W = 12; g = 4.0
+    shop(m, -5.7, -0.3, *a[:3], awning=a[3], stripes=a[4]); shop(m, 0.3, 5.7, *b[:3], awning=b[3], stripes=b[4])
+    for x in (-5.85, 0, 5.85):
+        pier(m, x, 0.5, stone, mat='metal')
+    stonewall(m, W, g - 0.05, g + 3.7, stone)
+    for x in (-4.5, -1.5, 1.5, 4.5):
+        win(m, x - 0.65, x + 0.65, g + 0.75, g + 2.9, 0, '#26322f', 1, '#efe7d6'); flowers(m, x, g + 0.62, 1.2)
+    row(m, 'Cornice_Trim_Center', W, 2, g + 3.6, {'trim': stone}, 0.6); y0, y1 = g + 4.2, g + 8.0
+    for c, (ya, yb) in enumerate(((y0, y0 + 3.3), (y0 + 3.3, y1))):  # steep slate, then the flat top
+        za, zb = (0.05, -0.95) if c == 0 else (-0.95, -3.2); n = 11 if c == 0 else 2
+        for q in range(n):
+            t0, t1 = q / n, (q + 1) / n; m.quad('plain', (-W / 2, ya + (yb - ya) * t0, za + (zb - za) * t0), (W / 2, ya + (yb - ya) * t0, za + (zb - za) * t0), (W / 2, ya + (yb - ya) * t1, za + (zb - za) * t1 + 0.03), (-W / 2, ya + (yb - ya) * t1, za + (zb - za) * t1 + 0.03), lin(slate) * (0.8 + 0.4 * m.rnd.random()))
+    m.box('plain', -W / 2, W / 2, y0 + 3.22, y0 + 3.4, -1.0, -0.8, copper, 'b')
+    for x in (-3.9, 0, 3.9):  # dormers
+        m.box('plain', x - 0.95, x + 0.95, y0 + 0.1, y0 + 2.4, -1.2, 0.12, '#efe7d6', 'bd'); win(m, x - 0.6, x + 0.6, y0 + 0.45, y0 + 2.1, 0.12, '#26322f', 1); gable(m, x, 2.3, y0 + 2.4, 0.85, 0.16, '#efe7d6', copper)
+        for s in (-1, 1):
+            q = [(x + s * 1.2, y0 + 2.38, 0.3), (x + s * 1.2, y0 + 2.38, -1.6), (x, y0 + 3.3, -1.6), (x, y0 + 3.3, 0.3)]; m.quad('plain', *(q if s > 0 else q[::-1]), copper)
+    shell(m, W, y1 - 0.6, tint={'brick': '#a8887a'}); return m
+
+
+def greystone(seed=23):
+    m = Mesh(seed); W = 14; T = {'brick': '#b9aca4', 'trim': '#c9c6bf', 'trimdark': '#3f4a4d', 'metal': '#3c4346'}; g = 4.0
+    shop(m, -6.7, -0.35, 'clothes', 4, '#1b2430'); shop(m, 0.35, 6.7, 'cafe', 5, '#3b1420', awning='#8a1626', stripes='#f2e8d8')
+    for x in (-6.85, 0, 6.85):
+        pier(m, x, 0.6, '#c4c0b7')
+    row(m, 'Cornice_Trim_Center', W, 2, g - 0.05, T, 0.6)
+    for f in range(5):
+        row(m, 'Trim_Window', W, 2, g + 0.55 + f * 3.2, T, 3.2 / 3)
+    top = g + 0.55 + 16; cornice(m, 'Cornice_Trim_Center', W, top, T, 1.3); m.box('plain', -2.6, 2.6, top + 1.0, top + 2.0, -0.6, 0.1, '#bdb9b0', 'b'); gable(m, 0, 5.4, top + 2.0, 1.3, 0.12, '#c9c6bf', '#5d9c86'); shell(m, W, top + 0.9, tint=T); return m
+
+
+def sandstone(seed=31):
+    m = Mesh(seed); W = 14; g = 4.0; S = '#d3a970'
+    shop(m, -6.7, -0.35, 'clothes', 7, '#4a2a18'); shop(m, 0.35, 6.7, 'cafe', 8, '#3a2417', awning='#8e2f1c')
+    for x in (-6.85, 0, 6.85):
+        pier(m, x, 0.62, S, mat='metal')
+    stonewall(m, W, g - 0.05, g + 10.2, S, 0.5)
+    for f in range(3):
+        for k in range(6):
+            x = -5.75 + k * 2.3; y = g + 0.8 + f * 3.3; win(m, x - 0.6, x + 0.6, y, y + 2.0, 0, '#3b2a20', 1, '#e8c995')
+            if f == 2:
+                P = [(x + math.cos(t) * r0, y + 2.05 + math.sin(t) * r0 * 0.8, 0.09) for t in np.linspace(0, math.pi, 9) for r0 in (0.68, 0.98)]; I = []
+                for q in range(8):
+                    a = q * 2; I += [a, a + 1, a + 3, a, a + 3, a + 2]
+                m.add('plain', P, [(0, 0, 1)] * len(P), None, lin('#e8c995'), I)
+    for x in (-6.9, -2.3, 2.3, 6.9):
+        m.box('plain', max(-W / 2, x - 0.28), min(W / 2, x + 0.28), g + 0.4, g + 10.1, 0, 0.16, '#c89c62', 'b')
+    top = g + 10.2; T = {'trim': '#e0b87f', 'brick': '#c8a48a'}; cornice(m, 'Cornice_Trim_Center', W, top, T, 1.1); snow(m, -W / 2, W / 2, top + 0.95, -0.9, 0.42, 0.28); snow(m, -6.7, 6.7, g - 0.0, 0.0, 0.2, 0.14); shell(m, W, top + 0.8, tint=T, roof='#eef3f8'); return m
+
+
+def western(seed=32):
+    """A false-front store from the ranching days, boardwalk and all."""
+    m = Mesh(seed); W = 12; g = 4.0; r = m.rnd
+    shop(m, -5.6, 5.6, 'clothes', 6, '#5a2c17', lanterns=False)
+    for x in (-5.8, 5.8):
+        pier(m, x, 0.4, '#6b3a20', mat='metal')
+    y = g - 0.05
+    while y < 10.6:  # clapboard
+        c = lin('#a65a34') * (0.8 + r.random() * 0.3); m.quad('plain', (-W / 2, y, 0.05), (W / 2, y, 0.05), (W / 2, y + 0.24, 0.0), (-W / 2, y + 0.24, 0.0), c); m.quad('plain', (-W / 2, y + 0.24, 0), (W / 2, y + 0.24, 0), (W / 2, y + 0.25, 0.05), (-W / 2, y + 0.25, 0.05), c * 0.4); y += 0.25
+    for x in (-4.2, -1.4, 1.4, 4.2):
+        win(m, x - 0.6, x + 0.6, g + 1.4, g + 3.5, 0.05, '#f1e6cf', 1, '#f1e6cf')
+    m.box('plain', -4.6, 4.6, 8.35, 9.75, 0.06, 0.14, '#3a1f12', 'b'); m.sign(6, -4.5, 4.5, 8.5, 9.6, 0.15)
+    for x0, x1, t in ((-6, -3.4, 10.7), (-3.4, 3.4, 11.7), (3.4, 6, 10.7)):
+        m.box('plain', x0, x1, 10.5, t, -0.25, 0.06, '#a65a34', 'b'); m.box('plain', x0 - 0.08, x1 + 0.08, t, t + 0.2, -0.3, 0.3, '#f1e6cf', 'b'); snow(m, x0 - 0.08, x1 + 0.08, t + 0.2, -0.3, 0.3, 0.2)
+    m.quad('plain', (-6, g + 0.1, 2.3), (6, g + 0.1, 2.3), (6, g + 0.75, 0.06), (-6, g + 0.75, 0.06), '#f3f8fd'); m.box('plain', -6, 6, g - 0.1, g + 0.1, 2.15, 2.3, '#f1e6cf'); m.quad('plain', (6, g, 2.2), (-6, g, 2.2), (-6, g + 0.6, 0.06), (6, g + 0.6, 0.06), '#4a2a18')
+    for x in (-5.8, -2.9, 0, 2.9, 5.8):
+        m.box('plain', x - 0.09, x + 0.09, 0, g - 0.1, 2.1, 2.27, '#7a4425', 'td')
+        for s in (-1, 1):
+            if abs(x + s * 0.7) < 6:
+                q = [(x, g - 0.85, 2.2), (x + s * 0.12, g - 0.85, 2.2), (x + s * 0.75, g - 0.1, 2.2), (x + s * 0.6, g - 0.1, 2.2)]; m.quad('plain', *(q if s > 0 else q[::-1]), '#7a4425')
+    rail(m, -5.8, -1.2, 0.1, 2.19, '#7a4425', 0.95); rail(m, 1.2, 5.8, 0.1, 2.19, '#7a4425', 0.95); shell(m, W, 10.5, tint={'brick': '#9a6a55'}, roof='#eef3f8'); return m
+
+
+def slab(seed, floors, glass, panel, band, plants, white, signs, W=18):
+    """A newer block of flats: floor bands, tall glass, coloured panels, balconies that stand apart."""
+    m = Mesh(seed); g = 4.4; r = m.rnd; T = {'metal': glass, 'trim': band}; n = 3
+    for k in range(n):
+        shop(m, -W / 2 + 0.25 + k * W / n, -W / 2 - 0.25 + (k + 1) * W / n, signs[k][0], signs[k][1], '#181c1f', lanterns=False)
+    for k in range(n + 1):
+        pier(m, max(-W / 2 + 0.2, min(W / 2 - 0.2, -W / 2 + k * W / n)), 0.42, band, mat='metal')
+    m.box('plain', -W / 2, W / 2, g - 0.5, g + 0.1, -0.4, 0.3, band); m.box('rail', -W / 2 + 0.3, W / 2 - 0.3, g - 0.62, g - 0.56, 0.3, 2.1, '#a9c2c8'); m.box('plain', -W / 2 + 0.3, W / 2 - 0.3, g - 0.66, g - 0.54, 2.05, 2.15, '#33393c')
+    if white:
+        snow(m, -W / 2 + 0.3, W / 2 - 0.3, g - 0.56, 0.3, 2.1)
+    for f in range(floors):
+        y = g + 0.1 + f * 3.15
+        for k in range(int(W / 2)):
+            x = -W / 2 + 1 + k * 2
+            if (k * 5 + f * 2 + seed) % 7 < 2:
+                m.quad('plain', (x - 1, y, 0.02), (x + 1, y, 0.02), (x + 1, y + 3.15, 0.02), (x - 1, y + 3.15, 0.02), lin(panel) * (0.85 + r.random() * 0.3)); win(m, x - 0.45, x + 0.45, y + 0.8, y + 2.5, 0.03, '#23282b', 0)
+            else:
+                m.kit('Metal_FullWindow', x, y, 0, sy=1.05, tint=T)
+        m.box('plain', -W / 2, W / 2, y - 0.14, y + 0.1, -0.3, 0.12, band, 'b')
+        for k, bx in enumerate((-W / 3, 0, W / 3)):
+            if (f + k * 2 + seed) % 4 == 0 and floors > 5:
+                continue
+            m.box('plain', bx - 1.9, bx + 1.9, y - 0.16, y + 0.08, 0, 1.5, band); m.box('rail', bx - 1.88, bx + 1.88, y + 0.14, y + 1.08, 1.43, 1.46, '#a9c2c8'); m.box('plain', bx - 1.9, bx + 1.9, y + 1.08, y + 1.13, 1.41, 1.48, '#33393c')
+            for sx in (-1.89, 1.89):
+                m.box('rail', bx + sx - 0.012, bx + sx + 0.012, y + 0.14, y + 1.08, 0.1, 1.44, '#a9c2c8')
+            if white:
+                snow(m, bx - 1.9, bx + 1.9, y + 1.13, 1.38, 1.5, 0.08)
+            elif r.random() < plants:
+                for q in range(3):
+                    m.ball('plain', bx - 1.3 + q * 1.2 + r.random() * 0.3, y + 0.5 + r.random() * 0.3, 1.05, 0.28 + r.random() * 0.14, r.choice(['#4c8a3a', '#3f7a2e', '#6a9a48']), 6, 1.25)
+    top = g + 0.1 + floors * 3.15; m.box('plain', -W / 2, W / 2, top, top + 1.0, -0.4, 0.16, band)
+    if white:
+        snow(m, -W / 2, W / 2, top + 1.0, -0.5, 0.18, 0.24)
+    elif plants:
+        for q in range(9):
+            m.ball('plain', -W / 2 + 1 + q * 2 + r.random(), top + 1.25, -0.5, 0.55 + r.random() * 0.3, r.choice(['#4c8a3a', '#3f7a2e']), 6, 0.9)
+    for x in (-W / 2 + 0.01, W / 2 - 0.01):
+        s = 1 if x > 0 else -1; q = [(x, 0, 0), (x, 0, -13), (x, top + 1, -13), (x, top + 1, 0)]; m.quad('plain', *(q if s > 0 else q[::-1]), lin(band) * 0.8)
+        for f in range(floors):
+            y = g + 0.95 + f * 3.15
+            for z in (-2.6, -6.5, -10.4):
+                w = [(x + s * 0.02, y, z + 1.1), (x + s * 0.02, y, z - 1.1), (x + s * 0.02, y + 1.8, z - 1.1), (x + s * 0.02, y + 1.8, z + 1.1)]; m.quad('window', *(w if s > 0 else w[::-1]), '#ffffff')
+    m.quad('plain', (-W / 2, top + 0.9, 0), (W / 2, top + 0.9, 0), (W / 2, top + 0.9, -13), (-W / 2, top + 0.9, -13), '#eef3f8' if white else '#6d7a5c' if plants else '#77787a'); return m
+
+
+def gastown(seed=41):
+    m = Mesh(seed); W = 16; T = {'brick': '#d58a70', 'trim': '#d8c7a4', 'trimdark': '#23463c', 'metal': '#1f4438'}; g = 4.0
+    shop(m, -7.7, -0.3, 'cafe', 12, '#1f4438', awning='#1f4438', stripes='#ede3cc'); shop(m, 0.3, 7.7, 'grocer', 13, '#1f4438')
+    for x in (-7.85, 0, 7.85):
+        pier(m, x, 0.55, '#c9b68f')
+    row(m, 'Cornice_Metal_Center', W, 2, g - 0.05, T, 0.5)
+    for f in range(3):
+        row(m, 'Brick_Window_CurvedDouble' if f != 1 else 'Brick_Inset_Window_Curved', W, 4, g + 0.45 + f * 3.4, T, 3.4 / 3)
+    for x in (-6, -2, 2, 6):
+        flowers(m, x, g + 0.6, 1.9)
+    top = g + 0.45 + 10.2; cornice(m, 'Cornice_Metal_Center', W, top, T, 1.3); shell(m, W, top + 0.8, tint=T); return m
+
+
+def cedar(seed=42):
+    """West Coast wood: cedar slats, big panes, a glass roof over the pavement for the rain."""
+    m = Mesh(seed); W = 12; g = 4.2; r = m.rnd; T = {'metal': '#2a3033'}
+    shop(m, -5.7, -0.3, 'cafe', 14, '#1c2224', lanterns=False); shop(m, 0.3, 5.7, 'books', 15, '#1c2224', lanterns=False)
+    for x in (-5.85, 0, 5.85):
+        pier(m, x, 0.4, '#8b8f8e', mat='metal')
+    m.box('rail', -5.9, 5.9, g - 0.2, g - 0.14, 0.1, 2.3, '#a9c2c8')
+    for x in (-5.8, -1.9, 1.9, 5.8):
+        m.box('plain', x - 0.05, x + 0.05, g - 0.36, g - 0.2, 0, 2.35, '#8a5630')
+    for f in range(4):
+        y = g + 0.1 + f * 3.3; m.box('plain', -W / 2, W / 2, y - 0.12, y + 0.12, -0.3, 0.1, '#4a4f50', 'b')
+        for k in range(6):
+            x = -5 + k * 2
+            if (k + f) % 3 == 0:
+                for q in range(9):
+                    a = x - 1 + q * 2 / 9; m.box('plain', a + 0.02, a + 0.2, y + 0.12, y + 3.18, 0.0, 0.09, lin('#b5713d') * (0.75 + r.random() * 0.4), 'btd')
+                m.quad('plain', (x - 1, y, 0), (x + 1, y, 0), (x + 1, y + 3.3, 0), (x - 1, y + 3.3, 0), '#2c1a0e')
+            else:
+                m.kit('Metal_FullWindow', x, y, 0, sy=1.1, tint=T)
+    top = g + 13.3; m.box('plain', -W / 2 - 0.25, W / 2 + 0.25, top, top + 0.3, -1.5, 0.9, '#8a5630')
+    for q in range(6):
+        m.ball('plain', -5 + q * 2 + r.random() * 0.5, top + 0.55, -0.6, 0.5 + r.random() * 0.2, r.choice(['#4c8a3a', '#3f7a2e', '#6a9a48']), 6, 0.8)
+    shell(m, W, top, tint={'brick': '#8e8a86'}, roof='#6d7a5c'); return m
+
+
 USED = {f[:-5] for f in os.listdir(KIT) if f.endswith('.gltf')}
-LIST = [('st_victorian', victorian()), ('st_narrow', narrow()), ('st_warehouse', warehouse()), ('st_loft', loft()), ('st_stone', stone()), ('st_quoins', quoins()), ('st_condo', condo()), ('st_corner', corner()), ('st_basket', basket())]
+if SET == 'toronto':
+    LIST = [('st_victorian', victorian()), ('st_narrow', narrow()), ('st_warehouse', warehouse()), ('st_loft', loft()), ('st_stone', stone()), ('st_quoins', quoins()), ('st_condo', condo()), ('st_corner', corner()), ('st_basket', basket())]
+else:
+    LIST = [
+        ('st_plex', triplex(21, '#b4b0a8', '#e3ddd0', '#1c1f22', ['#8c1f2a', '#1f4a5a'], '#2f5a4c')), ('st_plex_red', triplex(22, None, '#e9dcc4', '#23483d', ['#d9a441', '#2d4a3a'], '#6b2430', -1)),
+        ('st_mansard', mansard(24, ('grocer', 0, '#1d3a5f', '#1d3a5f', '#f2efe6'), ('bakery', 1, '#5b1a1c', '#c8102e', '#f4ead8'), '#4a515b', '#5d9c86', '#bdb6aa')),
+        ('st_mansard_red', mansard(25, ('cafe', 2, '#1f3a35', '#1f5a48', None), ('books', 3, '#3a2417', '#e0b23c', '#5a3a1c'), '#5a4a48', '#3f7a68', '#c9b79c')), ('st_greystone', greystone()),
+        ('st_sandstone', sandstone()), ('st_western', western()), ('st_foothills', slab(33, 5, '#3a3f42', '#b8693a', '#d9d6cf', 0, True, (('cafe', 9), ('grocer', 10), ('clothes', 11)))),
+        ('st_gastown', gastown()), ('st_cedar', cedar()), ('st_seaside', slab(43, 10, '#5f8f92', '#3f7f86', '#eceeec', 0.75, False, (('cafe', 16), ('grocer', 17), ('clothes', 18)))),
+    ]
 
 # ---------- write one GLB; pictures are added by pack.sh ----------
 MAT = {
