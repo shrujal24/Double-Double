@@ -358,3 +358,21 @@ body.bigbtn #touch .t-left { transform: scale(1.22); transform-origin: left bott
 #boostWrap[data-power="1"] #boostFill, #boostWrap[data-power="2"] #boostFill, #boostWrap[data-power="3"] #boostFill { background: linear-gradient(90deg, #ffb400, #fff0b0); }
 #boostWrap[data-power="1"]::after { content: "×2"; } #boostWrap[data-power="2"]::after { content: "×3"; } #boostWrap[data-power="3"]::after { content: "×4"; }
 #boostWrap::after { color: #ffd23f; margin-left: 0.4em; }
+
+/* ---------- universities and colleges ---------- */
+.uni { display: inline-block; padding: 0.1em 0.5em; border-radius: 0.35em; font-size: 0.72em; letter-spacing: 0.02em; vertical-align: 0.12em; white-space: nowrap; }
+#uniTop { list-style: none; margin: 0.45em 0 0; padding: 0; width: 9.4em; font-size: 0.9em; pointer-events: none; }
+#uniTop li { display: grid; grid-template-columns: 1em 1fr auto; gap: 0.4em; align-items: baseline; padding: 0.16em 0.5em; margin-bottom: 0.2em; border-radius: 0.4em; border: 2px solid rgba(255,248,232,0.9); line-height: 1.2; }
+#uniTop span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #uniTop small { font-size: 0.78em; opacity: 0.9; } #uniTop b { font-weight: 400; }
+body.touch #uniTop { font-size: 0.72em; width: 8.6em; }
+#school .card { display: flex; flex-direction: column; max-height: min(88dvh, 44em); } #school p { margin: 0.2em 0 0.7em; }
+#schoolFind { font: inherit; font-family: system-ui, sans-serif; font-size: 16px; padding: 0.7em 0.9em; border: 3px solid var(--red); border-radius: 0.7em; background: #fff; color: var(--ink); width: 100%; box-sizing: border-box; }
+#schoolList { list-style: none; margin: 0.6em 0; padding: 0; overflow: auto; flex: 1; min-height: 8em; text-align: left; overscroll-behavior: contain; }
+#schoolList .pv { position: sticky; top: 0; background: var(--cream); color: var(--red); padding: 0.3em 0.5em; font-size: 0.9em; } #schoolList .empty { padding: 1em; text-align: center; }
+#schoolList button { display: flex; align-items: center; gap: 0.7em; width: 100%; font: inherit; font-family: system-ui, sans-serif; letter-spacing: 0; text-align: left; background: none; border: 0; color: var(--ink); padding: 0.6em 0.5em; border-radius: 0.5em; cursor: pointer; }
+#schoolList button:hover, #schoolList button.on, #schoolList button:focus-visible { background: #ffe9a8; } #schoolList i { width: 1.3em; height: 1.3em; border-radius: 0.3em; flex: none; }
+#schoolBox { margin: 0.5em 0; font-family: system-ui, sans-serif; letter-spacing: 0; } #schoolBox:empty { display: none; }
+#lbTabs { margin: 0.2em auto 0.7em; }
+.btn.school { font-size: 1em; } .btn.school b { font-weight: 400; }
+body.touch #uniTop small { display: none; } body.touch #uniTop li { grid-template-columns: 1em 1fr; }
+#lbAuth .btn { margin: 0; } #lbNote { margin-top: 0.7em; }

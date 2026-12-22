@@ -18,7 +18,7 @@ export const GAG_KINDS = {
   spot: { len: 1, wid: 1, ghost: true },     // an invisible place on the road that says something
 };
 // [zone, metres into it, side, picture in jokes.jpg]
-export const JOKE_BOARDS = [['qew', 60, 1, 1], ['hwy401', 130, 1, 1], ['montreal', 90, -1, 0], ['montreal', 2225, 1, 0]].map(([z, o, side, pic]) => ({ s: at(z, o), side, pic, joke: true }));
+export const JOKE_BOARDS = [['qew', 308, 1, 1], ['hwy401', 130, 1, 1], ['montreal', 90, -1, 0], ['montreal', 2225, 1, 0]].map(([z, o, side, pic]) => ({ s: at(z, o), side, pic, joke: true }));
 export function addGags(add) {
   for (const [z, o] of [['toronto', 480], ['montreal', 500]]) add('vip', at(z, o), LANES[2], { vs: 46, text: z === 'toronto' ? 'JUSTIN SAYS HI! +500' : 'KATY SAYS BONJOUR! +500', pts: 500 });
   // the great maple syrup heist: a getaway truck that sheds barrels

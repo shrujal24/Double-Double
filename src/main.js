@@ -12,6 +12,8 @@ import { Truck } from './truck.js';
 import { ChaseCamera } from './camera.js';
 import { Audio } from './audio.js';
 import { Leaderboard, cleanName } from './leaderboard.js';
+import { store } from './store.js';
+import { SCHOOLS, SchoolBoard, school, plain, MAX_A_DAY } from './schools.js';
 import { xSignIn } from './firebase-config.js';
 import { loadAssets, loadEnvironment, whenLoaded, model, CORE, progress, failedCore, retryFailed } from './assets.js';
 import { libraryJobs, buildLibrary } from './library.js';
@@ -66,6 +68,7 @@ const fly = new Flyovers(scene, jobs);
 const police = new Police(scene);
 const audio = new Audio();
 const lb = new Leaderboard();
+const schools = new SchoolBoard(lb, store);
 const truck = new Truck();
 scene.add(truck.root);
 const skyBanner = new SkyBanner(scene); jobs.add('jet', 45, function* () { yield; skyBanner.build(); }); // Shrujal Airlines
@@ -233,7 +236,7 @@ function startRace() {
   $('hud').classList.remove('hidden');
   if (isTouch) $('touch').classList.remove('hidden');
   hud.hint.style.opacity = 1;
-  G.state = 'countdown'; G.countdown = 3.6; radio.setActive(true);
+  G.state = 'countdown'; G.countdown = 3.6; radio.setActive(true); schools.watch(true);
   snapCamera();
 }
 
@@ -242,7 +245,7 @@ function pause() { if (G.state !== 'race' && G.state !== 'countdown') return; qu
 function resume() { if (G.state !== 'paused') return; G.state = G.prevState || 'race'; showScreen(null); last = performance.now(); acc = 0; }
 function toMenu() {
   clearSnapshot();
-  quietLoops(); G.state = 'menu'; showScreen('title');
+  schools.watch(false); quietLoops(); G.state = 'menu'; showScreen('title');
   $('hud').classList.add('hidden'); $('touch').classList.add('hidden'); $('countdown').classList.add('hidden');
   resetRace(); snapCamera();
 }
@@ -268,7 +271,7 @@ function ordinal(n) { return n + (['th', 'st', 'nd', 'rd'][(n % 100 - 20) % 10] 
 
 let lastRun = null;
 function showResults() {
-  G.state = 'results';
+  G.state = 'results'; schools.watch(false);
   const sc = computeScore();
   lastRun = { score: sc.total, time: G.finishTime, place: G.place, knocks: G.knocks };
   $('resTitle').textContent = 'You made it to Vancouver, eh!';
@@ -291,14 +294,54 @@ async function saveRun() {
   if (!lastRun || saved) return;
   saved = true;
   try {
-    const res = await lb.submit(lastRun, guestName());
+    const res = await lb.submit(lastRun, guestName(), schools.mine?.id || '');
     const box = $('saveBox');
     if (res.saved === 'online') box.innerHTML = '✅ Score saved to the online leaderboard!';
     else if (res.saved === 'kept-best') box.innerHTML = `Your best is still ${res.best.toLocaleString()}. Keep going!`;
     else if (!lb.online) box.innerHTML = 'Saved on this device. (Online leaderboard not set up yet.)';
     else renderSaveBox();
   } catch (e) { saved = false; $('saveBox').textContent = 'Could not save: ' + e.message; }
+  await countForSchool();
 }
+// ---------- University or college ----------
+const tag = (s) => `<span class="uni" style="background:${s.bg};color:${s.fg}">${esc(s.short)}</span>`;
+let afterSchool = null;
+function askSchool(then = null) {
+  afterSchool = then; $('schoolFind').value = ''; $('schoolNone').textContent = schools.mine ? 'Race for no school' : "I'm not in school"; listSchools(); $('school').classList.remove('hidden');
+  if (!document.body.classList.contains('touch')) $('schoolFind').focus();
+}
+function listSchools() {
+  const q = plain($('schoolFind').value.trim()).split(/\s+/).filter(Boolean), rows = SCHOOLS.filter((s) => q.every((w) => s.find.includes(w))); let province = '';
+  $('schoolList').innerHTML = rows.map((s) => { const head = s.province !== province ? `<li class="pv">${esc(province = s.province)}</li>` : ''; return `${head}<li><button data-school="${s.id}" class="${s === schools.mine ? 'on' : ''}"><i style="background:${s.bg}"></i>${esc(s.name)}</button></li>`; }).join('') || '<li class="empty">No school with that name. Try a shorter word.</li>';
+  $('schoolList').scrollTop = 0;
+}
+async function chooseSchool(id) {
+  $('school').classList.add('hidden'); const then = afterSchool; afterSchool = null; const saving = schools.choose(id); then?.();
+  try { await saving; } catch (e) { console.warn('school not saved online', e); }
+  if (G.state === 'results') countForSchool();
+}
+$('schoolFind').oninput = listSchools; $('schoolNone').onclick = () => chooseSchool('');
+$('schoolFind').onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter') $('schoolList').querySelector('[data-school]')?.click(); };
+$('schoolList').onclick = (e) => { const b = e.target.closest('[data-school]'); if (b) chooseSchool(b.dataset.school); };
+$('schoolBtn').onclick = () => askSchool(); $('school').onclick = (e) => { if (e.target.id === 'school' && schools.asked) { afterSchool = null; $('school').classList.add('hidden'); } };
+document.addEventListener('click', (e) => { if (e.target.closest('[data-pickschool]')) askSchool(); });
+// a finished race counts once for the school, when the player is signed in
+async function countForSchool() {
+  const box = $('schoolBox'), s = schools.mine, run = lastRun; if (!run || run.counted) return;
+  if (!s) { box.innerHTML = '<button class="btn dark sm" data-pickschool>🎓 Give your points to a school</button>'; return; }
+  if (!lb.online) { box.textContent = ''; return; }
+  if (lb.user) run.counted = true;
+  try {
+    const r = await schools.addRace(run.time), s = schools.mine; if (!s) { run.counted = false; box.textContent = ''; return; }
+    box.innerHTML = r.why === 'guest' ? `${tag(s)} Sign in above to give it <b>+${r.points} points</b>.` : r.why === 'limit' ? `${tag(s)} You already raced ${MAX_A_DAY} times for your school today. Come back tomorrow!`
+      : `${tag(s)} <b>+${r.points} points</b>${r.rank ? `, now <b>#${r.rank}</b> in Canada` : ''}!`;
+  } catch (e) { run.counted = false; console.warn('school points', e); box.innerHTML = `${tag(s)} Could not add the points just now.`; }
+}
+document.addEventListener('visibilitychange', () => schools.watch(!document.hidden && ['race', 'countdown', 'paused'].includes(G.state)));
+schools.onChange(() => {
+  const s = schools.mine, b = $('schoolBtn'); b.innerHTML = s ? `🎓 <span>Racing for <b>${esc(s.short)}</b></span>` : '🎓 <span>Pick your university</span>'; b.style.background = s ? s.bg : ''; b.style.color = s ? s.fg : '';
+  $('uniTop').innerHTML = schools.top.map((r, i) => `<li style="background:${r.school.bg};color:${r.school.fg}"><b>${i + 1}</b><span>${esc(r.school.short)}</span><small>${(+r.points || 0).toLocaleString()}</small></li>`).join('');
+});
 const G_ICON = '<svg class="gi" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.7 1.2 9.2 3.6l6.9-6.9C35.9 2.4 30.5 0 24 0 14.6 0 6.5 5.4 2.6 13.2l8 6.2C12.4 13.700 17.700 9.500 24 9.500z"/><path fill="#4285F4" d="M47 24.500c0-1.600-.1-3.100-.4-4.500H24v9h12.900c-.6 3-2.300 5.500-4.800 7.200l7.700 6C44.400 38 47 31.900 47 24.500z"/><path fill="#FBBC05" d="M10.500 28.600a14.500 14.500 0 0 1 0-9.200l-8-6.200a24 24 0 0 0 0 21.600z"/><path fill="#34A853" d="M24 48c6.500 0 11.900-2.100 15.900-5.800l-7.700-6c-2.200 1.500-4.900 2.300-8.200 2.300-6.300 0-11.600-4.200-13.500-9.900l-8 6.200C6.500 42.600 14.600 48 24 48z"/></svg>';
 const SIGN_IN = `<button class="btn google sm" data-signin="google">${G_ICON}Continue with Google</button>` + (xSignIn ? '<button class="btn x sm" data-signin="twitter">𝕏&nbsp; Continue with X</button>' : '');
 // the home page offers sign-in before the first race
@@ -323,27 +366,35 @@ document.addEventListener('click', async (e) => {
 function alertBox(msg) { popup(msg.slice(0, 80), 'bad'); console.warn(msg); }
 
 // ---------- Leaderboard UI ----------
+let lbTab = 'drivers';
+$('lbTabs').onclick = (e) => { if (e.target.value) { lbTab = e.target.value; openLeaderboard(); } };
 async function openLeaderboard() {
-  showScreen('leaderboard', true);
+  if ($('leaderboard').classList.contains('hidden')) showScreen('leaderboard', true);
+  const tab = lbTab; for (const b of $('lbTabs').children) b.setAttribute('aria-pressed', b.value === tab);
   const list = $('lbList'); list.innerHTML = '<li>Loading…</li>';
   const auth = $('lbAuth');
   if (!lb.online) auth.innerHTML = '';
   else if (lb.user) auth.innerHTML = `<span>Signed in as <b>${esc(lb.user.name)}</b></span><button class="btn ghost sm" id="signOutBtn">Sign out</button>`;
   else auth.innerHTML = '<span>Sign in to compete:</span>' + SIGN_IN;
   const so = $('signOutBtn'); if (so) so.onclick = async () => { await lb.signOut(); openLeaderboard(); };
-  $('lbNote').textContent = lb.online ? 'Top 50 drivers across Canada.' : 'The online leaderboard is not set up yet. These are your scores on this device.';
+  $('lbNote').textContent = lb.online ? (tab === 'schools' ? 'Every finished race gives your school 10 to 100 points. Faster is more.' : 'Top 50 drivers across Canada.') : 'The online leaderboard is not set up yet. These are your scores on this device.';
   try {
-    const { rows } = await lb.top50();
+    if (tab === 'schools') {
+      const rows = await schools.list(); if (tab !== lbTab) return;
+      list.innerHTML = rows.map((r, i) => `<li class="${r.school === schools.mine ? 'me' : ''}"><span class="rk">${i + 1}</span><span class="av" style="background:${r.school.bg};color:${r.school.fg}">${esc(r.school.short[0])}</span><span class="nm">${esc(r.school.name)}<small>${esc(r.school.province)} · ${(+r.races || 0).toLocaleString()} race${r.races === 1 ? '' : 's'}</small></span><span class="sc">${(+r.points || 0).toLocaleString()}</span></li>`).join('') || '<li class="empty">No school has points yet. Finish a race and put yours first!</li>';
+      return;
+    }
+    const { rows } = await lb.top50(); if (tab !== lbTab) return;
     if (!rows.length) { list.innerHTML = '<li class="empty">No scores yet. Be the first!</li>'; return; }
     list.innerHTML = rows.map((r, i) => {
       const me = lb.user && r.id === lb.user.uid;
       const av = r.photo ? `<img src="${esc(r.photo)}" alt="" referrerpolicy="no-referrer">` : `<span class="av">${esc((r.name || '?')[0])}</span>`;
-      return `<li class="${me ? 'me' : ''}"><span class="rk">${i + 1}</span>${av}<span class="nm">${esc(r.name || 'Anonymous')}<small>${fmt(r.time || 0)} · ${r.knocks || 0} knockdowns</small></span><span class="sc">${(r.score || 0).toLocaleString()}</span></li>`;
+      return `<li class="${me ? 'me' : ''}"><span class="rk">${i + 1}</span>${av}<span class="nm">${esc(r.name || 'Anonymous')} ${school(r.school) ? tag(school(r.school)) : ''}<small>${fmt(r.time || 0)} · ${r.knocks || 0} knockdowns</small></span><span class="sc">${(r.score || 0).toLocaleString()}</span></li>`;
     }).join('');
   } catch (e) { list.innerHTML = `<li>Could not load the leaderboard (${esc(e.message)})</li>`; }
 }
 function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]); }
-lb.onUser((u) => { $('whoami').textContent = u ? `Signed in as ${u.name}` : ''; renderTitleSignin(u); });
+lb.onUser((u) => { $('whoami').textContent = u ? `Signed in as ${u.name}` : ''; renderTitleSignin(u); if (u) schools.load().then((ask) => { if (ask && G.state !== 'race') askSchool(); }).catch((e) => console.warn('school', e)); });
 function guestName() { return cleanName(''); } // guests post as 'Guest Driver'
 
 // ---------- Screens ----------
@@ -357,7 +408,7 @@ function showScreen(id, overlay = false) {
 document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => {
   b.closest('.screen').classList.add('hidden');
 }));
-$('startBtn').onclick = startRace; $('continueBtn').onclick = continueRace;
+$('startBtn').onclick = () => (schools.asked ? startRace() : askSchool(startRace)); // the first race starts with choosing a school $('continueBtn').onclick = continueRace;
 $('lbBtn').onclick = () => openLeaderboard();
 $('howBtn').onclick = () => showScreen('how', true);
 let refreshSettings = null;
@@ -919,4 +970,4 @@ requestAnimationFrame(loop);
 boot().catch((e) => { console.error(e); $('loading').classList.add('error'); $('retryBtn').onclick = () => location.reload(); });
 
 // debugging / testing hook
-window.__ddd = { LIGHT, skyBanner, radio, goose, coneHat, audio, G, P, R, ents, world, fly, police, startRace, finishRace, Q, quality, camera, truck, sun, hemi, scene, renderer, jobs, prof, post, dyn, chase, draw, warmUp };
+window.__ddd = { LIGHT, lb, schools, skyBanner, radio, goose, coneHat, audio, G, P, R, ents, world, fly, police, startRace, finishRace, Q, quality, camera, truck, sun, hemi, scene, renderer, jobs, prof, post, dyn, chase, draw, warmUp };

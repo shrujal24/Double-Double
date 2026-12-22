@@ -1,12 +1,15 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    function google() { return request.auth != null && request.auth.token.firebase.sign_in_provider == 'google.com'; }
+    function schoolId(s) { return s is string && s.matches('([a-z0-9][a-z0-9-]{0,59})?'); }
+
     // One best score per signed-in player. Anyone can read the leaderboard.
     match /scores/{uid} {
       allow read: if true;
       allow create, update: if request.auth != null
         && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['name', 'photo', 'provider', 'score', 'time', 'place', 'knocks', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['name', 'photo', 'provider', 'score', 'time', 'place', 'knocks', 'school', 'updatedAt'])
         && request.resource.data.score is int
         && request.resource.data.score >= 0 && request.resource.data.score <= 9000000
         && request.resource.data.time is number && request.resource.data.time >= 80
@@ -16,7 +19,43 @@ service cloud.firestore {
         && request.resource.data.photo.matches('(https://(lh[0-9]+[.]googleusercontent[.]com|pbs[.]twimg[.]com)/.*)?')
         && request.resource.data.provider in ['google.com', 'twitter.com']
         && request.resource.data.knocks is int && request.resource.data.knocks >= 0 && request.resource.data.updatedAt == request.time
-        && (resource == null || request.resource.data.score > resource.data.score);
+        && schoolId(request.resource.data.get('school', ''))
+        && (resource == null || request.resource.data.score > resource.data.score
+          || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['school', 'updatedAt']));
+      allow delete: if false;
+    }
+
+    // Which school a player races for, and their last counted race: n races since `day`, at most 20 in 24 hours.
+    match /players/{uid} {
+      function now() { return request.resource.data; }
+      function shape() {
+        return now().keys().hasOnly(['school', 'add', 'time', 'n', 'day', 'at']) && now().keys().hasAll(['school', 'add', 'time', 'n', 'day', 'at'])
+          && schoolId(now().school) && now().add is int && now().n is int && now().time is number;
+      }
+      function race() {
+        return now().school != '' && now().at == request.time && now().time >= 80 && now().add >= 10 && now().add <= 100
+          && now().add <= 11 + (now().time < 240 ? (240 - now().time) * 0.75 : 0);
+      }
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow create: if google() && request.auth.uid == uid && shape() && now().day == request.time && now().at == request.time
+        && ((now().add == 0 && now().n == 0) || (race() && now().n == 1));
+      allow update: if google() && request.auth.uid == uid && shape()
+        && (now().diff(resource.data).affectedKeys().hasOnly(['school'])
+          || (race() && (resource.data.n == 0 || request.time > resource.data.at + duration.value(80, 's'))
+            && ((now().day == resource.data.day && now().n == resource.data.n + 1 && now().n <= 20)
+              || (now().day == request.time && now().n == 1 && request.time > resource.data.day + duration.value(24, 'h')))));
+      allow delete: if false;
+    }
+
+    // A school's total grows only together with the note of the player who raced for it, by exactly that race's points.
+    match /schools/{id} {
+      function me() { return getAfter(/databases/$(database)/documents/players/$(request.auth.uid)).data; }
+      function counted() { return google() && me().school == id && me().at == request.time && me().add >= 10; }
+      allow read: if true;
+      allow create: if schoolId(id) && counted() && request.resource.data.keys().hasOnly(['points', 'races', 'updatedAt'])
+        && request.resource.data.points == me().add && request.resource.data.races == 1 && request.resource.data.updatedAt == request.time;
+      allow update: if counted() && request.resource.data.keys().hasOnly(['points', 'races', 'updatedAt'])
+        && request.resource.data.points == resource.data.points + me().add && request.resource.data.races == resource.data.races + 1 && request.resource.data.updatedAt == request.time;
       allow delete: if false;
     }
   }
