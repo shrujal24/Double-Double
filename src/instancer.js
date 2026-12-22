@@ -8,6 +8,15 @@ import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
 import { SURFACE, animatedSurface, surfOf } from './surface.js';
 
 const protos = new Map();
+// phones restart a page that uses too much memory, so they get coarser walk cycles
+export const LITE = matchMedia('(pointer: coarse)').matches || Math.min(screen.width, screen.height) < 600;
+// once data is on the graphics card the copy in main memory is dropped (after a lost 3D context the page starts again)
+const dropCopy = function () { this.array = null; };
+function freeAfterUpload(parts) {
+  for (const p of parts) { p.geo.computeBoundingSphere(); p.geo.index.onUpload(dropCopy); for (const k in p.geo.attributes) p.geo.attributes[k].onUpload(dropCopy); }
+}
+let uploader = null;
+export function setUploader(f) { uploader = f; }
 export const getProto = (name) => protos.get(name);
 export const hasProto = (name) => protos.has(name);
 export const allProtos = () => protos.values();
@@ -73,14 +82,18 @@ const boundsOf = (parts) => { const b = new THREE.Box3(); for (const p of parts)
 // lods: [{ obj | parts, dist }] nearest first; dist = metres up to which that level is used (scaled by quality).
 export function defineProto(name, lods, opts = {}) {
   const levels = lods.map((l) => ({ parts: l.parts || bake(l.obj), dist: l.dist ?? Infinity }));
+  for (const l of levels) freeAfterUpload(l.parts);
   const box = boundsOf(levels[0].parts), size = box.getSize(new THREE.Vector3());
   const p = { name, levels, box, size, radius: box.getBoundingSphere(_s).radius + _s.center.length(), shadow: opts.shadow !== false, view: opts.view ?? Infinity, meta: opts.meta || {}, anim: null };
   protos.set(name, p);
   return p;
 }
 
+const half = THREE.DataUtils.toHalfFloat;
 // An animated proto: pose(k) is called for k = 0..1 through one loop and must pose `obj`.
-export function defineAnimated(name, obj, pose, frames = 12, opts = {}) {
+// A generator: one pose per slice.
+export function* defineAnimated(name, obj, pose, frames = 12, opts = {}) {
+  if (LITE) frames = Math.min(frames, 8);
   let base = null, tex = null, data = null, W = 0, rows = 0;
   for (let f = 0; f < frames; f++) {
     pose(f / frames);
@@ -88,17 +101,20 @@ export function defineAnimated(name, obj, pose, frames = 12, opts = {}) {
     const g = parts[0].geo, n = g.attributes.position.count;
     if (!f) {
       base = g; W = Math.min(1024, n); rows = Math.ceil(n / W);
-      data = new Float32Array(W * rows * frames * 2 * 4);
+      data = new Uint16Array(W * rows * frames * 2 * 4);
     }
     const P = g.attributes.position.array, N = g.attributes.normal.array;
     for (let i = 0; i < n; i++) {
       const a = (f * 2 * rows * W + i) * 4, b = ((f * 2 + 1) * rows * W + i) * 4;
-      data[a] = P[i * 3]; data[a + 1] = P[i * 3 + 1]; data[a + 2] = P[i * 3 + 2];
-      data[b] = N[i * 3]; data[b + 1] = N[i * 3 + 1]; data[b + 2] = N[i * 3 + 2];
+      data[a] = half(P[i * 3]); data[a + 1] = half(P[i * 3 + 1]); data[a + 2] = half(P[i * 3 + 2]);
+      data[b] = half(N[i * 3]); data[b + 1] = half(N[i * 3 + 1]); data[b + 2] = half(N[i * 3 + 2]);
     }
     if (f) g.dispose();
+    yield;
   }
-  tex = new THREE.DataTexture(data, W, rows * frames * 2, THREE.RGBAFormat, THREE.FloatType); tex.needsUpdate = true;
+  tex = new THREE.DataTexture(data, W, rows * frames * 2, THREE.RGBAFormat, THREE.HalfFloatType); tex.needsUpdate = true;
+  tex.onUpdate = () => { tex.source.data = { data: null, width: tex.source.data.width, height: tex.source.data.height }; };
+  if (uploader) uploader(tex);
   const { material, depth } = animatedSurface({ tex, frames });
   const p = defineProto(name, [{ parts: [{ geo: base, mat: material, depth }], dist: Infinity }], opts);
   p.anim = { tex, frames };
@@ -119,7 +135,7 @@ export class InstanceSet {
   seal() { for (const e of this.byProto.values()) { e.m = new Float32Array(e.m); e.extra = new Float32Array(e.extra); } return this; }
 }
 
-const DUMMY = new THREE.Group();
+const DUMMY = new THREE.Group(), ANYWHERE = new THREE.Sphere(new THREE.Vector3(), 1e6);
 class Batch {
   constructor(parent, proto, li, cast) {
     this.parent = parent; this.proto = proto; this.li = li; this.cast = cast; this.n = 0; this.cap = 0; this.meshes = [];
@@ -138,6 +154,7 @@ class Batch {
       if (p.mat.vertexColors && p.mat.customProgramCacheKey().startsWith('surface')) { m.instanceColor = new THREE.InstancedBufferAttribute(this.col, 3); m.instanceColor.setUsage(THREE.DynamicDrawUsage); }
       if (p.depth) m.customDepthMaterial = p.depth;
       m.castShadow = this.cast && !p.noShadow; m.receiveShadow = true; m.frustumCulled = false; m.matrixAutoUpdate = false; m.visible = false;
+      m.boundingSphere = ANYWHERE; // visibility is decided per instance before it gets here
       m.userData.proto = this.proto.name;
       this.parent.add(m);
       return m;

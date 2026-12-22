@@ -53,29 +53,45 @@ async function withRetry(fn, tries = 3) {
   for (let i = 0; ; i++) { try { return await fn(); } catch (e) { if (i >= tries - 1) throw e; await sleep(400 * 2 ** i); } }
 }
 
+// The same brick, stone and concrete pictures are stored inside many models. Keep one copy of each:
+// pictures are compared by a 16x16 thumbnail plus their size and settings.
+const pictures = new Map();
+let thumb = null;
+function sharedTexture(t) {
+  if (!t || !t.image || !t.image.width) return t;
+  if (!thumb) { const c = document.createElement('canvas'); c.width = c.height = 16; thumb = c.getContext('2d', { willReadFrequently: true }); }
+  thumb.clearRect(0, 0, 16, 16); thumb.drawImage(t.image, 0, 0, 16, 16);
+  let h = 0; for (const v of thumb.getImageData(0, 0, 16, 16).data) h = (Math.imul(h, 31) + v) | 0;
+  const key = [h, t.image.width, t.image.height, t.colorSpace, t.wrapS, t.wrapT, t.channel, t.repeat.x, t.repeat.y, t.offset.x, t.offset.y, t.rotation].join();
+  const have = pictures.get(key); if (have) return have;
+  t.anisotropy = 4; pictures.set(key, t); return t;
+}
+const SLOTS = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap'];
+
 const inflight = new Map();
 function loadModel(name, jobs, renderer) {
   if (inflight.has(name)) return inflight.get(name);
   const def = MODEL_DEFS[name] || {};
   const p = withRetry(() => gltf.loadAsync(`assets/models/${name}.glb`)).then((g) => new Promise((done) => {
-    const root = g.scene;
+    const root = g.scene, images = new Set(), kept = new Set();
     root.traverse((o) => {
       if (!o.isMesh) return;
       const m = o.material;
-      if (m.map) m.map.anisotropy = 4;
+      if (!m.userData.shared) { m.userData.shared = true; for (const k of SLOTS) if (m[k]) { images.add(m[k].image); m[k] = sharedTexture(m[k]); kept.add(m[k].image); } }
       if (m.alphaTest > 0 || m.name === 'needles' || m.name === 'leafcard') { m.transparent = false; m.alphaTest = 0.45; m.side = THREE.DoubleSide; }
       if (m.transparent) m.depthWrite = false;
     });
+    for (const i of images) if (!kept.has(i)) i?.close?.(); // duplicates of pictures another model already brought
     jobs.add('proto:' + name, 5, function* () {
       if (!def.raw) protoWithLods(name, root, def.lods || [[1, 40], [0.35, Infinity]], def);
       yield;
       // upload textures now, one per slice, instead of on the frame the model first appears
       const seen = new Set();
-      root.traverse((o) => { if (o.isMesh) for (const k of ['map', 'normalMap', 'roughnessMap', 'emissiveMap']) if (o.material[k]) seen.add(o.material[k]); });
+      root.traverse((o) => { if (o.isMesh) for (const k of SLOTS) if (o.material[k]) seen.add(o.material[k]); });
       for (const t of seen) { renderer.initTexture(t); yield; }
     }, () => {
       sizes.set(name, new THREE.Box3().setFromObject(root).getSize(new THREE.Vector3()));
-      loaded.set(name, root); progress.done++; done();
+      loaded.set(name, def.raw ? root : null); progress.done++; done();
       for (const w of waiters.slice()) if (w.names.every((n) => loaded.has(n) || failed.has(n))) { waiters.splice(waiters.indexOf(w), 1); w.cb(); }
     });
   })).catch((e) => { console.warn('model failed', name, e); failed.add(name); progress.failed++; inflight.delete(name); for (const w of waiters.slice()) if (w.names.every((n) => loaded.has(n) || failed.has(n))) { waiters.splice(waiters.indexOf(w), 1); w.cb(); } });

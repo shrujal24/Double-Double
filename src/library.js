@@ -3,16 +3,22 @@
 import * as THREE from 'three';
 import { rng } from './track.js';
 import * as M from './models.js';
-import { model, protoWithLods, whenLoaded } from './assets.js';
-import { bake, defineProto, defineAnimated } from './instancer.js';
+import { model, hasModel, protoWithLods, whenLoaded } from './assets.js';
+import { bake, defineProto, defineAnimated, LITE } from './instancer.js';
 import { groundProtos } from './entities.js';
 import { towerMaterial } from './towers.js';
 
 const small = [[1, 30], [0.3, Infinity]], mid = [[1, 45], [0.3, 110], [0.12, Infinity]];
 export const PEOPLE = 8, RIDERS = 3;
 const seasons = ['summer', 'fall', 'winter', 'rain'];
-export const walkerKey = (theme, i) => `walk:${{ cowboy: 'winter' }[theme] || theme}:${i}`;
+const LOOKS = LITE ? 4 : PEOPLE; // different walkers kept in memory per season
+export const walkerKey = (theme, i) => `walk:${{ cowboy: 'winter' }[theme] || theme}:${i % LOOKS}`;
 
+// returns the sliced work if the models are in, otherwise does it in one go when they arrive
+function afterModels(names, make) {
+  if (names.every(hasModel)) return make();
+  whenLoaded(names, () => { if (names.every(hasModel)) for (const _ of make()) { /* run to the end */ } });
+}
 function posePerson(p, k, stride = 0.55) {
   const L = p.userData.legs, A = p.userData.arms, a = Math.sin(k * Math.PI * 2) * stride;
   L[0].rotation.x = a; L[1].rotation.x = -a;
@@ -24,7 +30,7 @@ function posePerson(p, k, stride = 0.55) {
 function strip(o) { const kill = []; o.traverse((m) => { if (m.isMesh && (m.material.map || m.material.transparent)) kill.push(m); }); for (const m of kill) m.parent.remove(m); return o; }
 function wrap(child) { const g = new THREE.Group(); g.add(child); return g; }
 
-export function* buildLibrary(list) { for (const f of list) { f(); yield; } }
+export function* buildLibrary(list) { for (const f of list) { const steps = f(); if (steps?.next) yield* steps; yield; } }
 
 // [name, builder] in the order the route needs them
 export function libraryJobs() {
@@ -48,14 +54,14 @@ export function libraryJobs() {
   put(later, 'flowerbed', () => { const g = new THREE.Group(), r = rng(3); for (let k = 0; k < 7; k++) { const x = (r() - 0.5) * 5, z = (r() - 0.5) * 2; M.sph(g, 0.55 + r() * 0.3, ['#3f7f35', '#4c8f3e'][k % 2], x, 0.35, z, { ry: 0.45 }); for (let f = 0; f < 6; f++) M.sph(g, 0.13, ['#ffffff', '#f6f1ff', '#e63946', '#ff8fab', '#ffd23f'][(r() * 5) | 0], x + (r() - 0.5) * 1.1, 0.75 + r() * 0.2, z + (r() - 0.5) * 0.9, { ico: true }); } return g; }, small);
 
   // people: a few looks per season, walking, drawn by the graphics card
-  for (const s of seasons) for (let i = 0; i < PEOPLE; i++) {
-    (s === 'summer' ? core : later).push(() => { const p = M.streetPerson(rng(100 + i * 17 + seasons.indexOf(s) * 1000), s); defineAnimated(`walk:${s}:${i}`, wrap(p), (k) => posePerson(p, k), 12, { view: 150 }); });
+  for (const s of seasons) for (let i = 0; i < LOOKS; i++) {
+    (s === 'summer' ? core : later).push(() => { const p = M.streetPerson(rng(100 + i * 17 + seasons.indexOf(s) * 1000), s); return defineAnimated(`walk:${s}:${i}`, wrap(p), (k) => posePerson(p, k), 12, { view: 150 }); });
   }
   for (let i = 0; i < 4; i++) core.push(() => { const p = M.human(rng(700 + i), { season: 'summer' }); protoWithLods('stand:' + i, p, mid, { view: 180 }); });
   // cyclists: pedalling riders
-  const ped = (name, make, list) => list.push(() => whenLoaded(['bicycle', 'bixi'], () => {
+  const ped = (name, make, list) => list.push(() => afterModels(['bicycle', 'bixi'], () => {
     const c = strip(make()), g = wrap(c), [l0, l1] = c.userData.legs || [];
-    defineAnimated(name, g, (k) => { if (!l0) return; const ph = k * Math.PI * 2; l0.rotation.x = -0.9 - Math.sin(ph) * 0.38; l1.rotation.x = -0.9 + Math.sin(ph) * 0.38; l0.userData.shin.rotation.x = 1 + Math.cos(ph) * 0.38; l1.userData.shin.rotation.x = 1 - Math.cos(ph) * 0.38; }, 10, { view: 300 });
+    return defineAnimated(name, g, (k) => { if (!l0) return; const ph = k * Math.PI * 2; l0.rotation.x = -0.9 - Math.sin(ph) * 0.38; l1.rotation.x = -0.9 + Math.sin(ph) * 0.38; l0.userData.shin.rotation.x = 1 + Math.cos(ph) * 0.38; l1.userData.shin.rotation.x = 1 - Math.cos(ph) * 0.38; }, 10, { view: 300 });
   }));
   const shirts = ['#e63946', '#3a86ff', '#ffbe0b'];
   for (const s of seasons) for (let i = 0; i < RIDERS; i++) {

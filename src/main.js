@@ -11,7 +11,7 @@ import { Leaderboard, cleanName } from './leaderboard.js';
 import { loadAssets, loadEnvironment, whenLoaded, model, CORE, progress, failedCore, retryFailed } from './assets.js';
 import { libraryJobs, buildLibrary } from './library.js';
 import { JobQueue } from './jobs.js';
-import { Instancer, allProtos } from './instancer.js';
+import { Instancer, allProtos, setUploader } from './instancer.js';
 import { animTime } from './surface.js';
 import { Quality } from './quality.js';
 import { Post } from './post.js';
@@ -29,6 +29,7 @@ renderer.toneMapping = THREE.NoToneMapping;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
 renderer.info.autoReset = false;
 $('app').appendChild(renderer.domElement);
+setUploader((t) => renderer.initTexture(t));
 const post = new Post(renderer), prof = new Profiler(renderer), jobs = new JobQueue();
 
 const scene = new THREE.Scene();
@@ -53,7 +54,7 @@ quality.onChange(() => applyQuality());
 let world = null; world = new World(scene, Q, jobs);
 const dyn = new Instancer(scene);      // everything that moves
 const ents = new Entities(scene, Q);
-const fly = new Flyovers(scene);
+const fly = new Flyovers(scene, jobs);
 const police = new Police(scene);
 const audio = new Audio();
 const lb = new Leaderboard();
@@ -140,12 +141,12 @@ function drawMinimap() {
   const g = mmg;
   g.clearRect(0, 0, mm.width, mm.height);
   g.lineCap = 'round'; g.lineJoin = 'round';
-  g.strokeStyle = '#0b1a28'; g.lineWidth = 12; g.beginPath();
+  g.strokeStyle = '#5e0715'; g.lineWidth = 12; g.beginPath();
   for (let i = 0; i <= 120; i++) { const [u, v] = mmPt((i / 120) * TOTAL); i ? g.lineTo(u, v) : g.moveTo(u, v); }
   g.stroke();
   g.strokeStyle = '#fff4dc'; g.lineWidth = 6; g.stroke();
   // progress
-  g.strokeStyle = '#c8102e'; g.lineWidth = 6; g.beginPath();
+  g.strokeStyle = '#ffc93c'; g.lineWidth = 6; g.beginPath();
   const n = Math.max(1, Math.round((P.s / TOTAL) * 120));
   for (let i = 0; i <= n; i++) { const [u, v] = mmPt((i / 120) * TOTAL); i ? g.lineTo(u, v) : g.moveTo(u, v); }
   g.stroke();
@@ -165,18 +166,18 @@ const sp = $('speedo'), spg = sp.getContext('2d');
 function drawSpeedo(kmh, boosting) {
   const g = spg, W = sp.width, cx = W / 2, cy = W / 2, R = W / 2 - 8;
   g.clearRect(0, 0, W, W);
-  g.fillStyle = '#13293d'; g.strokeStyle = '#fff4dc'; g.lineWidth = 6;
+  g.fillStyle = '#9e0b23'; g.strokeStyle = '#fff4dc'; g.lineWidth = 6;
   g.beginPath(); g.arc(cx, cy, R, 0, 7); g.fill(); g.stroke();
-  const a0 = Math.PI * 0.75, a1 = Math.PI * 2.25, max = 240;
+  const a0 = Math.PI * 0.75, a1 = Math.PI * 2.25, max = 360;
   g.strokeStyle = '#fff4dc'; g.lineWidth = 3; g.font = '16px "Lilita One", sans-serif'; g.fillStyle = '#fff4dc'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  for (let k = 0; k <= max; k += 20) {
+  for (let k = 0; k <= max; k += 30) {
     const a = a0 + (a1 - a0) * (k / max);
-    const r1 = R - 6, r2 = R - (k % 40 ? 14 : 20);
+    const r1 = R - 6, r2 = R - (k % 60 ? 14 : 20);
     g.beginPath(); g.moveTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1); g.lineTo(cx + Math.cos(a) * r2, cy + Math.sin(a) * r2); g.stroke();
-    if (k % 40 === 0) g.fillText(k, cx + Math.cos(a) * (R - 34), cy + Math.sin(a) * (R - 34));
+    if (k % 60 === 0 && k && k < max) g.fillText(k, cx + Math.cos(a) * (R - 34), cy + Math.sin(a) * (R - 34));
   }
   const a = a0 + (a1 - a0) * Math.min(1, kmh / max);
-  g.strokeStyle = boosting ? '#ffc93c' : '#ff6b3d'; g.lineWidth = 6;
+  g.strokeStyle = boosting ? '#ffc93c' : '#ffc93c'; g.lineWidth = 6;
   g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + Math.cos(a) * (R - 22), cy + Math.sin(a) * (R - 22)); g.stroke();
   g.fillStyle = '#fff4dc'; g.font = `${W * 0.24}px "Lilita One", sans-serif`;
   g.fillText(Math.round(kmh), cx, cy + R * 0.38);
@@ -192,7 +193,26 @@ function resetRace() {
   hud.popups.innerHTML = '';
 }
 
+// A race is remembered every two seconds, so a page the phone had to restart can offer to carry on.
+const SNAP = 'ddd_race';
+let snapT = 0;
+function saveSnapshot(force) {
+  if (!force && (snapT -= 1) > 0) return; snapT = 120;
+  if (G.finished || !['race', 'countdown', 'paused'].includes(G.state)) return;
+  try { localStorage.setItem(SNAP, JSON.stringify({ at: Date.now(), s: P.s, boost: P.boost, G: { raceTime: G.raceTime, knocks: G.knocks, knockPts: G.knockPts, pickupPts: G.pickupPts, bestCombo: G.bestCombo } })); } catch { /* private mode */ }
+}
+function clearSnapshot() { try { localStorage.removeItem(SNAP); } catch { /* private mode */ } $('continueBtn').classList.add('hidden'); }
+function readSnapshot() {
+  try { const o = JSON.parse(localStorage.getItem(SNAP)); return o && Date.now() - o.at < 15 * 60e3 && o.G.raceTime > 5 && o.s < FINISH_S - 200 ? o : null; } catch { return null; }
+}
+function continueRace() {
+  const o = readSnapshot(); startRace(); if (!o) return;
+  Object.assign(G, o.G); P.s = Math.max(START_S - 8, o.s - 20); P.boost = o.boost; G.nextFly = G.raceTime + 15;
+  world.request(P.s); snapCamera();
+}
+
 function startRace() {
+  clearSnapshot();
   audio.init();
   if (isTouch && fsOK && !document.fullscreenElement) goFull(); // phones: full screen, locked sideways
   setTimeout(resize, 400);
@@ -205,10 +225,11 @@ function startRace() {
   snapCamera();
 }
 
-function quietLoops() { audio.sirenLoop(0, 0); audio.chopper(0); }
+function quietLoops() { audio.fx.quiet(); audio.engine(0, false, false); audio.sirenLoop(0, 0); audio.chopper(0); }
 function pause() { if (G.state !== 'race' && G.state !== 'countdown') return; quietLoops(); G.prevState = G.state; G.state = 'paused'; syncToggles(); showScreen('pause'); }
 function resume() { if (G.state !== 'paused') return; G.state = G.prevState || 'race'; showScreen(null); last = performance.now(); acc = 0; }
 function toMenu() {
+  clearSnapshot();
   quietLoops(); G.state = 'menu'; showScreen('title');
   $('hud').classList.add('hidden'); $('touch').classList.add('hidden'); $('countdown').classList.add('hidden');
   resetRace(); snapCamera();
@@ -217,13 +238,14 @@ addEventListener('blur', () => pause());
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 
 function computeScore() {
-  const timeBonus = Math.max(0, Math.round((470 - G.finishTime) * 120));
+  const timeBonus = Math.max(0, Math.round((390 - G.finishTime) * 120));
   const placeBonus = [6000, 4000, 3000, 2200, 1500, 1000, 600, 300][G.place - 1] || 0;
   const total = G.knockPts + G.pickupPts + timeBonus + placeBonus;
   return { timeBonus, placeBonus, total };
 }
 
 function finishRace() {
+  clearSnapshot();
   G.finished = true; G.finishTime = G.raceTime; police.reset();
   G.place = 1 + ents.rivals.filter((r) => r.done && r.finishTime < G.finishTime).length;
   audio.oCanada();
@@ -315,7 +337,7 @@ function showScreen(id, overlay = false) {
 document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => {
   b.closest('.screen').classList.add('hidden');
 }));
-$('startBtn').onclick = startRace;
+$('startBtn').onclick = startRace; $('continueBtn').onclick = continueRace;
 $('lbBtn').onclick = () => openLeaderboard();
 $('howBtn').onclick = () => showScreen('how', true);
 $('pauseBtn').onclick = pause;
@@ -390,13 +412,14 @@ $('soundToggle').onclick = () => { audio.init(); audio.setMuted(!audio.muted); s
 }
 
 // ---------- Physics ----------
-const V_MAX = 70, V_BOOST = 100, ACC = 23; // Dec 22: faster
+const V_MAX = 86, V_BOOST = 118, ACC = 30; // metres a second; raised from 70 / 100 / 23 when normal driving felt slow
 function updatePlayer(dt, inp) {
   const f = frame(P.s);
   const vmax = P.boosting ? V_BOOST : V_MAX;
   P.boosting = inp.boost && P.boost > 0.02 && G.state === 'race';
-  if (P.boosting) { P.boost = Math.max(0, P.boost - dt * 0.28); if (!G.wasBoosting) audio.boost(); }
+  if (P.boosting) { P.boost = Math.max(0, P.boost - dt * 0.28); if (!G.wasBoosting) audio.fx.play('boostOn', { vol: 0.75, vary: 0.02 }); }
   else P.boost = Math.min(1, P.boost + dt * 0.012);
+  if (G.wasBoosting && !P.boosting && G.state === 'race') audio.fx.play(P.boost <= 0.03 ? 'boostEmpty' : 'boostOff', { vol: 0.5 });
   G.wasBoosting = P.boosting;
 
   if (G.state !== 'race' || G.finished) { inp = { ...inp, gas: G.finished, brake: false }; }
@@ -414,7 +437,7 @@ function updatePlayer(dt, inp) {
   const target = inp.steer * steerPow;
   P.vd += (target - P.vd) * Math.min(1, dt * 7 * P.grip);
   // centrifugal drift on curves (positive curvature = left bend pushes you right)
-  const drift = f.k * P.v * P.v * 0.22;
+  const drift = f.k * P.v * P.v * 0.148; // tuned so bends pull as hard at top speed as they did before it was raised
   P.d += (P.vd + drift) * dt;
   P.s += P.v * dt;
   updateVertical(dt);
@@ -423,7 +446,7 @@ function updatePlayer(dt, inp) {
   const lim = ROAD_HALF - P.wid / 2 - 0.1;
   if (Math.abs(P.d) > lim) {
     P.d = Math.sign(P.d) * lim;
-    if (P.v > 8) { P.v *= 1 - 1.6 * dt; P.shake = Math.max(P.shake, 0.15); if (Math.random() < 0.3) audio.scrape(); }
+    if (P.v > 8) { P.v *= 1 - 1.6 * dt; P.shake = Math.max(P.shake, 0.15); if (Math.random() < 0.3) audio.fx.play('curb', { vol: 0.35, gap: 0.12 }); }
     P.vd *= -0.2;
   }
   P.hitCooldown -= dt;
@@ -438,7 +461,7 @@ function updatePlayer(dt, inp) {
       P.d -= push; r.d += push; r.targetD = r.d;
       if (ds > 0 && Math.abs(dd) < 1.4) { P.v = Math.min(P.v, r.v * 0.97); }
       else if (ds < 0 && Math.abs(dd) < 1.4) { r.v = Math.min(r.v, P.v * 0.97); }
-      if (P.hitCooldown <= 0) { audio.thud(); P.shake = 0.25; P.hitCooldown = 0.4; if (Math.random() < 0.5) popup('Sorry!', ''); }
+      if (P.hitCooldown <= 0) { audio.fx.play('car', { vol: 0.5 }); P.shake = 0.25; P.hitCooldown = 0.4; if (Math.random() < 0.5) popup('Sorry!', ''); }
     }
   }
 }
@@ -447,8 +470,8 @@ function updatePlayer(dt, inp) {
 function updateVertical(dt) {
   const sf = fly.at(P.s);
   if (!P.air) {
-    if (sf) { P.y = sf.h; P.vy = P.v * sf.k; return; }
-    P.air = true; G.airT = 0; audio.whoosh(); // off the kicker!
+    if (sf) { P.y = sf.h; P.vy = Math.min(21, P.v * sf.k); return; } // capped: very fast jumps stay readable
+    P.air = true; G.airT = 0; audio.fx.play('takeoff', { vol: 0.6 }); // off the kicker!
   }
   G.airT += dt;
   P.vy -= 24 * dt;
@@ -459,7 +482,7 @@ function updateVertical(dt) {
       if (G.airT > 0.35 && G.state === 'race') {
         const pts = Math.round(300 + G.airT * 400);
         G.knockPts += pts; P.boost = Math.min(1, P.boost + 0.15);
-        popup(`BIG AIR! +${pts}`, 'good'); audio.land(); P.shake = 0.5; P.bump = 0.4;
+        popup(`BIG AIR! +${pts}`, 'good'); audio.fx.play('land', { vol: 0.95 }); audio.fx.play('score', { vol: 0.35, when: 0.15 }); P.shake = 0.5; P.bump = 0.4;
       }
     } else wipeout();
   } else if (!sf && P.y < FLY_H - 3) wipeout();
@@ -470,7 +493,7 @@ function wipeout() {
   if (f) { P.s = fly.gapEnd(f) + 4; P.y = FLY_H; }
   P.v = 22; P.vd = 0; P.shake = 0.9; P.hitCooldown = 1.2;
   G.combo = 0; G.comboT = 0;
-  audio.crash(); popup('FELL IN THE GAP! TOO SLOW', 'bad');
+  audio.fx.play('fall', { vol: 0.9 }); popup('FELL IN THE GAP! TOO SLOW', 'bad');
 }
 
 function updateRivals(dt) {
@@ -516,11 +539,10 @@ function handleEvents(events) {
       G.knockPts += pts;
       // in a rush-hour swarm you plough on at full speed; big things cost a bit more
       if (!ev.swarm && !inSwarm(P.s)) P.v *= ev.kind === 'cone' ? 0.98 : ev.big ? 0.88 : 0.94;
-      if (police.knock(ev.kind, ev.swarm)) { popup(`WANTED ${'★'.repeat(police.stars)}`, 'cop'); audio.siren(); }
+      if (police.knock(ev.kind, ev.swarm)) { popup(`WANTED ${'★'.repeat(police.stars)}`, 'cop'); audio.fx.play('star', { vol: 0.5, rate: 0.94 + police.stars * 0.04, vary: 0 }); }
       P.boost = Math.min(1, P.boost + 0.03);
       P.shake = Math.max(P.shake, 0.12);
-      audio.knock(G.combo);
-      if (ev.kind === 'goose') audio.honkGoose();
+      audio.fx.hit(ev.kind, G.combo, (ev.d - P.d) * -0.15);
       popup(`${ev.label} +${pts}`);
       if (G.combo > 1) { hud.combo.textContent = `${G.combo}X`; hud.combo.classList.remove('show'); void hud.combo.offsetWidth; hud.combo.classList.add('show'); }
     } else if (ev.type === 'crash') {
@@ -530,33 +552,33 @@ function handleEvents(events) {
       P.d += ev.dir * 0.8;
       P.shake = 0.7; P.bump = 0.6;
       G.combo = 0; G.comboT = 0;
-      audio.crash();
+      audio.fx.hit(ev.kind); audio.fx.play('skid', { vol: 0.4, when: 0.05 });
       popup(ev.label, 'bad');
     } else if (ev.type === 'pickup') {
-      audio.pickup();
+      audio.fx.play(ev.kind === 'coffee' ? 'coffee' : 'timbits', { vol: 0.65, vary: 0.02 });
       if (ev.kind === 'coffee') { P.boost = Math.min(1, P.boost + 0.4); popup('Double Double! +BOOST', 'good'); G.pickupPts += 100; }
       else { P.boost = Math.min(1, P.boost + 0.25); G.pickupPts += 300; popup('Timbits! +300', 'good'); }
     } else if (ev.type === 'pothole') {
-      P.v *= 0.86; P.shake = 0.45; P.bump = 0.5; audio.thud(); popup('POTHOLE!', 'bad');
+      P.v *= 0.86; P.shake = 0.45; P.bump = 0.5; audio.fx.play('pothole', { vol: 0.85 }); popup('POTHOLE!', 'bad');
     } else if (ev.type === 'puddle') {
-      P.v *= 0.93; P.shake = 0.2; audio.splash(); popup('SPLASH!', 'good');
+      P.v *= 0.93; P.shake = 0.2; audio.fx.play('puddle', { vol: 0.6 }); popup('SPLASH!', 'good');
     } else if (ev.type === 'heli') {
-      showBanner('★★★★★', 'POLICE HELICOPTER! BOOST TO ESCAPE THE SEARCHLIGHT');
+      audio.fx.play('radio', { vol: 0.5 }); showBanner('★★★★★', 'POLICE HELICOPTER! BOOST TO ESCAPE THE SEARCHLIGHT');
     } else if (ev.type === 'police') {
-      popup('POLICE! LOSE THEM!', 'cop');
+      audio.fx.play('radio', { vol: 0.45 }); popup('POLICE! LOSE THEM!', 'cop');
     } else if (ev.type === 'copDown') {
-      G.knockPts += 1000; popup('COP FELL IN THE GAP! +1000', 'good');
+      audio.fx.play('fall', { vol: 0.55 }); G.knockPts += 1000; popup('COP FELL IN THE GAP! +1000', 'good');
     } else if (ev.type === 'copYeet') {
       ents.throwHandle(ev.h, ev.s, ev.d, ev.v, P.d);
-      G.knockPts += 1500; P.v *= 0.85; P.shake = 0.5; audio.crash(); popup('COP YEET! +1500', 'cop');
+      G.knockPts += 1500; P.v *= 0.85; P.shake = 0.5; audio.fx.hit('police'); popup('COP YEET! +1500', 'cop');
     } else if (ev.type === 'busted') {
       const fine = Math.min(G.knockPts, 1000 + Math.round(G.knockPts * 0.1));
       G.knockPts -= fine; P.v *= 0.15; P.shake = 0.8; G.combo = 0; G.comboT = 0;
-      audio.busted(); showBanner('BUSTED!', `−${fine.toLocaleString()} pts fine`);
+      audio.fx.play('busted', { vol: 0.7, vary: 0 }); showBanner('BUSTED!', `−${fine.toLocaleString()} pts fine`);
     } else if (ev.type === 'evade') {
-      popup(ev.stars ? `LOST A STAR ${'★'.repeat(ev.stars)}` : 'YOU LOST THE COPS!', 'good');
+      audio.fx.play('escaped', { vol: ev.stars ? 0.35 : 0.6, vary: 0 }); popup(ev.stars ? `LOST A STAR ${'★'.repeat(ev.stars)}` : 'YOU LOST THE COPS!', 'good');
     } else if (ev.type === 'ice') {
-      if (P.iceT <= 0) popup('BLACK ICE!', 'bad');
+      if (P.iceT <= 0) { popup('BLACK ICE!', 'bad'); audio.fx.play('ice', { vol: 0.55 }); }
       P.iceT = 1.3;
     }
   }
@@ -566,15 +588,15 @@ function handleEvents(events) {
 function scheduleFlyover() {
   if (G.raceTime < G.nextFly - 6.5) {
     const f = G.flyWarn;
-    if (f && !f.warned && P.s > f.a - 140) { f.warned = true; popup('BRIDGE OUT AHEAD! BOOST!', 'bad'); }
+    if (f && !f.warned && P.s > f.a - 140) { f.warned = true; audio.fx.play('gapWarn', { vol: 0.4, vary: 0 }); popup('BRIDGE OUT AHEAD! BOOST!', 'bad'); }
     return;
   }
-  let a = P.s + Math.max(240, Math.min(470, P.v * 6.5));
+  let a = P.s + Math.max(240, Math.min(560, P.v * 6.5));
   for (const w of SWARMS) if (a + FLY_LEN + 30 > w.s0 && a - 30 < w.s1) a = w.s1 + 40;
   for (const t of DRIVE_THRUS) if (a + FLY_LEN + 30 > t && a - 30 < t + DT_LEN) a = t + DT_LEN + 40;
   G.nextFly = G.raceTime + 6.5 + 30;
   if (a + FLY_LEN > FINISH_S - 150 || a - P.s > 900) return;
-  ents.clearRange(a - 15, a + FLY_LEN + 15);
+  ents.clearRange(a - 15, a + FLY_LEN + 90); // room to land
   G.flyWarn = fly.spawn(a);
 }
 
@@ -617,23 +639,28 @@ function simulate(dt) {
   events.length = 0;
   prof.begin('hits'); ents.step(dt, P, G.time, events, fly); prof.end('hits');
   fly.update(P, events, G.time);
+  if (G.state === 'race' && P.v > 25) for (const e of ents.list) { // vehicles rushing past
+    if (e.s > P.s) break;
+    if (e.s > prev.s && !e.hit && e.len > 1.7 && !e.ground && !e.pickup) audio.fx.play('pass', { vol: Math.max(0, 0.42 - Math.abs(e.d - P.d) * 0.04), pan: (P.d - e.d) * 0.2, rate: e.len > 6 ? 0.7 : 1, gap: 0.12 });
+  }
   if (G.state === 'race') {
     police.update(dt, P, V_MAX, fly, events, G.time); scheduleFlyover();
     handleEvents(events);
     // Tim's drive-thru: roll under the canopy in the right lane for a full boost
     for (const t of DRIVE_THRUS) if (P.s > t && P.s < t + DT_LEN && Math.abs(P.d - LANES[3]) < 2.4 && !G.dtUsed.has(t) && P.y < 1) {
-      G.dtUsed.add(t); P.boost = 1; G.pickupPts += 500; audio.pickup(); popup("TIM'S DRIVE-THRU! FULL BOOST +500", 'good');
+      G.dtUsed.add(t); P.boost = 1; G.pickupPts += 500; audio.fx.play('driveThru', { vol: 0.7, vary: 0 }); popup("TIM'S DRIVE-THRU! FULL BOOST +500", 'good');
     }
   }
   G.comboT -= dt;
-  if (G.comboT <= 0 && G.combo) { G.combo = 0; hud.combo.classList.remove('show'); }
+  if (G.comboT <= 0 && G.combo) { if (G.combo > 4) audio.fx.play('comboLost', { vol: 0.25 }); G.combo = 0; hud.combo.classList.remove('show'); }
   if (!G.finished && P.s >= FINISH_S && G.state === 'race') finishRace();
+  saveSnapshot();
   if (Math.abs(P.s - prev.s) > 6) { prev.s = P.s; prev.y = P.y; } // teleported (fell in the gap): do not smear
 }
 function countdown(dt) {
   const before = Math.ceil(G.countdown - 0.6); G.countdown -= dt;
   const n = Math.ceil(G.countdown - 0.6), cd = $('countdown');
-  if (n !== before || !cd.firstChild) { cd.classList.remove('hidden'); cd.innerHTML = `<span>${n > 0 ? n : 'GO!'}</span>`; audio.beep(n <= 0); }
+  if (n !== before || !cd.firstChild) { cd.classList.remove('hidden'); cd.innerHTML = `<span>${n > 0 ? n : 'GO!'}</span>`; audio.fx.play(n <= 0 ? 'go' : 'count', { vol: 0.5, vary: 0 }); }
   if (G.countdown <= 0) { G.state = 'race'; cd.classList.add('hidden'); }
 }
 
@@ -710,10 +737,10 @@ function put(key, value, apply) { if (shown[key] !== value) { shown[key] = value
 let hudT = 0;
 function hudFrame(dt) {
   const z = zoneAt(P.s);
-  if (z !== G.zone) { G.zone = z; if (z.city) showBanner(z.welcome, z.sub); else showChip(z.road); }
+  if (z !== G.zone) { G.zone = z; if (z.city) { showBanner(z.welcome, z.sub); if (G.raceTime > 2) audio.fx.play('city', { vol: 0.45, vary: 0 }); } else showChip(z.road); }
   put('time', fmt(G.raceTime), (v) => { hud.timer.textContent = v; });
   put('score', G.knockPts + G.pickupPts, (v) => { hud.score.textContent = `${v.toLocaleString()} pts`; });
-  put('boost', Math.round(P.boost * 100), (v) => { hud.boostFill.style.transform = `scaleX(${v / 100})`; });
+  put('boost', Math.round(P.boost * 100), (v) => { hud.boostFill.style.transform = `scaleX(${v / 100})`; $('boostRing').style.setProperty('--fill', `${v * 3.6}deg`); });
   put('boosting', P.boosting, (v) => hud.boostWrap.classList.toggle('on', v));
   put('hint', G.raceTime > 12, (v) => { hud.hint.style.opacity = v ? 0 : 1; });
   put('speed', Math.round(P.v * 2.35), (v) => drawSpeedo(v, P.boosting));
@@ -721,6 +748,13 @@ function hudFrame(dt) {
   updateWanted(dt);
   const slip = P.iceT > 0 ? 0.9 : Math.max(0, Math.abs(P.vd) / 10 - 0.55) * (P.v / V_MAX) * 2;
   audio.engine(Math.min(1, P.v / V_BOOST), P.boosting, true, slip);
+  // brakes: a chirp when you stamp on them, a squeal while they bite, a hiss when you let go
+  const bite = P.braking && !P.air && P.v > 9 ? Math.min(1, P.v / 45) : 0;
+  if (bite && !G.wasBraking) audio.fx.play('skid', { vol: 0.2 + bite * 0.35, gap: 0.3 });
+  if (!P.braking && G.wasBraking) audio.fx.play('brakeHiss', { vol: 0.22, gap: 0.3 });
+  G.wasBraking = P.braking && (bite > 0 || G.wasBraking);
+  audio.fx.level('squealLoop', bite * 0.3, Math.round((0.75 + bite * 0.35) * 20) / 20);
+  audio.fx.level('boostLoop', P.boosting ? 0.32 : 0);
   audio.ambience(z.id, dt, { falls: Math.max(0, 1 - Math.abs(P.s - ZONES.find((q) => q.id === 'niagara').start - 980) / 600) });
   audio.music(z.id, true);
 }
@@ -737,7 +771,7 @@ let resizeT = 0; addEventListener('resize', () => { clearTimeout(resizeT); resiz
 
 // the graphics driver can take the 3D context away (phone calls, tab switching): pause, then carry on when it is back
 renderer.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); contextLost = true; pause(); });
-renderer.domElement.addEventListener('webglcontextrestored', () => { contextLost = false; loadEnvironment(renderer, scene, ENV_URL).catch(() => {}); world.dirty = true; needPausedFrame = true; });
+renderer.domElement.addEventListener('webglcontextrestored', () => { saveSnapshot(true); location.reload(); }); // comes back with "Continue race"
 
 // ---------- Boot: load the start, prepare it in slices, warm up the graphics card, then show the menu ----------
 const ENV_URL = 'assets/hdri/kloofendal_48d_partly_cloudy_puresky_1k.hdr';
@@ -747,16 +781,18 @@ async function warmUp() {
   const warm = new THREE.Group(); scene.add(warm);
   for (const p of allProtos()) p.levels[0].parts.forEach((part) => {
     if (part.warm) return; part.warm = true;
-    const geo = part.geo.clone(); if (p.anim) geo.setAttribute('aAnim', new THREE.InstancedBufferAttribute(new Float32Array(2), 2));
+    const geo = new THREE.BufferGeometry(); geo.index = part.geo.index; for (const k in part.geo.attributes) geo.setAttribute(k, part.geo.attributes[k]); // shares the data
+    if (p.anim) geo.setAttribute('aAnim', new THREE.InstancedBufferAttribute(new Float32Array(2), 2));
     const m = new THREE.InstancedMesh(geo, part.mat, 1); if (part.mat.customProgramCacheKey().startsWith('surface')) m.setColorAt(0, new THREE.Color(1, 1, 1));
-    m.setMatrixAt(0, new THREE.Matrix4().makeTranslation(camera.position.x, -500, camera.position.z)); m.frustumCulled = false; m.receiveShadow = true; m.castShadow = p.shadow && !part.noShadow; if (part.depth) m.customDepthMaterial = part.depth;
+    m.setMatrixAt(0, new THREE.Matrix4().makeTranslation(camera.position.x, -500, camera.position.z)); m.frustumCulled = false; m.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6); m.receiveShadow = true; m.castShadow = p.shadow && !part.noShadow; if (part.depth) m.customDepthMaterial = part.depth;
     warm.add(m);
   });
-  const all = []; scene.traverse((o) => { if (!o.visible && o !== world.weather.mesh) return; all.push(o); });
+  const bridge = { a: -4000, obj: new THREE.Group(), cups: [] }; for (const _ of fly.build(bridge)) { /* all at once: we are behind the loading screen */ }
+  bridge.obj.position.y = -900; warm.add(bridge.obj);
   world.weather.mesh.visible = true;
   try { await renderer.compileAsync(scene, camera); } catch { /* falls back to compiling when first drawn */ }
   world.weather.mesh.visible = false;
-  return () => { scene.remove(warm); for (const m of warm.children) { m.geometry.dispose(); m.dispose(); } };
+  return () => { scene.remove(warm); for (const m of warm.children) m.dispose?.(); /* the geometry data stays: the real batches share it */ };
 }
 async function boot() {
   const lib = libraryJobs(), stops = ['Toronto', 'Niagara Falls', 'Ottawa', 'Québec', 'Montréal', 'Calgary', 'Vancouver'];
@@ -780,8 +816,10 @@ async function boot() {
     if (bad.length && got === CORE.length) { if (!asked) { asked = true; $('loading').classList.add('error'); $('retryBtn').onclick = () => { asked = false; $('loading').classList.remove('error'); retryFailed(); }; $('skipBtn').onclick = () => { skip = true; }; } if (!skip) continue; }
     if (got === CORE.length && libDone && env) break;
   }
+  world.onLandmark = (o) => renderer.compileAsync(o, camera, scene).catch(() => {});
+  let warmed = false; jobs.add('zones', 20, () => world.prewarm((t) => renderer.initTexture(t)), () => { warmed = true; });
   world.reset(0); world.request(P.s); snapCamera();
-  while (!world.ready(P.s, 7)) { world.request(P.s); jobs.run(12); await nextTick(); }
+  while (!world.ready(P.s, 7) || !warmed) { world.request(P.s); jobs.run(12); await nextTick(); }
   show(0.97);
   const done = await warmUp();
   booted = true; last = performance.now();
@@ -790,6 +828,7 @@ async function boot() {
   for (let i = 0; i < 6; i++) { const t = performance.now(); draw(1 / 60, 1); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); best = Math.min(best, performance.now() - t); await nextTick(); }
   done(); quality.assess(best); show(1);
   const l = $('loading'); l.style.opacity = 0; setTimeout(() => l.remove(), 450);
+  $('continueBtn').classList.toggle('hidden', !readSnapshot());
   document.body.classList.add('ready');
   // the rest of Canada is prepared while the menu is up and in spare moments of the first minutes
   jobs.add('library2', 50, () => buildLibrary(lib.later), () => jobs.add('warm2', 90, function* () { const end = warmUp(); yield; end.then((f) => f()); }));
@@ -799,8 +838,10 @@ let skip = false;
 const hasModelOrFailed = (n) => !!model0(n) || failedCore().includes(n);
 import { hasModel as model0 } from './assets.js';
 syncToggles();
+jobs.add('sounds', 6, () => audio.fx.prepare());
+addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b || b.closest('#touch')) return; audio.init(); audio.fx.play(/resume|start|again|continue/i.test(b.id) ? 'click' : /menu|close|back/i.test(b.id + b.className) ? 'back' : 'click', { vol: 0.35 }); }, true);
 requestAnimationFrame(loop);
 boot().catch((e) => { console.error(e); $('loading').classList.add('error'); $('retryBtn').onclick = () => location.reload(); });
 
 // debugging / testing hook
-window.__ddd = { G, P, R, ents, world, fly, police, startRace, finishRace, Q, quality, camera, truck, sun, hemi, scene, renderer, jobs, prof, post, dyn, chase, draw, warmUp };
+window.__ddd = { audio, G, P, R, ents, world, fly, police, startRace, finishRace, Q, quality, camera, truck, sun, hemi, scene, renderer, jobs, prof, post, dyn, chase, draw, warmUp };
