@@ -1,0 +1,7 @@
+{
+  "name": "double-double",
+  "private": true,
+  "license": "UNLICENSED",
+  "scripts": { "build": "node tools/release.mjs" },
+  "devDependencies": { "esbuild": "0.28.2" }
+}
