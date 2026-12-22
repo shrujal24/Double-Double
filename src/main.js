@@ -1061,7 +1061,7 @@ function firstDraw(root) {
     if (!o.geometry || !o.material) return;
     for (const mat of Array.isArray(o.material) ? o.material : [o.material]) {
       const pr = renderer.properties.get(mat).currentProgram; if (!pr) continue;
-      const names = Object.keys(o.geometry.attributes).sort(), key = [pr.id, o.isInstancedMesh, o.isLine, mat.transparent, mat.side, names].join(); if (touched.has(key)) continue; touched.add(key);
+      const names = Object.keys(o.geometry.attributes).sort(), key = [pr.id, o.isInstancedMesh, !!o.instanceColor, o.receiveShadow, o.isLine, mat.transparent, mat.side, names].join(); if (touched.has(key)) continue; touched.add(key);
       const geo = new THREE.BufferGeometry();
       for (const n of names) { const a = o.geometry.attributes[n]; if (a.isInterleavedBufferAttribute || !a.array?.length) return; geo.setAttribute(n, new a.constructor(a.array.slice(0, a.itemSize * 3), a.itemSize, a.normalized)); }
       const m = o.isLine ? new THREE.LineSegments(geo, mat) : o.isPoints ? new THREE.Points(geo, mat) : o.isInstancedMesh ? new THREE.InstancedMesh(geo, mat, 1) : new THREE.Mesh(geo, mat);
