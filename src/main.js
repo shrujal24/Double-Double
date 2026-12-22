@@ -861,7 +861,8 @@ async function warmUp() {
   });
   const bridge = { a: -4000, obj: new THREE.Group(), cups: [] }; for (const _ of fly.build(bridge)) { /* all at once: we are behind the loading screen */ }
   bridge.obj.position.y = -900; warm.add(bridge.obj);
-  world.weather.mesh.visible = true;
+  if (booted) warm.visible = false; // in the middle of a race: prepared, but never drawn
+  world.weather.mesh.visible = !booted;
   try { await renderer.compileAsync(scene, camera); } catch { /* falls back to compiling when first drawn */ }
   world.weather.mesh.visible = false;
   return () => { scene.remove(warm); for (const m of warm.children) m.dispose?.(); /* the geometry data stays: the real batches share it */ };
@@ -897,8 +898,8 @@ async function boot() {
   booted = true; last = performance.now();
   // draw a few real frames behind the loading screen: uploads everything and measures this device
   const gl = renderer.getContext(), px = new Uint8Array(4); let best = 1e9;
-  for (let i = 0; i < 6; i++) { const t = performance.now(); draw(1 / 60, 1); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); best = Math.min(best, performance.now() - t); await nextTick(); }
-  done(); quality.assess(best); show(1);
+  for (let i = 0; i < 8; i++) { if (i === 3) done(); /* everything has been uploaded; from here on measure what a race draws */ const t = performance.now(); draw(1 / 60, 1); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); if (i > 3) best = Math.min(best, performance.now() - t); await nextTick(); }
+  quality.assess(best); show(1);
   const l = $('loading'); l.style.opacity = 0; setTimeout(() => l.remove(), 450);
   $('continueBtn').classList.toggle('hidden', !readSnapshot());
   document.body.classList.add('ready');

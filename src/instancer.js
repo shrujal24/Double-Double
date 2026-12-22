@@ -4,6 +4,7 @@
 // only store transforms. Each frame the visible transforms are copied into InstancedMeshes: one draw
 // call per proto piece however many copies are on screen.
 import * as THREE from 'three';
+import { MeshoptSimplifier } from '../vendor/meshopt_simplifier.module.js';
 import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
 import { SURFACE, animatedSurface, surfOf } from './surface.js';
 
@@ -116,7 +117,16 @@ export function* defineAnimated(name, obj, pose, frames = 12, opts = {}) {
   tex.onUpdate = () => { tex.source.data = { data: null, width: tex.source.data.width, height: tex.source.data.height }; };
   if (uploader) uploader(tex);
   const { material, depth } = animatedSurface({ tex, frames });
-  const p = defineProto(name, [{ parts: [{ geo: base, mat: material, depth }], dist: Infinity }], opts);
+  // farther off the same body is drawn with fewer triangles; the corners stay where they are, because the walk is stored per corner
+  const thin = (ratio) => {
+    const n = base.attributes.position.count, A = new Float32Array(n * 6), N = base.attributes.normal.array, C = base.attributes.color.array;
+    for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) { A[i * 6 + k] = N[i * 3 + k]; A[i * 6 + 3 + k] = C[i * 3 + k]; }
+    const all = new Uint32Array(base.index.array), [ix] = MeshoptSimplifier.simplifyWithAttributes(all, base.attributes.position.array, 3, A, 6, [0.1, 0.1, 0.1, 0.6, 0.6, 0.6], null, Math.floor((all.length * ratio) / 3) * 3, 0.12, ['Prune', 'Permissive']);
+    const g = new THREE.BufferGeometry(); for (const k in base.attributes) g.setAttribute(k, base.attributes[k]); g.setIndex(new THREE.BufferAttribute(new Uint16Array(n > 65535 ? 0 : ix), 1)); return g;
+  };
+  const near = base.index && base.attributes.position.count < 65536 ? [[1, 16], [0.3, 40], [0.08, Infinity]] : [[1, Infinity]], lods = [];
+  for (const [ratio, dist] of near) { lods.push({ parts: [{ geo: ratio === 1 ? base : thin(ratio), mat: material, depth }], dist }); yield; }
+  const p = defineProto(name, lods, opts);
   p.anim = { tex, frames };
   return p;
 }

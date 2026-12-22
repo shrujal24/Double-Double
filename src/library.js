@@ -58,7 +58,7 @@ export function libraryJobs() {
   for (const s of seasons) for (let i = 0; i < LOOKS; i++) {
     (s === 'summer' ? core : later).push(() => { const p = M.streetPerson(rng(100 + i * 17 + seasons.indexOf(s) * 1000), s); return defineAnimated(`walk:${s}:${i}`, wrap(p), (k) => posePerson(p, k), 12, { view: 150 }); });
   }
-  for (let i = 0; i < 4; i++) core.push(() => { const p = M.human(rng(700 + i), { season: 'summer' }); protoWithLods('stand:' + i, p, mid, { view: 180 }); });
+  for (let i = 0; i < 4; i++) core.push(() => { const p = M.human(rng(700 + i), { season: 'summer' }); protoWithLods('stand:' + i, p, [[0.6, 12], [0.2, 32], [0.06, Infinity]], { view: 180 }); });
   // cyclists: pedalling riders
   const ped = (name, make, list) => list.push(() => afterModels(['bicycle', 'bixi'], () => {
     const c = strip(make()), g = wrap(c), [l0, l1] = c.userData.legs || [];
@@ -71,7 +71,7 @@ export function libraryJobs() {
   }
   for (const s of seasons) for (const b of FOOD) ped(`cour:${s}:${b}`, () => M.cyclist(M.BRANDS[b].bg, '#333', { name: M.BRANDS[b].name, color: M.BRANDS[b].bg }, { season: s }), s === 'summer' ? core : later);
   for (const b of Object.keys(M.BRANDS)) { put(core, `dcar:${b}`, () => M.deliveryCar(b, 0), mid, { view: Infinity }); put(core, `topper:${b}`, () => M.roofSign(b), [[1, Infinity]], { shadow: false }); } // (the box car only stands in if the traffic model fails to load)
-  for (const b of FOOD) for (let i = 0; i < 3; i++) core.push(() => afterModels(['scooter'], function* () { protoWithLods(`moped:${b}:${i}`, M.moped(b, i), [[0.8, 14], [0.3, 40], [0.1, Infinity]], { view: Infinity }); }));
+  for (const b of FOOD) for (let i = 0; i < 3; i++) core.push(() => afterModels(['scooter'], function* () { protoWithLods(`moped:${b}:${i}`, M.moped(b, i), [[0.8, 14], [0.3, 32], [0.1, 70], [0.035, Infinity]], { view: Infinity }); }));
   for (const [n, file, make] of [['vip', 'open_car', openCar], ['pony', 'pony', ponyCar]]) core.push(() => afterModels([file], function* () { protoWithLods(n, make(), [[1, 45], [0.35, Infinity]], { view: Infinity }); }));
   put(core, 'heist', heistTruck, [[1, 45], [0.35, Infinity]], { view: Infinity }); put(core, 'barrel', barrel, [[1, 40], [0.4, Infinity]]); put(later, 'diploma', diploma, [[1, Infinity]]);
   // stands in for whole buildings in the shadow pass only, so a street of shops costs one draw call there

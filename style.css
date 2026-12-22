@@ -354,3 +354,9 @@ body.bigbtn #touch .t-left { transform: scale(1.22); transform-origin: left bott
 @media (orientation: portrait) and (max-width: 700px) { #banner { top: calc(var(--u) * 14 + var(--safe-t)); } }
 @media (orientation: landscape) and (max-height: 500px) { #radio.video ~ #banner { left: 62%; } }
 @media (orientation: landscape) and (max-height: 500px) and (max-width: 750px) { #radio.video ~ #banner { left: 71%; } }
+
+/* phone home page: one slim start button with leaderboard and settings side by side, so the truck on the poster stays in view */
+#title.poster.tall .title-card { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6em; width: min(82vw, 24em); margin-bottom: calc(0.7em + var(--safe-b)); }
+#title.poster.tall .title-card > * { grid-column: 1 / -1; }
+#title.poster.tall .title-card .btn.big { font-size: 1.35em; padding: 0.34em 0; }
+#title.poster.tall #lbBtn, #title.poster.tall #setBtn { grid-column: auto; font-size: 0.92em; padding: 0.55em 0.2em; margin: 0; white-space: nowrap; }
