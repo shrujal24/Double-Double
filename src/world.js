@@ -77,6 +77,13 @@ const BILLBOARDS = {
   rockies: [[['Banff', 'National Park'], '#5b3a1e', '#f2c14e'], [['Lake Louise', '10 km'], '#1b6e3a', '#fff'], [['Watch for', 'MOOSE'], '#ffd23f', '#111'], [['Vancouver', '300 km'], '#1b6e3a', '#fff'], [['Chains Required', '(lol)'], '#1a5fb4', '#fff']],
 };
 
+// big sports boards over the sidewalk: [zone, metres into it, side (+1 right), picture 0-3 in billboards.jpg]
+const BOARDS = [['toronto', 150, 1, 0], ['toronto', 390, -1, 1], ['toronto', 700, 1, 0], ['toronto', 1050, -1, 0], ['toronto', 1420, 1, 1], ['toronto', 1700, -1, 0],
+  ['montreal', 210, 1, 2], ['montreal', 400, -1, 3], ['montreal', 620, 1, 3], ['montreal', 930, -1, 2], ['montreal', 1260, 1, 2], ['montreal', 1600, -1, 3]]
+  .map(([z, off, side, pic]) => ({ s: ZONES.find((q) => q.id === z).start + off, side, pic }));
+// trees right in front of a board are left out so it can be read from the road
+const hidesBoard = (s, side) => BOARDS.some((b) => b.side === side && s > b.s - 34 && s < b.s + 5);
+
 // Landmarks: [zone, offset s into zone, side d, builder, scale]
 const GORGE = 44; // depth of the Niagara gorge below the Parkway
 const glbOr = (name, fb) => { const o = model(name); if (!o) return null; /* not loaded yet: try again next frame */ const g = new THREE.Group(); g.add(o); return g; };
@@ -317,7 +324,7 @@ export class World {
       if (id !== 'calgary' && r() < 0.6) this.inst(c, 'flower_basket', s, side * (ROAD_HALF + 1.25), 0, 1, 3.9);
     }
     for (let s = s0 + 4 + r() * 6; s < s1; s += 9 + r() * 6) for (const side of [-1, 1]) {
-      if (r() < 0.85) {
+      if (r() < 0.85 && !hidesBoard(s, side)) {
         this.inst(c, TREE_GLB[id === 'calgary' && r() < 0.45 ? 'bare' : th.tree], s, side * treeD, r() * 6, 1.2 + r() * 0.5);
         this.inst(c, 'grate', s, side * treeD, 0, 1, 0.14);
       } else if (id !== 'calgary') this.inst(c, r() < 0.5 ? 'planter_box' : 'bush', s, side * treeD, 0, 1, 0.16);
@@ -342,6 +349,7 @@ export class World {
         t += 8 + r() * 10;
       }
     }
+    for (const b of BOARDS) if (b.s >= s0 && b.s < s1) this.board(c, b);
     if (ci % 3 === 1) this.crossing(c, s0 + 30, r);
     for (let i = 0; i < 2; i++) {
       const mh = new THREE.Mesh(new THREE.CircleGeometry(0.65, 16), this.getMat('manhole', () => new THREE.MeshLambertMaterial({ map: manholeTexture() })));
@@ -349,6 +357,16 @@ export class World {
     }
     if (id === 'toronto') this.wires(c, s0, s1);
     this.crowd(c, s0, r, PEOPLE_THEME[id] || 'summer', 2 + ((r() * 9) | 0));
+  }
+
+  board(c, { s, side, pic }) {
+    const g = new THREE.Group(), W = 10, H = 5, y = 9.4;
+    const mat = this.getMat('boards', () => { const t = new THREE.TextureLoader().load('assets/textures/billboards.jpg'); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return new THREE.MeshLambertMaterial({ map: t, emissive: '#ffffff', emissiveMap: t, emissiveIntensity: 0.3 }); });
+    const geo = new THREE.PlaneGeometry(W, H), uv = geo.attributes.uv; for (let i = 0; i < 4; i++) uv.setXY(i, (uv.getX(i) + (pic % 2)) / 2, (uv.getY(i) + (pic < 2 ? 1 : 0)) / 2);
+    const face = new THREE.Mesh(geo, mat); face.position.set(0, y, 0.2); g.add(face);
+    M.box(g, W + 0.5, H + 0.5, 0.3, '#23282d', 0, y, 0); M.box(g, W + 0.5, 0.12, 1, '#3a4148', 0, y - H / 2 - 0.3, 0.5);
+    M.cyl(g, 0.3, y - H / 2, '#3a4148', 0, (y - H / 2) / 2, -0.35); for (const x of [-3.6, 0, 3.6]) M.box(g, 0.5, 0.14, 0.3, '#fff3d0', x, y - H / 2 - 0.16, 0.95);
+    this.place(g, s, side * (ROAD_HALF + 1.5), Math.PI + side * 0.16); c.g.add(g);
   }
 
   crossing(c, sx, r) {
