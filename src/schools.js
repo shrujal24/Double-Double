@@ -85,9 +85,8 @@ export class SchoolBoard {
   async crown() { await this.lb.ready; if (!this.lb.online) return; const w = weekOf(); let [r] = await this.list(1, w - 1); const won = !!r; if (!r) [r] = await this.list(1, w); this.champion = r ? { ...r, won } : null; this.tell(); }
   rows(snap) { return snap.docs.map((d) => ({ school: school(d.id), ...d.data() })).filter((r) => r.school); }
   async list(n = 50, week) { await this.lb.ready; if (!this.lb.online) return []; const { query, orderBy, limit, getDocs } = this.lb.F; return this.rows(await getDocs(query(this.col(week), orderBy('points', 'desc'), limit(n)))); }
-  // this week's top three, kept up to date while somebody is racing
-  async watch(on) {
-    this.want = on; if (!on) { this.stop?.(); this.stop = null; return; } if (this.stop) return; await this.lb.ready; if (!this.want || this.stop || !this.lb.online) return;
-    const { query, orderBy, limit, onSnapshot } = this.lb.F; this.stop = onSnapshot(query(this.col(weekOf()), orderBy('points', 'desc'), limit(3)), (s) => { this.top = this.rows(s); this.tell(); }, () => { this.stop = null; });
-  }
+  // this week's top three, asked for once a minute while somebody is racing. A live listener would be charged for every
+  // finished race of every player, which the free database plan could not carry on a busy day.
+  watch(on) { this.want = on; if (!on) { clearInterval(this.beat); this.beat = 0; } else if (!this.beat) { this.beat = setInterval(() => this.peek(), 60000); this.peek(); } }
+  async peek() { if (Date.now() - (this.seen || 0) < 50000) return; this.seen = Date.now(); const top = await this.list(3, weekOf()).catch(() => null); if (top && this.want) { this.top = top; this.tell(); } }
 }
