@@ -1,9 +1,7 @@
 // Roadside jokes: the celebrity couple cruising in an open car, the Mustang-style coupe parked by the
 // Brampton sign that takes off without signalling, and signs that talk back as you pass them.
 import * as THREE from 'three';
-import { ZONES, LANES, ROAD_HALF, toWorld } from './track.js';
-import { getProto, makeHandle } from './instancer.js';
-import { setYaw } from './matrix.js';
+import { ZONES, LANES, ROAD_HALF } from './track.js';
 import * as M from './models.js';
 import { model } from './assets.js';
 
@@ -128,48 +126,3 @@ export function diploma() { // a big mortarboard cap on a rolled diploma
   blob(g, new THREE.CylinderGeometry(1, 1.1, 1, 18), '#1b1b22', 0, 1.15, 0, 0.42, 0.34, 0.42); M.box(g, 1.35, 0.07, 1.35, '#1b1b22', 0, 1.36, 0, { ry: 0.78 }); blob(g, new THREE.SphereGeometry(1, 10, 8), '#ffc93c', 0, 1.42, 0, 0.07); M.box(g, 0.05, 0.5, 0.05, '#ffc93c', 0.78, 1.15, 0); M.box(g, 0.13, 0.22, 0.13, '#ffc93c', 0.78, 0.85, 0); M.box(g, 0.8, 0.04, 0.04, '#ffc93c', 0.4, 1.42, 0);
   return g;
 }
-
-// ---------- the giant goose ----------
-// Hit too many geese and their boss shows up. It runs beside you, lines up, then lunges across your lane.
-// Dodge three lunges and it gives up; boost straight into it and it goes flying.
-const GEESE_NEEDED = 6, SIZE = 4.6;
-export class Goose {
-  constructor() { this.reset(); }
-  reset() { this.count = 0; this.on = false; this.h = null; this.wait = 0; }
-  knock() { if (!this.on && this.wait <= 0) this.count++; return !this.on && this.count >= GEESE_NEEDED; }
-  start() { this.on = true; this.count = 0; this.phase = 'come'; this.t = 0; this.rel = -34; this.side = 1; this.off = 5; this.dodged = 0; }
-  update(dt, p, events) {
-    if (this.wait > 0) this.wait -= dt;
-    if (!this.on) return;
-    this.t += dt; if (p.air) { this.s = p.s + this.rel; return; } // nobody pecks in mid-air
-    const edge = ROAD_HALF - 2.5, clampD = (d) => Math.max(-edge, Math.min(edge, d));
-    if (this.phase === 'come') { // run up from behind on the side with more room
-      if (this.t <= dt * 1.5) this.side = p.d > 0 ? -1 : 1;
-      this.rel += (15 - this.rel) * Math.min(1, dt * 1.9); this.d = this.d === undefined ? clampD(p.d + this.side * 6) : this.d + (clampD(p.d + this.side * 5.4) - this.d) * Math.min(1, dt * 3.5);
-      if (this.t > 2.3) { this.phase = 'aim'; this.t = 0; events.push({ type: 'goose', what: 'aim' }); }
-    } else if (this.phase === 'aim') {
-      this.rel += (15 - this.rel) * Math.min(1, dt * 3); this.d += (clampD(p.d + this.side * 5.4) - this.d) * Math.min(1, dt * 2);
-      if (this.t > 0.95) { this.phase = 'lunge'; this.t = 0; this.from = this.d; this.target = clampD(p.d); }
-    } else if (this.phase === 'lunge') {
-      const k = Math.min(1, this.t / 0.55); this.d = this.from + (this.target - this.from) * k * k * (3 - 2 * k); this.rel = 15 - 12.5 * k;
-      if (k >= 1) {
-        const got = Math.abs(this.d - p.d) < 1.9 && Math.abs(p.y || 0) < 2; if (!got) this.dodged++;
-        events.push({ type: 'goose', what: got ? 'peck' : 'dodge', n: this.dodged }); this.phase = 'back'; this.t = 0;
-      }
-    } else if (this.phase === 'back') {
-      this.rel += (-16 - this.rel) * Math.min(1, dt * 2.2);
-      if (this.t > 1.1) { if (this.dodged >= 3) { this.on = false; this.wait = 25; this.d = undefined; events.push({ type: 'goose', what: 'quit' }); return; } this.phase = 'come'; this.t = 0; }
-    }
-    this.s = p.s + this.rel;
-    if (p.boosting && this.phase !== 'back' && this.rel > 1 && this.rel < 17 && Math.abs(this.d - p.d) < 2.3) { this.on = false; this.wait = 25; const h = this.h; events.push({ type: 'goose', what: 'yeet', h, s: this.s, d: this.d }); this.h = null; this.d = undefined; }
-  }
-  draw(back, p, time, fly, cx, cz, q, dyn) {
-    if (!this.on || this.s === undefined || this.d === undefined) return;
-    const proto = getProto('goose'); if (!proto) return; if (!this.h) this.h = makeHandle(proto);
-    toWorld(this.s - p.v * back, this.d, _w); const run = this.phase === 'lunge' ? 26 : 15, hop = Math.abs(Math.sin(time * run)) * (this.phase === 'lunge' ? 1.1 : 0.55);
-    const face = this.phase === 'aim' ? this.side * 0.95 : this.phase === 'lunge' ? this.side * 1.1 : 0; // turns its beak towards you
-    setYaw(this.h.m, _w.x, _w.y + (fly ? Math.max(0, fly.arcY(this.s)) : 0) + hop, _w.z, _w.h + face + Math.sin(time * run) * 0.08, SIZE * (this.phase === 'aim' ? 1 + Math.sin(this.t * 22) * 0.05 : 1));
-    dyn.addOne(this.h, (_w.x - cx) ** 2 + (_w.z - cz) ** 2, q);
-  }
-}
-const _w = {};
