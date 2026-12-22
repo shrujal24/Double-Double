@@ -110,7 +110,21 @@ const hidesBoard = (s, side) => BOARDS.some((b) => b.side === side && s > b.s - 
 const GORGE = -RIVER_Y; // depth of the Niagara gorge below the Parkway
 const glbOr = (name, fb) => { const o = model(name); if (!o) return null; /* not loaded yet: try again next frame */ const g = new THREE.Group(); g.add(o); return g; };
 // landmarks that must show through the haze: only a little of the haze colour is mixed in
-function skyline(o) { o?.traverse((m) => { if (m.isMesh) { m.material = m.material.clone(); m.material.fog = false; m.material.color?.lerp(new THREE.Color('#c4d2dc'), 0.22); } }); return o; }
+// Seen from a kilometre away: its own haze and a wider shaft, or the wires and the street would swallow it.
+const HIGH = 330;
+function skyline(o) {
+  const h = new THREE.Box3().setFromObject(o).max.y; o.scale.multiplyScalar(HIGH / h); o.scale.x *= 1.9; o.scale.z *= 1.9;
+  o.traverse((m) => {
+    if (!m.isMesh) return; const k = m.material = m.material.clone(); k.userData = { keep: true };
+    k.onBeforeCompile = (q) => {
+      q.vertexShader = q.vertexShader.replace('#include <common>', '#include <common>\nvarying float vHigh;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvHigh = (modelMatrix * vec4(position, 1.0)).y;');
+      q.fragmentShader = q.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vHigh;').replace('#include <fog_fragment>', // the foot stands in the haze of the city, the head in clear air
+        'gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(dot(gl_FragColor.rgb, vec3(0.33))) * vec3(0.96, 1.0, 1.05), 0.6);\n#ifdef USE_FOG\n gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, mix(1.0, 0.16, smoothstep(22.0, 150.0, vHigh)));\n#endif');
+    };
+    k.customProgramCacheKey = () => 'skyline';
+  });
+  const g = new THREE.Group(); g.add(o); return g;
+}
 // offsets that lie beyond what a shortened stretch has left are pulled in, in proportion
 const LONG = { calgary: 3000, vancouver: 3000 * 2280 / 2160, prairies: 1000, rockies: 1000 };
 const LANDMARKS = [...CAMPUS_LANDMARKS,
@@ -124,7 +138,7 @@ const LANDMARKS = [...CAMPUS_LANDMARKS,
   ['niagara', 880, 25, () => M.bigSign(['Honeymoon Capital', 'of the World!'], '#e63946', '#fff', 15), 1, { rot: 2.6 }],
   ['toronto', 230, 46, () => glbOr('mall', M.domeStadium), 1, { rot: -Math.PI / 2 }],
   ['toronto', 520, -95, () => glbOr('twist_towers', M.domeStadium), 1, { view: 2500, rot: 0.4 }],
-  ['toronto', 520, 0, () => skyline(cnTowerAny()), 0.8, { at: [-16, 700], view: 2000, behind: 60 }], // closes the view down the opening street
+  ['toronto', 520, 0, () => skyline(cnTowerAny()), 1, { at: [46, 1050], view: 2000, behind: 160 }], // stands in the sky at the end of the opening street, whole from the start line
   ['toronto', 900, -260, M.rollerCoaster, 1.3],
   ['toronto', LOOP.mid, LOOP.r, stadium, 1, { world: true, view: 1300, behind: 700 }], ['toronto', LOOP.mid - 40, -100, cnTowerAny, 0.8, { view: 1300, behind: 500 }],
   ['montreal', HILL.s0 + 580 - ZONES.find((z) => z.id === 'montreal').start, 0, mountRoyal, 1, { world: true, view: 1500, behind: 1250 }], ['montreal', 2480, -110, M.basilica, 1.2], ['qew', 160, 0, sheridan, 1, { world: true, view: 700, behind: 220 }], ['qew', 460, 0, mohawk, 1, { world: true, view: 700, behind: 220 }], ['montreal', 480, 0, mcgill, 1, { world: true, view: 800, behind: 260 }], ['montreal', 2970, 0, loyola, 1, { world: true, view: 900, behind: 260 }],
@@ -230,6 +244,7 @@ export class World {
   // a building of `name` with its front to the road, starting at s; returns its width
   tower(c, s, d, w, h, dep, tint) {
     toWorld(s, d, _w); if (!roadClear(_w.x, _w.z, s, ROAD_HALF + 14 + Math.max(w, dep) / 2)) return; // never on another part of the road
+    if (_w.z > 430 && _w.z < 1200 && Math.abs(_w.x - (_w.z - 40) * 0.0455) < 34 + Math.max(w, dep) / 2) return; // the CN Tower stands free at the end of the opening street
     c.set.add(getProto('tower'), _w.x, h / 2, _w.z, _w.h, dep, h, w, tint);
   }
 
