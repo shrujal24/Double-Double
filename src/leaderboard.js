@@ -77,6 +77,7 @@ export class Leaderboard {
     // a score must never be lost because of the school beside it
     if (school) await setDoc(ref, { ...row, school }).catch((e) => { if (e.code !== 'permission-denied') throw e; return setDoc(ref, row); });
     else await setDoc(ref, row);
+    this.board = null;
     return { saved: 'online' };
   }
 
@@ -87,9 +88,10 @@ export class Leaderboard {
   async top50() {
     await this.ready;
     if (!this.online) return { online: false, rows: this.localList().slice(0, 50) };
+    if (this.board && Date.now() - this.board.at < 60000) return this.board; // opening it again within a minute costs nothing
     const { collection, query, orderBy, limit, getDocs } = this.F;
     const snap = await getDocs(query(collection(this.db, 'scores'), orderBy('score', 'desc'), limit(50)));
-    return { online: true, rows: snap.docs.map((d) => ({ id: d.id, ...d.data() })) };
+    return (this.board = { online: true, at: Date.now(), rows: snap.docs.map((d) => ({ id: d.id, ...d.data() })) });
   }
 }
 
