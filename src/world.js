@@ -140,6 +140,15 @@ const PEOPLE_THEME = { calgary: 'winter', vancouver: 'rain', montreal: 'fall' };
 const GLASS_TINTS = [0xc9d3d8, 0xb7c7cf, 0xd8d2c4, 0xe9e9e6, 0xb9b2a6, 0x9fb4bd, 0xa86b52, 0xc7a27c];
 const _vel = new THREE.Vector3(), _w = {}, _a = {}, _c1 = new THREE.Color();
 
+// the camera's view on the map: its direction and half its width, a little wider so that it still holds after a small turn
+const _seen = { x: 0, z: 0, sin: 0, cos: 0 };
+function viewFromAbove(camera) {
+  const e = camera.matrixWorld.elements, l = Math.hypot(e[8], e[10]), v = Math.tan(camera.fov * Math.PI / 360);
+  const far = l - v * Math.abs(e[9]); if (far < 0.3) return null; // looking steeply up or down: everything around may be in view
+  const a = Math.atan(v * camera.aspect / far) + 0.06; if (a > 1.5) return null;
+  _seen.x = -e[8] / l; _seen.z = -e[10] / l; _seen.sin = Math.sin(a); _seen.cos = Math.cos(a); return _seen;
+}
+
 export class World {
   constructor(scene, quality, jobs) {
     this.scene = scene; this.q = quality; this.jobs = jobs;
@@ -711,12 +720,12 @@ export class World {
     const moved = this.lastRefresh.distanceToSquared(camera.position) > 9 || Math.abs(yaw - this.lastYaw) > 0.03;
     if (moved || this.dirty) {
       this.lastRefresh.copy(camera.position); this.lastYaw = yaw; this.dirty = false;
-      this.statics.begin();
+      this.statics.begin(); const seen = viewFromAbove(camera);
       for (const c of this.chunks.values()) {
         this._sph.center.copy(c.mid); const dx = c.mid.x - cx, dz = c.mid.z - cz;
         c.visible = dx * dx + dz * dz < 8100 || this.frustum.intersectsSphere(this._sph);
         c.g.visible = c.visible;
-        if (c.visible) this.statics.addSet(c.set, cx, cz, q);
+        if (c.visible) this.statics.addSet(c.set, cx, cz, q, seen);
       }
       this.statics.commit();
     }

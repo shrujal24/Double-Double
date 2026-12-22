@@ -1,4 +1,4 @@
-// Builds the public copy of the game into dist/Double-Double: one scrambled script (names shortened, comments and test
+// Builds the public copy of the game into dist/: one scrambled script (names shortened, comments and test
 // hooks removed), only the files the game loads, and strict security headers.   node tools/release.mjs
 import { build, transform } from 'esbuild';
 import { createHash } from 'node:crypto';
@@ -6,8 +6,8 @@ import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const root = join(dirname(fileURLToPath(import.meta.url)), '..'), base = '/Double-Double', out = join(root, 'dist', base);
-rmSync(join(root, 'dist'), { recursive: true, force: true }); mkdirSync(join(out, 'src'), { recursive: true });
+const root = join(dirname(fileURLToPath(import.meta.url)), '..'), out = join(root, 'dist');
+rmSync(out, { recursive: true, force: true }); mkdirSync(join(out, 'src'), { recursive: true });
 const hash = (b, how = 'sha1', as = 'hex') => createHash(how).update(b).digest(as);
 
 const r = await build({
@@ -40,10 +40,11 @@ writeFileSync(join(root, 'dist', '_headers'), `/*
   X-Frame-Options: DENY
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
-${base}/src/*
+/src/*
   Cache-Control: public, max-age=31536000, immutable
-${base}/assets/*
+/assets/*
   Cache-Control: public, max-age=86400
 `);
+writeFileSync(join(out, '_redirects'), '/Double-Double/* /:splat 301\n/Double-Double / 301\n'); // the game used to live in a folder
 if (csp.length > 1900) throw new Error('the security header is too long for Cloudflare');
 console.log(name, `${(js.length / 1024).toFixed(0)} KB`, 'header', csp.length);

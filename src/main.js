@@ -1003,7 +1003,7 @@ function draw(dt, alpha) {
   prof.end('world');
   if (frameNo % Math.max(Q.shadowEvery, quality.shadowEvery) === 0) renderer.shadowMap.needsUpdate = true;
   prof.begin('render'); prof.gpuBegin();
-  post.render(scene, camera, quality.scale, { msaa: quality.msaa, time: G.time, boost: P.boosting && !chase.reduced ? 1 : 0, warm: Math.min(1, world.env.light) });
+  post.render(scene, camera, quality.scale, { msaa: quality.msaa, fx: quality.fx, time: G.time, boost: P.boosting && !chase.reduced ? 1 : 0, warm: Math.min(1, world.env.light) });
   prof.gpuEnd(); prof.end('render');
 }
 

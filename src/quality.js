@@ -3,11 +3,12 @@
 export const PRESETS = {
   performance: { dpr: 1, scaleMin: 0.6, shadowSize: 1024, shadowDist: 34, view: 380, entityView: 260, lod: 0.6, particles: 350, crowd: 0.35, bloom: false, ao: false, msaa: 2, shadowEvery: 2 },
   balanced: { dpr: 1.35, scaleMin: 0.6, shadowSize: 1536, shadowDist: 46, view: 500, entityView: 320, lod: 0.85, particles: 700, crowd: 0.7, bloom: true, ao: false, msaa: 4, shadowEvery: 1 },
-  ultra: { dpr: 2, scaleMin: 0.7, shadowSize: 2048, shadowDist: 60, view: 600, entityView: 360, lod: 1, particles: 1200, crowd: 1, bloom: true, ao: true, msaa: 4, shadowEvery: 1 },
+  ultra: { dpr: 2, scaleMin: 0.6, shadowSize: 2048, shadowDist: 60, view: 600, entityView: 360, lod: 1, particles: 1200, crowd: 1, bloom: true, ao: true, msaa: 4, shadowEvery: 1 },
 };
 const ORDER = ['performance', 'balanced', 'ultra'];
-// [share of the resolution, samples for smooth edges, shadows redrawn every so many frames], from the best picture to the fastest
-const STEPS = [[1, 8, 1], [1, 2, 1], [0.85, 2, 2], [0.72, 2, 2], [0.6, 2, 2]];
+// [share of the resolution, samples for smooth edges, shadows redrawn every so many frames, share of the detail distance,
+// effects: 2 all, 1 without the soft corner shading, 0 none], from the best picture to the fastest
+const STEPS = [[1, 8, 1, 1, 2], [1, 2, 1, 1, 2], [0.85, 2, 2, 1, 1], [0.72, 2, 2, 0.9, 1], [0.6, 2, 2, 0.8, 0]];
 const KEY = 'ddd_quality';
 
 export class Quality {
@@ -29,7 +30,7 @@ export class Quality {
   }
   resetStats() { this.n = 0; this.t = 0; this.slow = 0; this.badWindows = 0; this.good = 0; }
   // how far the picture is trimmed right now: 0 = everything the preset offers
-  trim(k) { this.step = k; const [scale, msaa, shadows] = STEPS[k]; this.scale = Math.max(scale, this.q.scaleMin); this.msaa = msaa; this.shadowEvery = shadows; }
+  trim(k) { this.step = k; const [scale, msaa, shadows, lod, fx] = STEPS[k]; this.fx = fx; this.q.lod = PRESETS[this.tier].lod * lod; this.scale = Math.max(scale, this.q.scaleMin); this.msaa = msaa; this.shadowEvery = shadows; }
 
   // Called once per displayed frame with the real time since the previous one. A smooth ride comes before a sharp picture in
   // every mode, also the ones picked by hand: those keep their view distance and effects, Auto may also change the preset.
