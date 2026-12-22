@@ -1,0 +1,6 @@
+// Cloudflare serves only dist/, the scrambled copy made by tools/release.mjs.
+{
+  "name": "double-double",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./dist" }
+}
