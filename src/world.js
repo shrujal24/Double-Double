@@ -645,7 +645,7 @@ export class World {
   getRoadMat(theme) {
     // fall and rain roads are wet: a glossy PBR surface that picks up the sky reflections
     const wet = theme === 'fall' || theme === 'rain';
-    return this.getMat('road' + theme, () => roadMaterial(roadTexture(theme), wet ? { rough: 0.5, wet: 0.8, tone: 0.78 } : theme === 'tracks' ? { shade: 0.9, wet: 0.35 } : { tone: 0.78 }));
+    return this.getMat('road' + theme, () => roadMaterial(roadTexture(theme), wet ? { rough: 0.5, wet: 0.8, tone: 0.78 } : theme === 'tracks' ? { shade: 0.9, wet: 0.35 } : theme === 'snow' ? { tone: 0.78, snow: 0.95, wet: 0.3 } : { tone: 0.78 }));
   }
   getMat(key, make) {
     if (!this.matCache.has(key)) this.matCache.set(key, make());

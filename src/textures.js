@@ -106,8 +106,6 @@ export function roadTexture(theme) {
   if (theme === 'fall') for (let i = 0; i < 700; i++) { const edge = Math.random() < 0.8; const xx = edge ? (Math.random() < 0.5 ? Math.random() * 160 : W - Math.random() * 160) : Math.random() * W; leafShape(g, xx, Math.random() * H, 4 + Math.random() * 7, ['#d9480f', '#f08c00', '#c92a2a', '#e8b000', '#8c3b0c'][(Math.random() * 5) | 0], Math.random() * 6); }
   if (theme === 'snow') {
     for (const side of [0, 1]) { const gg = g.createLinearGradient(side ? W : 0, 0, side ? W - 140 : 140, 0); gg.addColorStop(0, 'rgba(250,252,255,0.95)'); gg.addColorStop(1, 'rgba(250,252,255,0)'); g.fillStyle = gg; g.fillRect(side ? W - 140 : 0, 0, 140, H); }
-    g.strokeStyle = 'rgba(245,248,252,0.5)'; for (let i = 0; i < 300; i++) { g.lineWidth = 2 + Math.random() * 6; const xx = Math.random() * W, yy = Math.random() * H; g.beginPath(); g.moveTo(xx, yy); g.lineTo(xx + (Math.random() - 0.5) * 10, yy + 30 + Math.random() * 90); g.stroke(); }
-    speckle(g, W, H, 6000, ['rgba(255,255,255,0.7)'], 3);
   }
   if (theme === 'rain') {
     for (let i = 0; i < 40; i++) { g.fillStyle = `rgba(150,175,195,${0.15 + Math.random() * 0.2})`; g.beginPath(); g.ellipse(Math.random() * W, Math.random() * H, 20 + Math.random() * 70, 40 + Math.random() * 140, 0, 0, 7); g.fill(); }
