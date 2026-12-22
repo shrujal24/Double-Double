@@ -51,8 +51,8 @@ function boxAt(list, s, d, y, w, h, l, pitch = 0, yawAdd = 0) {
 }
 
 export class Flyovers {
-  constructor(scene) { this.scene = scene; this.list = []; }
-  reset() { for (const f of this.list) this.dispose(f); this.list = []; }
+  constructor(scene, jobs) { this.scene = scene; this.jobs = jobs; this.list = []; }
+  reset() { this.jobs.cancel((k) => k.startsWith('fly:')); for (const f of this.list) this.dispose(f); this.list = []; }
   dispose(f) {
     this.scene.remove(f.obj);
     f.obj.traverse((o) => { if (o.isMesh && o.userData.own) o.geometry.dispose(); });
@@ -76,10 +76,19 @@ export class Flyovers {
   covers(s0, s1) { return this.list.some((f) => s1 > f.a - 20 && s0 < f.a + LEN + 20); }
   gapEnd(f) { return f.a + GAP; }
 
+  // the road surface exists at once; the concrete is modelled over the next few frames, long before you arrive
   spawn(a) {
+    const f = { a, obj: new THREE.Group(), cups: [] };
+    this.list.push(f); this.scene.add(f.obj);
+    this.jobs.add('fly:' + a, 1, () => this.build(f));
+    return f;
+  }
+  * build(f) {
+    const a = f.a;
     const slab = [], top = [], paint = [], bars = [], rebar = [];
     for (let x = 0; x < LEN; x += 3) {
       const x1 = Math.min(LEN, x + 3), xm = (x + x1) / 2;
+      if (!((x / 3) % 12)) yield;
       if (xm >= KICK && xm < GAP) continue;
       const sf = surface(xm); if (!sf) continue;
       const pitch = Math.atan(sf.k), y = sf.h;
@@ -100,9 +109,10 @@ export class Flyovers {
         if (Math.random() < 0.7) boxAt(rebar, a + edge + dir * (len + 0.6), d + 0.3, y - 0.45, 0.06, 0.06, 1.6 + Math.random(), (Math.random() - 0.3) * 0.6 * dir);
       }
     }
-    const g = new THREE.Group();
+    yield;
+    const g = f.obj;
     const add = (list, mat, shadow) => { if (!list.length) return; const m = new THREE.Mesh(mergeGeometries(list, false), mat); m.castShadow = shadow; m.receiveShadow = true; m.userData.own = true; g.add(m); for (const x of list) x.dispose(); };
-    add(slab, mats.slab, true); add(top, mats.top, false); add(paint, mats.paint, false); add(bars, stripes(), true); add(rebar, mats.rebar, false);
+    add(slab, mats.slab, true); yield; add(top, mats.top, false); add(paint, mats.paint, false); add(bars, stripes(), true); add(rebar, mats.rebar, false);
     // signs: a joke progress sign at the foot of the ramp and a warning before the gap
     const sign = (lines, bg, fg, s, y, w) => {
       const st = signTexture(lines, bg, fg, { w: 512, h: 160, border: fg });
@@ -113,16 +123,13 @@ export class Flyovers {
     sign(['CROSSTOWN FLYOVER', '2011 · 2015 · 2020 · SOON'], '#ffc400', '#1b1b1b', a - 30, 4.2, 6);
     sign(['BRIDGE OUT', 'FLOOR IT!'], '#d62828', '#ffffff', a + DECK1 - 25, H + 3.2, 4.5);
     // three coffees hanging over the gap: grab them mid-air
-    const cups = [];
+    yield;
+    const cups = f.cups;
     for (let i = 0; i < 3; i++) {
       const c = M.coffeeCup(); const s = a + KICK + (GAP - KICK) * (0.25 + i * 0.25), d = [-4.4, 0, 4.4][(Math.random() * 3) | 0];
       const y = H + KICK_H + 2.2 + Math.sin((0.25 + i * 0.25) * Math.PI) * 1.4;
       const f = toWorld(s, d); c.position.set(f.x, y, f.z); g.add(c); cups.push({ obj: c, s, d, y, got: false });
     }
-    this.scene.add(g);
-    const f = { a, obj: g, cups };
-    this.list.push(f);
-    return f;
   }
 
   update(p, events, time) {

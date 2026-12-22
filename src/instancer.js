@@ -91,7 +91,8 @@ export function defineProto(name, lods, opts = {}) {
 
 const half = THREE.DataUtils.toHalfFloat;
 // An animated proto: pose(k) is called for k = 0..1 through one loop and must pose `obj`.
-export function defineAnimated(name, obj, pose, frames = 12, opts = {}) {
+// A generator: one pose per slice.
+export function* defineAnimated(name, obj, pose, frames = 12, opts = {}) {
   if (LITE) frames = Math.min(frames, 8);
   let base = null, tex = null, data = null, W = 0, rows = 0;
   for (let f = 0; f < frames; f++) {
@@ -109,6 +110,7 @@ export function defineAnimated(name, obj, pose, frames = 12, opts = {}) {
       data[b] = half(N[i * 3]); data[b + 1] = half(N[i * 3 + 1]); data[b + 2] = half(N[i * 3 + 2]);
     }
     if (f) g.dispose();
+    yield;
   }
   tex = new THREE.DataTexture(data, W, rows * frames * 2, THREE.RGBAFormat, THREE.HalfFloatType); tex.needsUpdate = true;
   tex.onUpdate = () => { tex.source.data = { data: null, width: tex.source.data.width, height: tex.source.data.height }; };

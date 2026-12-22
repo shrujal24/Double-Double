@@ -54,7 +54,7 @@ quality.onChange(() => applyQuality());
 let world = null; world = new World(scene, Q, jobs);
 const dyn = new Instancer(scene);      // everything that moves
 const ents = new Entities(scene, Q);
-const fly = new Flyovers(scene);
+const fly = new Flyovers(scene, jobs);
 const police = new Police(scene);
 const audio = new Audio();
 const lb = new Leaderboard();
@@ -787,11 +787,12 @@ async function warmUp() {
     m.setMatrixAt(0, new THREE.Matrix4().makeTranslation(camera.position.x, -500, camera.position.z)); m.frustumCulled = false; m.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6); m.receiveShadow = true; m.castShadow = p.shadow && !part.noShadow; if (part.depth) m.customDepthMaterial = part.depth;
     warm.add(m);
   });
-  const all = []; scene.traverse((o) => { if (!o.visible && o !== world.weather.mesh) return; all.push(o); });
+  const bridge = { a: -4000, obj: new THREE.Group(), cups: [] }; for (const _ of fly.build(bridge)) { /* all at once: we are behind the loading screen */ }
+  bridge.obj.position.y = -900; warm.add(bridge.obj);
   world.weather.mesh.visible = true;
   try { await renderer.compileAsync(scene, camera); } catch { /* falls back to compiling when first drawn */ }
   world.weather.mesh.visible = false;
-  return () => { scene.remove(warm); for (const m of warm.children) m.dispose(); /* the geometry data stays: the real batches share it */ };
+  return () => { scene.remove(warm); for (const m of warm.children) m.dispose?.(); /* the geometry data stays: the real batches share it */ };
 }
 async function boot() {
   const lib = libraryJobs(), stops = ['Toronto', 'Niagara Falls', 'Ottawa', 'Québec', 'Montréal', 'Calgary', 'Vancouver'];
@@ -815,8 +816,10 @@ async function boot() {
     if (bad.length && got === CORE.length) { if (!asked) { asked = true; $('loading').classList.add('error'); $('retryBtn').onclick = () => { asked = false; $('loading').classList.remove('error'); retryFailed(); }; $('skipBtn').onclick = () => { skip = true; }; } if (!skip) continue; }
     if (got === CORE.length && libDone && env) break;
   }
+  world.onLandmark = (o) => renderer.compileAsync(o, camera, scene).catch(() => {});
+  let warmed = false; jobs.add('zones', 20, () => world.prewarm((t) => renderer.initTexture(t)), () => { warmed = true; });
   world.reset(0); world.request(P.s); snapCamera();
-  while (!world.ready(P.s, 7)) { world.request(P.s); jobs.run(12); await nextTick(); }
+  while (!world.ready(P.s, 7) || !warmed) { world.request(P.s); jobs.run(12); await nextTick(); }
   show(0.97);
   const done = await warmUp();
   booted = true; last = performance.now();

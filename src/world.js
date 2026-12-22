@@ -621,7 +621,17 @@ export class World {
       o.scale.setScalar(l.scale); self.place(o, l.s, l.d, l.rot); o.position.y += l.y;
       if (l.faceS !== undefined) { const t = toWorld(l.faceS, 0); o.rotation.y = Math.atan2(t.x - o.position.x, t.z - o.position.z); }
       yield; return o;
-    }, (o) => { l.ready = o; });
+    }, (o) => { if (o && self.onLandmark) self.onLandmark(o).then(() => { l.ready = o; }); else l.ready = o; });
+  }
+  // Build one block of every zone and throw it away: draws all the road, wall and shop pictures now, not mid-race.
+  * prewarm(upload) {
+    const tz = ZONES.find((z) => z.id === 'toronto');
+    for (const s of [...ZONES.map((z) => z.start + z.len * 0.5), tz.start + TERM0 + CH, DRIVE_THRUS[0]]) {
+      const c = yield* this.buildChunk(Math.floor(s / CH));
+      const seen = new Set(); c.g.traverse((o) => { if (o.isMesh) for (const k of ['map', 'normalMap', 'emissiveMap', 'alphaMap']) if (o.material[k]) seen.add(o.material[k]); });
+      for (const t of seen) if (t.image && (t.image.width || t.image.data)) { upload(t); yield; }
+      c.g.traverse((o) => o.geometry?.dispose()); yield;
+    }
   }
   prebuildLandmarks() { for (const l of this.landmarks) if (!l.ready) this.queueLandmark(l, 60 + l.i); }
 
