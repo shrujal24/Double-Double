@@ -8,13 +8,14 @@ import { bake, defineProto, defineAnimated, LITE } from './instancer.js';
 import { groundProtos } from './entities.js';
 import { towerMaterial } from './towers.js';
 import { bikeFlag, CRUISERS, SPORTS } from './bikers.js';
-import { walker, stander, ridersReady, pedaller, plainRider } from './people.js';
+import { walker, stander, sitter, SITTERS, ridersReady, pedaller, plainRider } from './people.js';
+import { STUDENTS } from './concordia.js';
 import { openCar, ponyCar, heistTruck, barrel, diploma } from './gags.js';
 
 const small = [[1, 30], [0.3, Infinity]], mid = [[1, 45], [0.3, 110], [0.12, Infinity]];
 export const PEOPLE = LITE ? 6 : 10, RIDERS = 3;
 const seasons = ['summer', 'fall', 'winter', 'rain'];
-export const walkerKey = (theme, i) => `walk:${{ cowboy: 'winter' }[theme] || theme}:${i % PEOPLE}`;
+export const walkerKey = (theme, i) => `walk:${{ cowboy: 'winter' }[theme] || theme}:${i % (theme === 'student' ? STUDENTS : PEOPLE)}`;
 
 // returns the sliced work if the models are in, otherwise does it in one go when they arrive
 function afterModels(names, make) {
@@ -68,6 +69,10 @@ export function libraryJobs() {
     (s === 'summer' ? core : later).push(() => walker(`walk:${s}:${i}`, i * 5 + seasons.indexOf(s) * 2, s));
   }
   for (let i = 0; i < 4; i++) core.push(() => { stander('stand:' + i, i * 4 + 1, 'summer'); });
+  // students: a backpack in one of four colours, walking, standing about and sitting on benches
+  for (let i = 0; i < STUDENTS; i++) later.push(() => walker(`walk:student:${i}`, i * 3 + 2, 'fall', 4 + (i % 4)));
+  for (let i = 0; i < 4; i++) later.push(() => { stander('stand:pack:' + i, i * 4 + 3, 'fall', 4 + ((i + 1) % 4)); });
+  for (let i = 0; i < SITTERS; i++) later.push(() => { sitter('stand:sit:' + i, i); });
   // cyclists: pedalling riders
   const ped = (name, make, list, i, season, color) => list.push(() => afterModels(['bicycle', 'bixi'], () => {
     if (ridersReady()) return onSaddle(name, make(true), i, season, color);

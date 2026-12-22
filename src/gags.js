@@ -25,7 +25,8 @@ export function addGags(add) {
   for (const [z, o] of [['toronto', 860], ['hwy401', 30], ['montreal', 1600], ['calgary', 620]]) add('heist', at(z, o), LANES[1], { t: -1 });
   // long lines of cones in Montréal, for the Mayor of Construction
   for (const [o, l] of [[300, 1], [545, 2], [2230, 1], [2540, 2]]) for (let i = 0; i < 14; i++) add('cone', at('montreal', o + i * 4.5), LANES[l] + Math.sin(i * 0.45) * 0.9);
-  add('spot', at('montreal', 728), 0, { text: 'CONCORDIA! CLASS IS IN SESSION', pts: 0 });
+  add('spot', at('montreal', 676), 0, { text: 'CONCORDIA! CLASS IS IN SESSION', pts: 0 });
+  add('spot', at('montreal', 902), 0, { text: 'SHHH! THROUGH THE LIBRARY +300', pts: 300 });
   add('spot', at('toronto', 1384), 0, { text: 'SHORTCUT THROUGH THE MALL! +300', pts: 300 });
   add('spot', at('toronto', 1738), 0, { text: 'THANK YOU FOR SHOPPING, EH!', pts: 0 });
   add('spot', at('montreal', 306), 0, { text: 'McGILL! RODDICK GATES', pts: 0 });

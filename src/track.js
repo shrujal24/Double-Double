@@ -40,14 +40,18 @@ export const MALL = { s0: begin('toronto') + 1380, s1: begin('toronto') + 1740 }
 // Two campuses in Montréal. At Loyola the road runs straight at the tower of the Administration Building, swings to the right
 // in front of it (over `bend` metres, ending 30 m before the front) and goes through the arch beside the chapel.
 export const MCGILL = { s0: begin('montreal') + 300, s1: begin('montreal') + 660 };
+// Downtown Concordia: a short swing to the right and back on the way in, then straight through the library.
+export const CAMPUS = { s0: begin('montreal') + 660, s1: begin('montreal') + 1020, in0: begin('montreal') + 664, in1: begin('montreal') + 844 };
 export const LOYOLA = { s0: begin('montreal') + 2640, front: begin('montreal') + 2970, bend: 240, s1: begin('montreal') + 3240 };
 // Two colleges beside the highway to Niagara, four 60 m blocks each.
 export const SHERIDAN = { s0: begin('qew') + 40, s1: begin('qew') + 280 }, MOHAWK = { s0: begin('qew') + 340, s1: begin('qew') + 580 };
 export const inMall = (s) => s >= MALL.s0 && s < MALL.s1;
 export const SCENIC = [{ s0: LOOP.s0 - 20, s1: LOOP.s1 + 20 }, { s0: HILL.s0 - 20, s1: HILL.s1 + 20 }];
 // places a broken bridge must stay away from
-export const NO_BRIDGE = [MALL, SHERIDAN, MOHAWK, MCGILL, LOYOLA, ...SCENIC].sort((a, b) => a.s0 - b.s0);
+export const NO_BRIDGE = [MALL, SHERIDAN, MOHAWK, MCGILL, CAMPUS, LOYOLA, ...SCENIC].sort((a, b) => a.s0 - b.s0);
 export const inScenic = (s, pad = 0) => SCENIC.some((q) => s > q.s0 - pad && s < q.s1 + pad);
+// bends that are there for the view: the truck is not pushed out of them as hard
+export const inGentle = (s) => inScenic(s) || (s > CAMPUS.in0 && s < CAMPUS.in1);
 const ease = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * t * (t * (t * 6 - 15) + 10));
 // height of the road above the plain, and its slope
 export function elev(s) {
@@ -119,6 +123,7 @@ const X = new Float32Array(N), Z = new Float32Array(N), H = new Float32Array(N),
     }
     if (si > LOOP.s0 && si < LOOP.s1) k = hold(si, LOOP.s0, LOOP.in0, 1 / SIDE_R) + hold(si, LOOP.in0, LOOP.in1, -1 / LOOP_R) + hold(si, LOOP.in1, LOOP.s1, 1 / SIDE_R);
     { const b = LOYOLA.front - 30, a = b - LOYOLA.bend, m = (a + b) / 2; if (si > a && si < b) k = si < m ? hold(si, a, m, -1 / 179) : hold(si, m, b, 1 / 179); }
+    { const { in0: a, in1: b } = CAMPUS, m = (a + b) / 2; if (si > a && si < b) k = si < m ? hold(si, a, m, -1 / 104) : hold(si, m, b, 1 / 104); }
     if (si > HILL.s0 && si < HILL.s1) k = hold(si, HILL.s0, HILL.s1, 1 / 480);
     K[i] = k; X[i] = x; Z[i] = zz; H[i] = h;
     h += k * STEP;

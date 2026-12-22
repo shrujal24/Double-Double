@@ -1,9 +1,9 @@
 // Scenery: road, sidewalks, buildings, shops, trees, landmarks, sky, weather.
 import * as THREE from 'three';
 import { night, uNight } from './night.js';
-import { ZONES, LOOP, HILL, LOYOLA, MCGILL, SHERIDAN, MOHAWK, MALL, inMall, roadClear, zoneAt, frame, toWorld, rng, ROAD_HALF, START_S, FINISH_S, TOTAL, LANES } from './track.js';
+import { ZONES, LOOP, HILL, LOYOLA, MCGILL, CAMPUS, SHERIDAN, MOHAWK, MALL, inMall, roadClear, zoneAt, frame, toWorld, rng, ROAD_HALF, START_S, FINISH_S, TOTAL, LANES } from './track.js';
 import { JOKE_BOARDS } from './gags.js';
-import { CAMPUS_LANDMARKS, campusBlock, onCampus } from './campus.js';
+import { concordia, concordiaBlock } from './concordia.js';
 import { stadium, loopBlock } from './stadium.js';
 import { mountRoyal, hillBlock } from './royal.js';
 import { loyola, loyolaBlock } from './loyola.js';
@@ -101,7 +101,7 @@ const BILLBOARDS = {
 
 // big sports boards over the sidewalk: [zone, metres into it, side (+1 right), picture 0-3 in billboards.jpg]
 const BOARDS = [['toronto', 150, 1, 0], ['toronto', 390, -1, 1], ['toronto', 700, 1, 0], ['toronto', 1050, -1, 0], ['toronto', 1290, 1, 1], ['toronto', 1810, -1, 0],
-  ['montreal', 210, 1, 2], ['montreal', 990, -1, 3], ['montreal', 2240, -1, 2], ['montreal', 2590, 1, 3]]
+  ['montreal', 210, 1, 2], ['montreal', 2240, -1, 2], ['montreal', 2590, 1, 3]]
   .map(([z, off, side, pic]) => ({ s: ZONES.find((q) => q.id === z).start + off, side, pic })).concat(JOKE_BOARDS);
 // trees right in front of a board are left out so it can be read from the road
 const hidesBoard = (s, side) => BOARDS.some((b) => b.side === side && s > b.s - 34 && s < b.s + 5);
@@ -127,7 +127,7 @@ function skyline(o) {
 }
 // offsets that lie beyond what a shortened stretch has left are pulled in, in proportion
 const LONG = { calgary: 3000, vancouver: 3000 * 2280 / 2160, prairies: 1000, rockies: 1000 };
-const LANDMARKS = [...CAMPUS_LANDMARKS,
+const LANDMARKS = [
   // [zone, metres into zone, side offset d, builder, scale, {rot, view, behind}]
   ['niagara', 600, 0, niagaraGorge, 1, { world: true, view: 1500, behind: 620 }],
   ...CLIFTON.map(([off, d, build]) => ['niagara', off, ROAD_HALF + d, build, 1, { rot: Math.PI / 2 + 0.38, view: 520, behind: 60 }]),
@@ -141,7 +141,7 @@ const LANDMARKS = [...CAMPUS_LANDMARKS,
   ['toronto', 520, 0, () => skyline(cnTowerAny()), 1, { at: [46, 1050], view: 2000, behind: 160 }], // stands in the sky at the end of the opening street, whole from the start line
   ['toronto', 900, -260, M.rollerCoaster, 1.3],
   ['toronto', LOOP.mid, LOOP.r, stadium, 1, { world: true, view: 1300, behind: 700 }], ['toronto', LOOP.mid - 40, -100, cnTowerAny, 0.8, { view: 1300, behind: 500 }],
-  ['montreal', HILL.s0 + 580 - ZONES.find((z) => z.id === 'montreal').start, 0, mountRoyal, 1, { world: true, view: 1500, behind: 1250 }], ['montreal', 2480, -110, M.basilica, 1.2], ['qew', 160, 0, sheridan, 1, { world: true, view: 700, behind: 220 }], ['qew', 460, 0, mohawk, 1, { world: true, view: 700, behind: 220 }], ['montreal', 480, 0, mcgill, 1, { world: true, view: 800, behind: 260 }], ['montreal', 2970, 0, loyola, 1, { world: true, view: 900, behind: 260 }],
+  ['montreal', HILL.s0 + 580 - ZONES.find((z) => z.id === 'montreal').start, 0, mountRoyal, 1, { world: true, view: 1500, behind: 1250 }], ['montreal', 2480, -110, M.basilica, 1.2], ['qew', 160, 0, sheridan, 1, { world: true, view: 700, behind: 220 }], ['qew', 460, 0, mohawk, 1, { world: true, view: 700, behind: 220 }], ['montreal', 480, 0, mcgill, 1, { world: true, view: 800, behind: 260 }], ['montreal', 840, 0, concordia, 1, { world: true, view: 700, behind: 240 }], ['montreal', 2970, 0, loyola, 1, { world: true, view: 900, behind: 260 }],
   ['prairies', 250, 90, M.grainElevator, 1.3], ['prairies', 650, -110, () => M.grainElevator('MANITOBAA'), 1.3],
   ['calgary', 500, 140, M.calgaryTower, 1], ['calgary', 1400, -160, M.saddledome, 1],
   ['calgary', 1900, 110, M.pumpjack, 1.5], ['calgary', 1980, 130, M.pumpjack, 1.5],
@@ -257,7 +257,7 @@ export class World {
     const c = { ci, g, set: new InstanceSet(), walkers: [], mid: new THREE.Vector3(mid.x, mid.y + 8, mid.z), anim: null };
     const loop = s1 > LOOP.s0 && s0 < LOOP.s1, hill = s1 > HILL.s0 && s0 < HILL.s1;
     const mall = inMall(s0);
-    const loy = s0 >= LOYOLA.s0 && s0 < LOYOLA.s1, mcg = s0 >= MCGILL.s0 && s0 < MCGILL.s1, col = (s0 >= SHERIDAN.s0 && s0 < SHERIDAN.s1) || (s0 >= MOHAWK.s0 && s0 < MOHAWK.s1);
+    const loy = s0 >= LOYOLA.s0 && s0 < LOYOLA.s1, mcg = s0 >= MCGILL.s0 && s0 < MCGILL.s1, cam = s0 >= CAMPUS.s0 && s0 < CAMPUS.s1, col = (s0 >= SHERIDAN.s0 && s0 < SHERIDAN.s1) || (s0 >= MOHAWK.s0 && s0 < MOHAWK.s1);
     const terminal = zone.id === 'toronto' && s0 >= zone.start + TERM0 && s1 <= zone.start + TERM1;
 
     // road, curbs, pavements
@@ -266,9 +266,9 @@ export class World {
     g.add(this.ribbon(s0, s1, -ROAD_HALF - 0.8, -ROAD_HALF, 0.28, cm, 1, true), this.ribbon(s0, s1, ROAD_HALF, ROAD_HALF + 0.8, 0.28, cm, 1, true), this.wall(s0, s1, -ROAD_HALF, 0.28, cm), this.wall(s0, s1, ROAD_HALF, 0.28, cm));
     for (let s = s0 + 2; s < s1; s += 10) {
       const k = frame(s).k;
-      if (Math.abs(k) > 1 / 120) { const side = k > 0 ? 1 : -1; this.inst(c, side > 0 ? 'chevronL' : 'chevronR', s, side * (ROAD_HALF + 1.6), Math.PI); }
+      if (Math.abs(k) > 1 / 120 && !cam) { const side = k > 0 ? 1 : -1; this.inst(c, side > 0 ? 'chevronL' : 'chevronR', s, side * (ROAD_HALF + 1.6), Math.PI); }
     }
-    if (hill || mall || loy || mcg || col) { /* bring their own paths and walls */ }
+    if (hill || mall || loy || mcg || cam || col) { /* bring their own paths and walls */ }
     else if (city && !th.park) {
       const wm = this.getMat('walk' + th.walk, () => new THREE.MeshLambertMaterial({ map: sidewalkTexture(th.walk, th.walkStyle) }));
       g.add(this.ribbon(s0, s1, -ROAD_HALF - 7.4, -ROAD_HALF - 0.6, 0.16, wm, 6, false, 6), this.ribbon(s0, s1, ROAD_HALF + 0.6, ROAD_HALF + 7.4, 0.16, wm, 6, false, 6));
@@ -291,6 +291,7 @@ export class World {
     else if (mall) yield* mallBlock(this, c, s0, s1, r);
     else if (loy) { loyolaBlock(this, c, s0, s1, r); yield; }
     else if (mcg) { mcgillBlock(this, c, s0, s1, r); yield; }
+    else if (cam) yield* concordiaBlock(this, c, s0, s1, r);
     else if (col) { collegeBlock(this, c, s0, s1, r); yield; }
     else if (loop) { loopBlock(this, c, s0, s1, r); yield; }
     else if (terminal) { yield* this.busTerminal(c, s0, s1, r, zone); }
@@ -338,7 +339,6 @@ export class World {
   }
 
   cityBlock(c, s0, s1, zone, th, r) {
-    if (onCampus(s0)) return campusBlock(this, c, s0, s1);
     // the other cities' houses load after the start; should somebody be faster than their connection, Toronto's stand in
     const id = STREET_ROWS[zone.id] && getProto('st_' + STREET_ROWS[zone.id][0][0]) ? zone.id : 'toronto';
     if (getProto('st_victorian')) this.streetFront(c, s0, s1, r, [-1, 1], id);
@@ -352,7 +352,7 @@ export class World {
       if (id !== 'calgary' && r() < 0.6) this.inst(c, 'st_basket', s, side * (ROAD_HALF + 1.25), 0, 1.1, 4.2);
     }
     for (let s = s0 + 4 + r() * 6; s < s1; s += 9 + r() * 6) for (const side of [-1, 1]) {
-      if (r() < (onCampus(s) ? 0.26 : 0.85) && !hidesBoard(s, side)) {
+      if (r() < 0.85 && !hidesBoard(s, side)) {
         this.inst(c, TREE_GLB[id === 'calgary' && r() < 0.45 ? 'bare' : th.tree], s, side * treeD, r() * 6, 1.2 + r() * 0.5);
         this.inst(c, 'grate', s, side * treeD, 0, 1, 0.14);
       } else if (id !== 'calgary') this.inst(c, r() < 0.5 ? 'planter_box' : 'bush', s, side * treeD, 0, 1, 0.16);
@@ -383,7 +383,7 @@ export class World {
       const f = toWorld(s0 + r() * CH, LANES[(r() * 4) | 0] + (r() - 0.5)); mh.rotation.set(-Math.PI / 2, f.h, 0, 'YXZ'); mh.position.set(f.x, 0.035, f.z); c.g.add(mh);
     }
     if (id === 'toronto') this.wires(c, s0, s1);
-    this.crowd(c, s0, r, PEOPLE_THEME[id] || 'summer', (onCampus(s0) ? 16 : 2) + ((r() * 9) | 0));
+    this.crowd(c, s0, r, PEOPLE_THEME[id] || 'summer', 2 + ((r() * 9) | 0));
   }
 
   board(c, { s, side, pic, joke }) {
@@ -678,7 +678,7 @@ export class World {
   // Build one block of every zone and throw it away: draws all the road, wall and shop pictures now, not mid-race.
   * prewarm(upload, compile) {
     const tz = ZONES.find((z) => z.id === 'toronto');
-    for (const s of [...ZONES.map((z) => z.start + z.len * 0.5), tz.start + TERM0 + CH, tz.start + TERM0, MALL.s0 + 150, LOOP.s0 + 10, LOOP.s1 - 10, DRIVE_THRUS[0], LOOP.mid, HILL.s0 + 580]) {
+    for (const s of [...ZONES.map((z) => z.start + z.len * 0.5), tz.start + TERM0 + CH, tz.start + TERM0, MALL.s0 + 150, CAMPUS.s0 + 250, LOOP.s0 + 10, LOOP.s1 - 10, DRIVE_THRUS[0], LOOP.mid, HILL.s0 + 580]) {
       const c = yield* this.buildChunk(Math.floor(s / CH));
       const seen = new Set(); c.g.traverse((o) => { if (o.isMesh) for (const k of ['map', 'normalMap', 'emissiveMap', 'alphaMap']) if (o.material[k]) seen.add(o.material[k]); });
       for (const t of seen) if (t.image && (t.image.width || t.image.data)) { upload(t); yield; }
