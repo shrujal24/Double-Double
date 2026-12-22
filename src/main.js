@@ -34,6 +34,7 @@ import { Instancer, allProtos, tinted, setUploader } from './instancer.js';
 import { animTime } from './surface.js';
 import { Quality } from './quality.js';
 import { setupSettings } from './settings.js';
+import { setupVisits } from './visits.js';
 import { Post } from './post.js';
 import { Profiler } from './profiler.js';
 
@@ -1153,7 +1154,7 @@ async function boot() {
   quality.assess(best); show(1);
   const l = $('loading'); l.style.opacity = 0; setTimeout(() => l.remove(), 450);
   $('continueBtn').classList.toggle('hidden', !readSnapshot());
-  document.body.classList.add('ready');
+  document.body.classList.add('ready'); setupVisits(store, $('visits'), $('visitsRow'));
   // the rest of Canada is prepared while the menu is up and in spare moments of the first minutes
   jobs.add('library2', 50, () => buildLibrary(lib.later), () => jobs.add('warm2', 90, function* () { const end = warmUp(); yield; end.then((f) => f()); }));
   world.prebuildLandmarks();
