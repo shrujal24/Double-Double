@@ -1,6 +1,7 @@
 // Scenery: road, sidewalks, buildings, shops, trees, landmarks, sky, weather.
 import * as THREE from 'three';
 import { ZONES, zoneAt, frame, toWorld, rng, ROAD_HALF, START_S, FINISH_S, TOTAL, LANES } from './track.js';
+import { JOKE_BOARDS } from './gags.js';
 import { PROPS, makeProp, preloadProps } from './props.js';
 import { hasModel, model } from './assets.js';
 import { bake, defineProto, getProto, InstanceSet, Instancer, makeHandle } from './instancer.js';
@@ -80,7 +81,7 @@ const BILLBOARDS = {
 // big sports boards over the sidewalk: [zone, metres into it, side (+1 right), picture 0-3 in billboards.jpg]
 const BOARDS = [['toronto', 150, 1, 0], ['toronto', 390, -1, 1], ['toronto', 700, 1, 0], ['toronto', 1050, -1, 0], ['toronto', 1420, 1, 1], ['toronto', 1700, -1, 0],
   ['montreal', 210, 1, 2], ['montreal', 400, -1, 3], ['montreal', 620, 1, 3], ['montreal', 930, -1, 2], ['montreal', 1260, 1, 2], ['montreal', 1600, -1, 3]]
-  .map(([z, off, side, pic]) => ({ s: ZONES.find((q) => q.id === z).start + off, side, pic }));
+  .map(([z, off, side, pic]) => ({ s: ZONES.find((q) => q.id === z).start + off, side, pic })).concat(JOKE_BOARDS);
 // trees right in front of a board are left out so it can be read from the road
 const hidesBoard = (s, side) => BOARDS.some((b) => b.side === side && s > b.s - 34 && s < b.s + 5);
 
@@ -269,6 +270,7 @@ export class World {
       this.streetLife(c, s0, s1, zone, th, r, ci); yield;
     } else if (!th.park) this.highway(c, s0, s1, zone, th, r, ci);
 
+    for (const b of BOARDS) if (b.s >= s0 && b.s < s1) this.board(c, b);
     // gates and drive-thrus
     if (START_S >= s0 && START_S < s1) g.add(this.gate(START_S, ['START · DOWNTOWN TORONTO'], '#c8102e', '#fff', true));
     if (FINISH_S >= s0 && FINISH_S < s1) g.add(this.gate(FINISH_S, ['FINISH · VANCOUVER'], '#111', '#fff', true));
@@ -349,7 +351,6 @@ export class World {
         t += 8 + r() * 10;
       }
     }
-    for (const b of BOARDS) if (b.s >= s0 && b.s < s1) this.board(c, b);
     if (ci % 3 === 1) this.crossing(c, s0 + 30, r);
     for (let i = 0; i < 2; i++) {
       const mh = new THREE.Mesh(new THREE.CircleGeometry(0.65, 16), this.getMat('manhole', () => new THREE.MeshLambertMaterial({ map: manholeTexture() })));
@@ -359,10 +360,10 @@ export class World {
     this.crowd(c, s0, r, PEOPLE_THEME[id] || 'summer', 2 + ((r() * 9) | 0));
   }
 
-  board(c, { s, side, pic }) {
+  board(c, { s, side, pic, joke }) {
     const g = new THREE.Group(), W = 10, H = 5, y = 9.4;
-    const mat = this.getMat('boards', () => { const t = new THREE.TextureLoader().load('assets/textures/billboards.jpg'); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return new THREE.MeshLambertMaterial({ map: t, emissive: '#ffffff', emissiveMap: t, emissiveIntensity: 0.3 }); });
-    const geo = new THREE.PlaneGeometry(W, H), uv = geo.attributes.uv; for (let i = 0; i < 4; i++) uv.setXY(i, (uv.getX(i) + (pic % 2)) / 2, (uv.getY(i) + (pic < 2 ? 1 : 0)) / 2);
+    const mat = this.getMat(joke ? 'jokes' : 'boards', () => { const t = new THREE.TextureLoader().load(`assets/textures/${joke ? 'jokes' : 'billboards'}.jpg`); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return new THREE.MeshLambertMaterial({ map: t, emissive: '#ffffff', emissiveMap: t, emissiveIntensity: 0.3 }); });
+    const geo = new THREE.PlaneGeometry(W, H), uv = geo.attributes.uv; for (let i = 0; i < 4; i++) uv.setXY(i, (uv.getX(i) + (pic % 2)) / 2, joke ? uv.getY(i) : (uv.getY(i) + (pic < 2 ? 1 : 0)) / 2);
     const face = new THREE.Mesh(geo, mat); face.position.set(0, y, 0.2); g.add(face);
     M.box(g, W + 0.5, H + 0.5, 0.3, '#23282d', 0, y, 0); M.box(g, W + 0.5, 0.12, 1, '#3a4148', 0, y - H / 2 - 0.3, 0.5);
     M.cyl(g, 0.3, y - H / 2, '#3a4148', 0, (y - H / 2) / 2, -0.35); for (const x of [-3.6, 0, 3.6]) M.box(g, 0.5, 0.14, 0.3, '#fff3d0', x, y - H / 2 - 0.16, 0.95);

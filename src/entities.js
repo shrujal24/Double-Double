@@ -5,6 +5,7 @@ import * as M from './models.js';
 import { getProto, defineProto, makeHandle } from './instancer.js';
 import { RIDERS } from './library.js';
 import { setYaw } from './matrix.js';
+import { GAG_KINDS, addGags, stepGag } from './gags.js';
 
 export const SOLO = true;
 export const RIVALS = [
@@ -66,6 +67,7 @@ const KINDS = {
   puddle: { len: 4, wid: 3.5, ground: true },
   coffee: { len: 1.6, wid: 1.6, pickup: true },
   timbits: { len: 1.6, wid: 1.6, pickup: true },
+  ...GAG_KINDS,
 };
 
 const ACTIVE = 560; // metres ahead in which traffic is simulated: the same on every device, so difficulty never depends on it
@@ -212,6 +214,7 @@ export class Entities {
         else add('moped', s + r() * 2, LANES[li] + (r() - 0.5) * 2.4, { ...sw, brand: pick(r, FOOD), var: (r() * 3) | 0 });
       }
     }
+    addGags(add);
     // keep the drive-thru lanes clear
     this.list = this.list.filter((e) => !DRIVE_THRUS.some((t) => e.s > t - 30 && e.s < t + DT_LEN + 10 && Math.abs(e.d - LANES[3]) < 3));
     this.list.sort((a, b) => a.s - b.s);
@@ -244,7 +247,7 @@ export class Entities {
     }
   }
   handle(e) {
-    if (!e.h) { const p = this.protoFor(e) || getProto('cone'); if (!p) return null; e.h = makeHandle(p, 0xffffff, (e.s * 0.37) % 1, e.vs ? (4 + e.vs * 0.6) / 6.283 : 0); }
+    if (!e.h) { const p = this.protoFor(e) || (GAG_KINDS[e.kind] ? null : getProto('cone')); if (!p) return null; e.h = makeHandle(p, 0xffffff, (e.s * 0.37) % 1, e.vs ? (4 + e.vs * 0.6) / 6.283 : 0); }
     return e.h;
   }
 
@@ -268,6 +271,7 @@ export class Entities {
         if (e.kind === 'moose' && Math.abs(e.d) > ROAD_HALF - 3) e.vd *= -1;
         if (e.kind === 'raccoon' && Math.abs(e.d) > 14) { e.hit = true; e.gone = true; continue; }
       }
+      if (GAG_KINDS[e.kind] && stepGag(e, dt, p, events)) continue;
       const ds = Math.abs(e.s - p.s);
       if (ds < 24 && ds < (e.len + p.len) / 2 && Math.abs(e.d - p.d) < (e.wid + p.wid) / 2) {
         const ey = e.ground || !fly ? 0 : fly.arcY(e.s);
@@ -303,6 +307,7 @@ export class Entities {
         let y = fly ? fly.arcY(e.s) : 0, ry = _w.h;
         if (e.vd && Math.abs(e.vd) > Math.abs(e.vs)) ry += e.vd > 0 ? -Math.PI / 2 : Math.PI / 2;
         if (e.kind === 'pizzacoon') ry += Math.PI;
+        if (e.yaw) ry += e.yaw;
         if (e.pickup) { ry = time * 2.5; y += Math.sin(time * 3) * 0.2; }
         else if (e.kind === 'goose') y = Math.abs(Math.sin(time * 8 + e.s)) * 0.1;
         setYaw(h.m, _w.x, y, _w.z, ry);

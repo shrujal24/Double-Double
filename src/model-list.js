@@ -5,6 +5,7 @@ const mid = { lods: [[1, 40], [0.35, Infinity]], view: 320 };
 const bldg = { lods: [[1, 70], [0.4, Infinity]], shadow: false };
 const leafy = { lods: [[1, 70], [1, Infinity]] };
 export const MODEL_DEFS = {
+  open_car: { raw: true }, pony: { raw: true },
   truck: { raw: true }, truck_wheel: { raw: true },
   bldg_victorian: bldg, bldg_condo: bldg, bldg_modern: bldg, bldg_greystone: bldg,
   bus_city: mid, bus_go: mid, cn_tower: { raw: true }, streetcar: mid, ctrain: mid,

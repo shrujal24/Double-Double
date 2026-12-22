@@ -560,6 +560,10 @@ function handleEvents(events) {
       audio.fx.play(ev.kind === 'coffee' ? 'coffee' : 'timbits', { vol: 0.65, vary: 0.02 });
       if (ev.kind === 'coffee') { P.boost = Math.min(1, P.boost + 0.4); popup('Double Double! +BOOST', 'good'); G.pickupPts += 100; }
       else { P.boost = Math.min(1, P.boost + 0.25); G.pickupPts += 300; popup('Timbits! +300', 'good'); }
+    } else if (ev.type === 'gag') {
+      if (ev.pts) G.pickupPts += ev.pts;
+      if (ev.snd === 'horn') audio.horn(); else audio.fx.play(ev.snd || 'score', { vol: 0.45 });
+      popup(ev.text, ev.bad ? 'bad' : 'good');
     } else if (ev.type === 'pothole') {
       P.v *= 0.86; P.shake = 0.45; P.bump = 0.5; audio.fx.play('pothole', { vol: 0.85 }); popup('POTHOLE!', 'bad');
     } else if (ev.type === 'puddle') {
