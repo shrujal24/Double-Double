@@ -14,7 +14,7 @@ function paint(m) {
   if (mats.has(m)) return mats.get(m);
   const p = new THREE.ShaderMaterial({
     side: THREE.DoubleSide, uniforms: { map: { value: m.map || null }, tone: { value: m.color ? m.color.clone() : new THREE.Color(1, 1, 1) }, deep: { value: new THREE.Vector4() } },
-    defines: { ...(m.map && { MAP: 1 }), ...(m.vertexColors && { TINT: 1 }), ...(m.name === 'window' && { GLASS: 1 }), ...(m.alphaTest > 0 && { CUT: 1 }) },
+    defines: { LIT: m.emissive && m.emissiveIntensity > 0 && m.emissive.r + m.emissive.g + m.emissive.b > 0.3 ? '0.9' : '1.0', ...(m.map && { MAP: 1 }), ...(m.vertexColors && { TINT: 1 }), ...(m.name === 'window' && { GLASS: 1 }), ...(m.alphaTest > 0 && { CUT: 1 }) },
     vertexShader: `varying vec2 u; varying vec3 k, w, n; varying float back; uniform vec4 deep;
       #ifdef TINT
         attribute vec3 color;
@@ -26,7 +26,7 @@ function paint(m) {
       back = max(0.0, deep.w - dot(position, deep.xyz)); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: `varying vec2 u; varying vec3 k, w, n; varying float back; uniform sampler2D map; uniform vec3 tone; uniform vec4 deep;
       float h(vec2 p){ p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); }
-      void main(){ vec3 c = tone * k;
+      void main(){ vec3 c = tone * k; float mark = LIT;
       #ifdef MAP
         vec4 t = texture2D(map, u); c *= t.rgb;
         #ifdef CUT
@@ -35,9 +35,9 @@ function paint(m) {
       #endif
       #ifdef GLASS
         vec2 at = floor(vec2(w.x + w.z, w.y - 4.3) / vec2(1.5, 3.25)); float r = h(at), warm = step(0.74, h(at + 9.0));
-        c = mix(mix(vec3(0.05, 0.07, 0.09), vec3(0.2, 0.26, 0.32), r), vec3(0.42, 0.28, 0.14), warm * 0.8);
+        c = mix(mix(vec3(0.05, 0.07, 0.09), vec3(0.2, 0.26, 0.32), r), vec3(0.42, 0.28, 0.14), warm * 0.8); c *= 0.81; mark = 0.9;
       #endif
-        c *= (0.74 + 0.34 * abs(dot(normalize(n), deep.xyz)) + 0.1 * n.y) * (0.5 + 0.5 * exp(-back * 0.9)); gl_FragColor = vec4(sqrt(clamp(c, 0.0, 1.0)), 1.0); }`,
+        c *= (0.74 + 0.34 * abs(dot(normalize(n), deep.xyz)) + 0.1 * n.y) * (0.5 + 0.5 * exp(-back * 0.9)); gl_FragColor = vec4(sqrt(clamp(c, 0.0, 1.0)), mark); }`,
   });
   mats.set(m, p); return p;
 }
@@ -50,7 +50,10 @@ function setup() {
   photo = new THREE.WebGLRenderTarget(CELL * 2, CELL * 2, { samples: 4, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); copy.material.uniforms.from.value = photo.texture;
   target = new THREE.WebGLRenderTarget(W, H, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter }); target.texture.anisotropy = 8;
   material = new THREE.MeshStandardMaterial({ map: target.texture, roughness: 0.8, envMapIntensity: 0.7, alphaTest: 0.5, name: 'facade' });
-  material.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', 'vec4 shot = texture2D(map, vMapUv); diffuseColor.rgb *= shot.rgb * shot.rgb / max(0.5, shot.a * shot.a); diffuseColor.a *= shot.a;'); };
+  material.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', 'vec4 shot = texture2D(map, vMapUv); diffuseColor.rgb *= shot.rgb * shot.rgb / max(0.5, shot.a * shot.a); diffuseColor.a *= shot.a;')
+    // panes and lit shops are marked by a slightly lower alpha: after dark some of them shine
+    .replace('#include <emissivemap_fragment>', `if (uNight.x > 0.0) { float pane = smoothstep(0.975, 0.92, shot.a) * smoothstep(0.7, 0.85, shot.a); vec2 at = floor(vMapUv * vec2(${(W / CELL * 13).toFixed(1)}, ${(H / CELL * 7).toFixed(1)})); float r = fract(sin(dot(at, vec2(12.9898, 78.233))) * 43758.5453), warm = smoothstep(0.02, 0.1, shot.r * shot.r - shot.b * shot.b);
+      totalEmissiveRadiance += vec3(1.0, 0.68, 0.38) * pane * max(warm, step(0.62, r) * 0.7) * uNight.x * 0.75; }`); };
   material.customProgramCacheKey = () => 'facade';
 }
 

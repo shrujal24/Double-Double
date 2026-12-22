@@ -26,14 +26,14 @@ export function windowMaterial() {
         vec3 size = vec3(3.0, 3.25, 3.6); vec2 cell = floor(vec2(vRp.x / size.x, (vRp.y - 4.3) / size.y)); vec3 d = normalize(vRd);
         vec3 p = vec3(vRp.x - cell.x * size.x, vRp.y - 4.3 - cell.y * size.y, 0.0);
         vec3 t3 = (step(0.0, d) * size - p) / (d + 1e-5 * sign(d) + 1e-6); float t = min(t3.x, min(t3.y, t3.z)); vec3 q = p + d * t;
-        float h = wh(cell), h2 = wh(cell + 17.0), lit = step(0.62, h2);
+        float h = wh(cell), h2 = wh(cell + 17.0), lit = step(mix(0.62, 0.5, uNight.x), h2);
         vec3 wall = mix(vec3(0.42, 0.36, 0.28), vec3(0.30, 0.34, 0.38), h); vec3 c = wall;
         if (t == t3.y) c = d.y > 0.0 ? wall * 1.25 : vec3(0.20, 0.13, 0.08);
         else if (t == t3.z) { vec2 f = q.xy; float art = step(0.9, f.x) * step(f.x, 1.9) * step(1.3, f.y) * step(f.y, 2.1); c = mix(c, vec3(h2, h * 0.6, 0.3) * 0.5, art); c = mix(c, vec3(0.12, 0.09, 0.07), step(f.y, 0.85) * step(0.4, f.x) * step(f.x, 2.5)); }
-        float fall = exp(-q.z * 0.42); vec3 room = c * mix(vec3(0.16, 0.18, 0.21) * (0.35 + fall), vec3(1.25, 0.86, 0.5) * (0.55 + 0.45 * q.y / size.y), lit);
+        float fall = exp(-q.z * 0.42); vec3 room = c * mix(vec3(0.16, 0.18, 0.21) * (0.35 + fall) * (1.0 - 0.9 * uNight.x), vec3(1.25, 0.86, 0.5) * (0.55 + 0.45 * q.y / size.y), lit);
         // blinds and curtains on some of them
-        float drop = h > 0.55 ? size.y * (0.95 - 0.6 * wh(cell + 5.0)) : 9.0; if (p.y > drop) room = vec3(0.55, 0.51, 0.44) * (0.42 + 0.1 * step(0.5, fract(p.y * 9.0)));
-        float cur = h < 0.3 ? smoothstep(0.75, 0.6, min(p.x, size.x - p.x)) : 0.0; room = mix(room, vec3(0.62, 0.57, 0.5) * (0.36 + 0.12 * sin(p.x * 42.0)), cur);
+        float drop = h > 0.55 ? size.y * (0.95 - 0.6 * wh(cell + 5.0)) : 9.0; if (p.y > drop) room = vec3(0.55, 0.51, 0.44) * (0.42 + 0.1 * step(0.5, fract(p.y * 9.0))) * mix(1.0, 0.08 + 1.1 * lit, uNight.x);
+        float cur = h < 0.3 ? smoothstep(0.75, 0.6, min(p.x, size.x - p.x)) : 0.0; room = mix(room, vec3(0.62, 0.57, 0.5) * (0.36 + 0.12 * sin(p.x * 42.0)) * mix(1.0, 0.08 + 0.9 * lit, uNight.x), cur);
         totalEmissiveRadiance += room * 0.75;
       }`);
   };
@@ -66,7 +66,7 @@ function leaves(m) {
   m.onBeforeCompile = (s) => {
     s.fragmentShader = s.fragmentShader
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(mix(normal * faceDirection, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), 0.55));')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vec3(0.60, 0.58, 0.2) * 0.2;');
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vec3(0.60, 0.58, 0.2) * (0.2 - 0.19 * uNight.x);');
   };
   m.customProgramCacheKey = () => 'leafcard';
 }

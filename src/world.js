@@ -1,5 +1,6 @@
 // Scenery: road, sidewalks, buildings, shops, trees, landmarks, sky, weather.
 import * as THREE from 'three';
+import { night, uNight } from './night.js';
 import { ZONES, LOOP, HILL, LOYOLA, MCGILL, SHERIDAN, MOHAWK, MALL, inMall, roadClear, zoneAt, frame, toWorld, rng, ROAD_HALF, START_S, FINISH_S, TOTAL, LANES } from './track.js';
 import { JOKE_BOARDS } from './gags.js';
 import { CAMPUS_LANDMARKS, campusBlock, onCampus } from './campus.js';
@@ -177,17 +178,18 @@ export class World {
     const geo = new THREE.SphereGeometry(1800, 32, 16);
     this.skyMat = new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, fog: false,
-      uniforms: { top: { value: new THREE.Color('#5fb7ec') }, bottom: { value: new THREE.Color('#fde7c0') }, sunDir: { value: new THREE.Vector3(0, 1, 0) }, t: { value: 0 }, amount: { value: 0.5 }, glow: { value: 1 } },
+      uniforms: { top: { value: new THREE.Color('#5fb7ec') }, bottom: { value: new THREE.Color('#fde7c0') }, sunDir: { value: new THREE.Vector3(0, 1, 0) }, t: { value: 0 }, amount: { value: 0.5 }, glow: { value: 1 }, uNight },
       vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
       // high wispy clouds and a sun halo, worked out per pixel: no pictures, no puffy balls
-      fragmentShader: `uniform vec3 top, bottom, sunDir; uniform float t, amount, glow; varying vec3 vP;
+      fragmentShader: `uniform vec3 top, bottom, sunDir; uniform float t, amount, glow; uniform vec4 uNight; varying vec3 vP;
         float h(vec2 p){ p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); }
         float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
         float fbm(vec2 p){ float a = 0.5, s = 0.0; for (int i = 0; i < 5; i++) { s += a * n(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p; a *= 0.5; } return s; }
         void main(){ vec3 d = normalize(vP); float up = clamp(d.y * 1.9 + 0.03, 0.0, 1.0); vec3 c = mix(bottom, top, pow(up, 0.62)); c = mix(c, top * 0.72, smoothstep(0.35, 1.0, d.y));
-          float s = max(dot(d, sunDir), 0.0); c += vec3(1.0, 0.82, 0.55) * (pow(s, 9.0) * 0.22 + pow(s, 60.0) * 0.35 + smoothstep(0.9993, 0.9997, s) * 6.0) * glow;
+          float s = max(dot(d, sunDir), 0.0), N = uNight.x; c += mix(vec3(1.0, 0.82, 0.55), vec3(0.16, 0.2, 0.3), N) * (pow(s, 9.0) * 0.22 + pow(s, 60.0) * 0.35 + smoothstep(0.9993, 0.9997, s) * 6.0) * glow;
+          if (N > 0.0 && d.y > 0.03) { vec2 q = d.xz / (d.y + 0.35) * 95.0, i = floor(q); float k = h(i); c += vec3(0.8, 0.88, 1.0) * step(0.972, k) * smoothstep(0.34, 0.0, length(fract(q) - 0.5)) * (k - 0.965) * 26.0 * N * smoothstep(0.03, 0.4, d.y); }
           if (d.y > 0.015) { vec2 p = d.xz / (d.y + 0.16) * vec2(1.05, 1.5) + t * 0.004; float w = fbm(p + fbm(p * 1.7) * 0.9); float k = smoothstep(1.0 - amount * 0.86, 1.18 - amount * 0.5, w * 1.35) * smoothstep(0.015, 0.16, d.y);
-            c = mix(c, mix(vec3(0.80, 0.84, 0.90), vec3(1.12, 1.07, 1.0), smoothstep(0.35, 0.8, w + s * 0.15)) * (0.55 + 0.5 * glow), k * 0.85); }
+            c = mix(c, mix(vec3(0.80, 0.84, 0.90), vec3(1.12, 1.07, 1.0), smoothstep(0.35, 0.8, w + s * 0.15)) * (0.55 + 0.5 * glow) * mix(vec3(1.0), vec3(0.045, 0.055, 0.09), N), k * 0.85); }
           gl_FragColor = vec4(c, 1.0); }`,
     });
     this.sky = new THREE.Mesh(geo, this.skyMat);
@@ -721,6 +723,7 @@ export class World {
     const A = hexes(THEMES[prev.id]), B = hexes(THEMES[z.id]);
     for (const k of ['sky', 'horizon', 'fog', 'ground']) this.env[k].copy(A[k]).lerp(B[k], t);
     this.env.light = THEMES[prev.id].light + (THEMES[z.id].light - THEMES[prev.id].light) * t;
+    night.paint(this.env);
     this.skyMat.uniforms.top.value.copy(this.env.sky);
     this.skyMat.uniforms.bottom.value.copy(this.env.horizon);
     this.groundMat.color.copy(this.env.ground);
@@ -744,7 +747,7 @@ export class World {
     if (z.id === 'vancouver' && Math.floor(s / 700) % 2 === 1) wkind = 'blossom';
     const f = frame(s, _a); _vel.set(f.fx * v, 0, f.fz * v);
     if (this.weatherNow) wkind = this.weatherNow; // the Daily Drive can bring its own
-    this.weather.update(dt, wkind, 1, this.q.particles, camera.position, _vel, Math.min(1, this.env.light));
+    this.weather.update(dt, wkind, 1, this.q.particles, camera.position, _vel, Math.min(1, this.env.light) * (1 - 0.72 * night.now));
   }
 }
 function smooth(t) { return t * t * (3 - 2 * t); }

@@ -7,6 +7,7 @@ import { HDRLoader } from '../vendor/HDRLoader.js';
 import { MeshoptDecoder } from '../vendor/meshopt_decoder.module.js';
 import { MeshoptSimplifier } from '../vendor/meshopt_simplifier.module.js';
 import { bake, defineProto, getProto, LITE } from './instancer.js';
+import { lampPool } from './night.js';
 import { trafficMaterial, trafficReady } from './traffic.js';
 import { MODEL_DEFS, CORE } from './model-list.js';
 import { dress } from './street.js';
@@ -69,6 +70,7 @@ function sharedTexture(t) {
   const have = pictures.get(key); if (have) return have;
   t.anisotropy = 4; pictures.set(key, t); return t;
 }
+const LAMPS = { lantern_maple: 0.5, lantern_van: 0.5, street_light: 2.2 }; // where their light falls, in metres in front of the post
 const SLOTS = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap'];
 
 const inflight = new Map();
@@ -91,6 +93,7 @@ function loadModel(name, jobs, renderer) {
         for (const part of [...root.children]) { const b = new THREE.Box3().setFromObject(part); const parts = bake(new THREE.Group().add(part)), far = def.facade && facade(renderer, parts, b); protoWithLods(part.name, parts, far ? [...def.lods.slice(0, -1), [far, Infinity]] : def.lods, { ...def, meta: { w: 2 * Math.round(b.max.x) } }); yield; }
         if (name === 'traffic') for (const k of ['map', 'metalnessMap']) { renderer.initTexture(trafficMaterial()[k]); yield; }
       } else if (!def.raw) protoWithLods(name, root, def.lods || [[1, 40], [0.35, Infinity]], def);
+      if (LAMPS[name]) for (const l of getProto(name).levels) l.parts.push(lampPool(LAMPS[name]));
       if (name === 'tree_fall') farCrown = thinCrown(getProto(name));
       yield;
       // upload textures now, one per slice, instead of on the frame the model first appears

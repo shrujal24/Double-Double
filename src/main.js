@@ -15,6 +15,7 @@ import { ChaseCamera } from './camera.js';
 import { Audio } from './audio.js';
 import { Leaderboard, cleanName } from './leaderboard.js';
 import { store } from './store.js';
+import { night } from './night.js';
 import { SCHOOLS, SchoolBoard, school, plain, POINTS_A_DAY } from './schools.js';
 import { Purse } from './purse.js';
 import { Finale, STOP_S } from './finale.js';
@@ -904,7 +905,7 @@ function updateWanted(dt) {
 
 // ---------- Camera ----------
 const chase = new ChaseCamera(camera);
-refreshSettings = setupSettings({ quality, audio, radio, chase, isTouch });
+refreshSettings = setupSettings({ night, quality, audio, radio, chase, isTouch });
 const R = { s: 0, d: 0, y: 0 };                 // where things are drawn: between the last two simulation steps
 const prev = { s: 0, d: 0, y: 0 };
 function snapCamera() { R.s = prev.s = P.s; R.d = prev.d = P.d; R.y = prev.y = P.y; chase.snap(R, P); }
@@ -1008,10 +1009,10 @@ function draw(dt, alpha) {
   if (driving && G.rival) ghost.draw(Math.max(0, G.raceTime - (G.state === 'race' ? back : 0)), R, camera); else ghost.root.visible = false;
   flags.draw(G.time, R.s, camera);
   { const w = driving ? Math.max(hillView(R.s), clearAir(R.s) * 0.45) : 0; scene.fog.near = 130 + w * 420; scene.fog.far = Q.view * 0.95 + w * 1500; } // clear air on the mountain: the whole city shows
-  world.update(dt, R.s, camera, driving ? P.v : 0, _sunDir);
+  night.step(dt, !!zone.city); world.update(dt, R.s, camera, driving ? P.v : 0, _sunDir);
   sunK += (LIGHT.sun[zone.id === 'toronto' ? 0 : 1] - sunK) * (dt ? Math.min(1, dt * 0.8) : 1);
-  hemi.intensity = LIGHT.hemi * world.env.light; sun.intensity = sunK * world.env.light; scene.environmentIntensity = LIGHT.sky;
-  camera.updateMatrixWorld();
+  hemi.intensity = LIGHT.hemi * world.env.light; sun.intensity = sunK * world.env.light; scene.environmentIntensity = LIGHT.sky; night.light(sun, hemi, scene);
+  camera.updateMatrixWorld(); night.aim(camera, truck.root.position.x, truck.root.position.y, truck.root.position.z, truck.root.rotation.y);
   dyn.begin();
   world.refresh(camera, Q, dyn);
   const cx = camera.position.x, cz = camera.position.z;
@@ -1021,7 +1022,7 @@ function draw(dt, alpha) {
   prof.end('world');
   if (frameNo % Math.max(Q.shadowEvery, quality.shadowEvery) === 0) renderer.shadowMap.needsUpdate = true;
   prof.begin('render'); prof.gpuBegin();
-  post.render(scene, camera, quality.scale, { msaa: quality.msaa, fx: quality.fx, time: G.time, boost: P.boosting && !chase.reduced ? 1 : 0, warm: Math.min(1, world.env.light) });
+  post.render(scene, camera, quality.scale, { msaa: quality.msaa, fx: quality.fx, time: G.time, boost: P.boosting && !chase.reduced ? 1 : 0, warm: Math.min(1, world.env.light) * (1 - night.now) });
   prof.gpuEnd(); prof.end('render'); if (touches.children.length) endTouches();
 }
 
@@ -1169,4 +1170,4 @@ requestAnimationFrame(loop);
 boot().catch((e) => { console.error(e); $('loading').classList.add('error'); $('retryBtn').onclick = () => location.reload(); });
 
 // debugging / testing hook
-window.__ddd = { LIGHT, handleEvents, garage, photo, finale, simulate, endParty, lb, schools, purse, daily, ghosts, ghost, flags, rec, begin, dailyRace, saveRun, get lastRun() { return lastRun; }, skyBanner, home, radio, goose, bikers, audio, G, P, R, ents, world, fly, police, startRace, finishRace, Q, quality, camera, truck, sun, hemi, scene, renderer, jobs, prof, post, dyn, chase, draw, warmUp };
+window.__ddd = { LIGHT, night, handleEvents, garage, photo, finale, simulate, endParty, lb, schools, purse, daily, ghosts, ghost, flags, rec, begin, dailyRace, saveRun, get lastRun() { return lastRun; }, skyBanner, home, radio, goose, bikers, audio, G, P, R, ents, world, fly, police, startRace, finishRace, Q, quality, camera, truck, sun, hemi, scene, renderer, jobs, prof, post, dyn, chase, draw, warmUp };

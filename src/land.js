@@ -1,6 +1,7 @@
 // The land itself: grass, fields and snow that vary from place to place instead of one flat colour, and the mountains
 // that stand on the horizon from the end of the prairies to Vancouver.
 import * as THREE from 'three';
+import { uNight } from './night.js';
 
 let grass = null;
 const NOISE = `
@@ -45,14 +46,14 @@ export function mountainRange() {
   }
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(P, 3)); geo.setIndex(I); geo.computeVertexNormals();
   const mat = new THREE.ShaderMaterial({
-    transparent: true, depthWrite: true, side: THREE.DoubleSide, uniforms: { amount: { value: 1 }, haze: { value: new THREE.Color() }, sun: { value: new THREE.Vector3(0.4, 0.6, 0.5) } },
+    transparent: true, depthWrite: true, side: THREE.DoubleSide, uniforms: { amount: { value: 1 }, haze: { value: new THREE.Color() }, sun: { value: new THREE.Vector3(0.4, 0.6, 0.5) }, uNight },
     vertexShader: 'varying vec3 vP, vN; void main(){ vP = position; vN = normal; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `varying vec3 vP, vN; uniform float amount; uniform vec3 haze, sun;${NOISE}
+    fragmentShader: `varying vec3 vP, vN; uniform float amount; uniform vec3 haze, sun; uniform vec4 uNight;${NOISE}
       void main(){
         vec3 n = normalize(vN); vec2 q = vP.xz / 26.0 + vP.y / 40.0; float rough = ln(q) * 0.6 + ln(q * 2.7) * 0.4; n = normalize(n + vec3(ln(q * 1.7) - 0.5, 0.0, ln(q * 1.7 + 31.0) - 0.5) * 0.9);
         float snow = smoothstep(0.16, 0.34, n.y * 0.5 + (vP.y - 110.0) / 430.0 + (rough - 0.5) * 0.5), trees = smoothstep(120.0, 60.0, vP.y + rough * 50.0);
         vec3 c = mix(mix(vec3(0.17, 0.19, 0.22) * (0.7 + 0.6 * rough), vec3(0.06, 0.1, 0.09), trees), vec3(0.86, 0.91, 0.98), snow * (1.0 - trees * 0.7));
-        c *= 0.5 + 0.8 * max(0.0, dot(n, normalize(sun)));
+        c *= (0.5 + 0.8 * max(0.0, dot(n, normalize(sun)))) * mix(vec3(1.0), vec3(0.055, 0.07, 0.12), uNight.x);
         c = mix(c, haze, mix(0.82, 0.16, smoothstep(0.0, 330.0, vP.y))); gl_FragColor = vec4(c, amount);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

@@ -1,5 +1,6 @@
 // The player's pickup: body on springs, spinning wheels, steering front wheels, brake lights, flag.
 import * as THREE from 'three';
+import { night } from './night.js';
 import { toWorld, slopeAt } from './track.js';
 import { flagTexture } from './textures.js';
 import { model, whenLoaded } from './assets.js';
@@ -68,6 +69,6 @@ export class Truck {
     this.spin = (this.spin + P.v * dt / 0.358) % (Math.PI * 2);
     for (const w of this.wheels) { w.hub.rotation.x = this.spin; if (w.front) w.pivot.rotation.y = this.steer; w.pivot.position.y = w.y - (P.air ? 0.1 : 0); }
     this.flagT.value = time * (1 + P.v / 30);
-    if (this.brake) this.brake.emissiveIntensity = P.braking ? 4 : 0.4;
+    if (this.brake) this.brake.emissiveIntensity = P.braking ? 4 : 0.4 + 0.9 * night.now;
   }
 }

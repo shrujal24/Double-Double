@@ -34,7 +34,7 @@ function patch(shader, anim) {
     .replace('#include <common>', '#include <common>\nvarying vec3 vSurf; uniform float uBlink;')
     .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vSurf.x;')
     .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vSurf.y;')
-    .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * (vSurf.z > 9.5 ? 4.0 * step(0.0, sin(uBlink + (vSurf.z > 10.5 ? 3.1416 : 0.0))) : vSurf.z);');
+    .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * (vSurf.z > 9.5 ? 4.0 * step(0.0, sin(uBlink + (vSurf.z > 10.5 ? 3.1416 : 0.0))) : vSurf.z * (1.0 + 1.5 * uNight.x * step(0.9, vSurf.z)));');
 }
 
 export const SURFACE = new THREE.MeshStandardMaterial({ vertexColors: true, envMapIntensity: 1 });
