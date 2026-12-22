@@ -460,6 +460,13 @@ body.touch #ghostChip { top: calc(var(--u) * 4.4 + var(--safe-t)); right: auto; 
 #title.poster.tall .title-art::after { height: 34%; }
 #profileBtn i { font-style: normal; } #title.poster.tall #profileBtn i { display: none; }
 
+/* may we count this visit? asked on the home screen only, on the picture and never over the menu */
+#visits { position: absolute; z-index: 3; right: max(16px, var(--safe-r)); top: calc(16px + var(--safe-t)); width: min(330px, calc(100vw - 24px)); padding: 10px 12px; border-radius: 12px; background: rgba(19, 41, 61, .9); color: var(--cream); font: 14px/1.4 system-ui, sans-serif; letter-spacing: 0; text-align: left; }
+#visits[hidden] { display: none; } #visits p { margin: 0 0 8px; } #visits a { color: inherit; }
+#visits .btn { width: calc(50% - 4px); margin: 0; min-width: 0; min-height: 40px; padding: 6px 4px; font: 700 14px/1.2 system-ui, sans-serif; background: var(--cream); color: var(--ink); } #visits .btn + .btn { margin-left: 8px; }
+#title.poster.side #visits { top: auto; bottom: 16px; }
+#title.poster.tall #visits { position: relative; order: -1; top: auto; right: auto; flex: none; margin: 0 auto 12px; }
+
 /* save to the home screen, over the finish screen */
 #homeBox { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 16px; background: rgba(19, 41, 61, .6); }
 #homeBox.hidden { display: none; }
