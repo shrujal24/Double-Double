@@ -262,7 +262,7 @@ function startRace() {
   snapCamera();
 }
 
-function quietLoops() { audio.fx.quiet(); audio.engine(0, false, false); audio.sirenLoop(0, 0); audio.chopper(0); }
+function quietLoops() { audio.fx.quiet(); audio.engine(0, false, false); audio.sirenLoop(0, 0); }
 function pause() { if (G.state !== 'race' && G.state !== 'countdown') return; quietLoops(); G.prevState = G.state; G.state = 'paused'; syncToggles(); showScreen('pause'); }
 function resume() { if (G.state !== 'paused') return; G.state = G.prevState || 'race'; showScreen(null); last = performance.now(); acc = 0; }
 // a race that is left before Vancouver still gives its coins
@@ -790,8 +790,6 @@ function handleEvents(events) {
       P.v *= 0.86; P.shake = 0.45; P.bump = 0.5; audio.fx.play('pothole', { vol: 0.85 }); popup('POTHOLE!', 'bad');
     } else if (ev.type === 'puddle') {
       P.v *= 0.93; P.shake = 0.2; audio.fx.play('puddle', { vol: 0.6 }); popup('SPLASH!', 'good');
-    } else if (ev.type === 'heli') {
-      audio.fx.play('radio', { vol: 0.5 }); showBanner('POLICE HELICOPTER!', 'Boost to escape the searchlight', '🚁', '#4da3ff');
     } else if (ev.type === 'police') {
       audio.fx.play('radio', { vol: 0.45 }); popup('POLICE! LOSE THEM!', 'cop');
     } else if (ev.type === 'copDown') {
@@ -899,7 +897,6 @@ function updateWanted(dt) {
   const near = police.nearestGap(P.s);
   wantedEl.classList.toggle('flash', near < 120);
   audio.sirenLoop(G.state === 'race' && police.cops.length ? Math.max(0, 1 - near / 260) : 0, dt);
-  audio.chopper(G.state === 'race' && police.heli ? Math.max(0.2, 1 - Math.abs(police.heli.s - P.s) / 200) : 0);
   // the swarm banner
   const sw = inSwarm(P.s + 60);
   if (sw && G.swarmShown !== sw && G.state === 'race') { G.swarmShown = sw; showBanner('DELIVERY RUSH HOUR', 'Plough through, you will not slow down!', '🛵', '#3ddc84'); }
@@ -1116,7 +1113,7 @@ async function warmUp() {
   for (const o of [{ mown: true }, { mown: true, leaves: true }, { crop: true }]) { const m = new THREE.Mesh(tri, landMaterial(o)); m.position.y = -900; m.frustumCulled = false; m.receiveShadow = true; warm.add(m); }
   { const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(1, 0, 0)]), new THREE.LineBasicMaterial()); l.position.y = -900; l.frustumCulled = false; warm.add(l); }
   try { await renderer.compileAsync(scene, camera); } catch { /* falls back to compiling when first drawn */ }
-  firstDraw(scene); // also what is hidden for now: planes, flags, the helicopter
+  firstDraw(scene); // also what is hidden for now: planes, flags
   world.weather.mesh.visible = false;
   return () => { scene.remove(warm); for (const m of warm.children) m.dispose?.(); /* the geometry data stays: the real batches share it */ };
 }

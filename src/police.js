@@ -5,38 +5,12 @@
 // the meter drains as soon as you have space. BUSTED only when it is full. Get clear to lose a star.
 import { copHandle } from './traffic.js';
 import { toWorld, slopeAt, LANES, ROAD_HALF } from './track.js';
-import * as THREE from 'three';
 import * as M from './models.js';
 import { getProto, makeHandle } from './instancer.js';
 import { setYaw } from './matrix.js';
 import { blink } from './surface.js';
 
-// 5-star police helicopter with a searchlight
-function buildHeli() {
-  const g = new THREE.Group();
-  const body = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), new THREE.MeshLambertMaterial({ color: '#1b2a4a' }));
-  body.scale.set(1.3, 1.15, 2.4); g.add(body);
-  const belly = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), new THREE.MeshLambertMaterial({ color: '#f4f4f4' }));
-  belly.scale.set(1.32, 0.6, 2.2); belly.position.y = -0.45; g.add(belly);
-  const glass = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), new THREE.MeshLambertMaterial({ color: '#8fc1e3' }));
-  glass.scale.set(1.05, 0.8, 1.2); glass.position.set(0, 0.25, 1.35); g.add(glass);
-  const boom = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.35, 4.2), body.material); boom.position.set(0, 0.3, -3.6); g.add(boom);
-  const fin = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.3, 0.8), body.material); fin.position.set(0, 0.9, -5.5); g.add(fin);
-  for (const x of [-0.9, 0.9]) { const sk = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 3.4), new THREE.MeshLambertMaterial({ color: '#222' })); sk.position.set(x, -1.35, 0); g.add(sk); }
-  const rotor = new THREE.Group(); rotor.position.y = 1.35; g.add(rotor);
-  for (const r of [0, Math.PI / 2]) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.05, 11), new THREE.MeshLambertMaterial({ color: '#111' })); b.rotation.y = r; rotor.add(b); }
-  const tail = new THREE.Group(); tail.position.set(0.2, 0.9, -5.5); g.add(tail);
-  const tb = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.6, 0.18), new THREE.MeshLambertMaterial({ color: '#111' })); tail.add(tb);
-  const lr = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.15, 0.3), M.POLICE_LIGHTS.red); lr.position.set(-0.4, 1.1, 0); g.add(lr);
-  const lb = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.15, 0.3), M.POLICE_LIGHTS.blue); lb.position.set(0.4, 1.1, 0); g.add(lb);
-  // searchlight beam (apex at the heli) and the bright spot on the road
-  const cg = new THREE.ConeGeometry(1, 1, 20, 1, true); cg.translate(0, -0.5, 0); cg.rotateX(Math.PI);
-  const beam = new THREE.Mesh(cg, new THREE.MeshBasicMaterial({ color: '#fff6c8', transparent: true, opacity: 0.13, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
-  const spot = new THREE.Mesh(new THREE.CircleGeometry(1, 24), new THREE.MeshBasicMaterial({ color: '#fff3c0', transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false }));
-  spot.rotation.x = -Math.PI / 2;
-  return { g, rotor, tail, beam, spot };
-}
-const _w = {}, _up = new THREE.Vector3(0, 1, 0), _dir = new THREE.Vector3();
+const _w = {};
 
 const STAR_AT = [1, 4, 8, 13, 20];
 const FOLLOW = 26;            // metres behind you while they only follow
@@ -49,7 +23,6 @@ const HEAT = { cyclist: 1, courier: 1, moped: 1, dcar: 1.5, streetcar: 2, ctrain
 export class Police {
   constructor(scene) { this.scene = scene; this.cops = []; this.reset(); }
   reset() {
-    this.removeHeli();
     this.cops = []; this.heat = 0; this.stars = 0; this.evadeT = 0; this.spawnT = 0; this.bustT = 0; this.flash = 0;
     this.capture = 0; this.ramT = 0;
   }
@@ -133,30 +106,6 @@ export class Police {
       if (gap > -4 && gap < 13 && p.v < 14 && c.stunT <= 0) pressed = true;
       if (gap > 520) this.remove(i);
     }
-    // 5 stars: the helicopter joins in. It hovers over you with a searchlight; only boosting can out-run it.
-    if (this.stars >= 5 && !this.heli && this.bustT <= 0) {
-      this.heli = buildHeli(); this.heli.s = p.s - 120; this.heli.d = 0;
-      this.scene.add(this.heli.g, this.heli.beam, this.heli.spot); events.push({ type: 'heli' });
-    }
-    if (this.heli && this.stars < 5) this.removeHeli();
-    if (this.heli) {
-      const hl = this.heli;
-      const want = p.s + 6;
-      hl.v = Math.min(vmax * 1.06, Math.max(0, (want - hl.s) * 1.5 + p.v * 0.9));
-      hl.s += hl.v * dt; hl.d += (p.d * 0.6 + 5 - hl.d) * Math.min(1, dt * 1.5);
-      const w = toWorld(hl.s, hl.d), y = 20 + Math.sin(time * 1.3) * 0.8 + p.y + w.y;
-      hl.g.position.set(w.x, y, w.z); hl.g.rotation.set(0.12, w.h, Math.sin(time * 0.9) * 0.05);
-      hl.rotor.rotation.y += dt * 40; hl.tail.rotation.x += dt * 50;
-      // beam from the heli to just behind the truck (or wherever it last saw you)
-      hl.lock = p.s - hl.s < 60;
-      const t = toWorld(hl.lock ? p.s : hl.s + 25, hl.lock ? p.d : hl.d);
-      const ty = t.y + (hl.lock ? p.y : 0); hl.spot.position.set(t.x, ty + 0.06, t.z); hl.spot.scale.setScalar(4.2);
-      _dir.set(t.x - w.x, ty - y + 1.4, t.z - w.z);
-      const len = _dir.length(); _dir.normalize();
-      hl.beam.position.set(w.x, y - 1.4, w.z); hl.beam.quaternion.setFromUnitVectors(_up, _dir); hl.beam.scale.set(4.2, len, 4.2);
-      if (hl.lock) nearest = Math.min(nearest, 60); // can't shake the cops while the searchlight is on you
-    }
-
     // the capture meter: rams and being boxed in fill it, open road empties it
     if (this.bustT <= 0 && pressed) this.capture += BOXED * dt;
     else if (this.ramT < 1.6) this.capture = Math.max(0, this.capture - dt * (nearest > 45 ? 0.16 : 0.02));
@@ -173,7 +122,6 @@ export class Police {
     this.heat = this.stars ? STAR_AT[this.stars - 1] : 0;
     while (this.cops.length > Math.min(4, this.stars)) this.remove(this.cops.length - 1);
   }
-  removeHeli() { if (this.heli) { this.scene.remove(this.heli.g, this.heli.beam, this.heli.spot); this.heli = null; } }
   remove(i) { this.cops.splice(i, 1); }
   draw(back, dt, cx, cz, q, dyn) {
     this.flash += dt * 7; blink.value = this.flash;
@@ -182,7 +130,7 @@ export class Police {
   }
   bust() {
     for (let i = this.cops.length - 1; i >= 0; i--) this.remove(i);
-    this.heat = 0; this.stars = 0; this.evadeT = 0; this.bustT = 12; this.capture = 0; this.ramT = 0; this.removeHeli();
+    this.heat = 0; this.stars = 0; this.evadeT = 0; this.bustT = 12; this.capture = 0; this.ramT = 0;
   }
   nearestGap(s) { let n = Infinity; for (const c of this.cops) n = Math.min(n, Math.abs(s - c.s)); return n; }
 }
