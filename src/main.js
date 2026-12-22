@@ -288,7 +288,15 @@ async function saveRun() {
     else renderSaveBox();
   } catch (e) { saved = false; $('saveBox').textContent = 'Could not save: ' + e.message; }
 }
-const SIGN_IN = '<button class="btn google sm" data-signin="google">Continue with Google</button>' + (xSignIn ? '<button class="btn x sm" data-signin="twitter">Continue with 𝕏</button>' : '');
+const G_ICON = '<svg class="gi" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.7 1.2 9.2 3.6l6.9-6.9C35.9 2.4 30.5 0 24 0 14.6 0 6.5 5.4 2.6 13.2l8 6.2C12.4 13.700 17.700 9.500 24 9.500z"/><path fill="#4285F4" d="M47 24.500c0-1.600-.1-3.100-.4-4.500H24v9h12.900c-.6 3-2.300 5.500-4.800 7.200l7.700 6C44.400 38 47 31.900 47 24.500z"/><path fill="#FBBC05" d="M10.500 28.600a14.500 14.500 0 0 1 0-9.200l-8-6.200a24 24 0 0 0 0 21.600z"/><path fill="#34A853" d="M24 48c6.500 0 11.900-2.100 15.900-5.800l-7.700-6c-2.200 1.500-4.900 2.300-8.200 2.300-6.300 0-11.600-4.200-13.500-9.900l-8 6.200C6.500 42.600 14.600 48 24 48z"/></svg>';
+const SIGN_IN = `<button class="btn google sm" data-signin="google">${G_ICON}Continue with Google</button>` + (xSignIn ? '<button class="btn x sm" data-signin="twitter">𝕏&nbsp; Continue with X</button>' : '');
+const X_SOON = xSignIn ? '' : '<button class="btn x sm soon" disabled>𝕏&nbsp; X sign-in coming soon</button>';
+// the home page offers sign-in before the first race
+function renderTitleSignin(u) {
+  $('titleSignin').innerHTML = u ? `<div class="me">${u.photo ? `<img src="${esc(u.photo)}" alt="" referrerpolicy="no-referrer">` : `<span class="av">${esc((u.name || '?')[0])}</span>`}<span>Racing as<b>${esc(u.name)}</b></span><button class="lnk" id="titleOut">Sign out</button></div>`
+    : `<p>Sign in to save your scores online</p>${SIGN_IN}${X_SOON}`;
+  if (u) $('titleOut').onclick = () => lb.signOut();
+}
 function renderSaveBox() {
   const box = $('saveBox');
   saved = false;
@@ -316,7 +324,7 @@ async function openLeaderboard() {
   $('lbNote').textContent = lb.online ? 'Top 50 drivers across Canada.' : 'The online leaderboard is not set up yet. These are your scores on this device.';
   try {
     const { rows } = await lb.top50();
-    if (!rows.length) { list.innerHTML = '<li>No scores yet. Be the first!</li>'; return; }
+    if (!rows.length) { list.innerHTML = '<li class="empty">No scores yet. Be the first!</li>'; return; }
     list.innerHTML = rows.map((r, i) => {
       const me = lb.user && r.id === lb.user.uid;
       const av = r.photo ? `<img src="${esc(r.photo)}" alt="" referrerpolicy="no-referrer">` : `<span class="av">${esc((r.name || '?')[0])}</span>`;
@@ -325,7 +333,7 @@ async function openLeaderboard() {
   } catch (e) { list.innerHTML = `<li>Could not load the leaderboard (${esc(e.message)})</li>`; }
 }
 function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]); }
-lb.onUser((u) => { $('whoami').textContent = u ? `Signed in as ${u.name}` : ''; });
+lb.onUser((u) => { $('whoami').textContent = u ? `Signed in as ${u.name}` : ''; renderTitleSignin(u); });
 function guestName() { return cleanName(''); } // guests post as 'Guest Driver'
 
 // ---------- Screens ----------
@@ -380,7 +388,7 @@ $('soundToggle').onclick = () => { audio.init(); audio.setMuted(!audio.muted); s
 // sparkling headlights pinned to the art.
 {
   const ARTS = {
-    wide: { src: 'assets/title-art.jpg', w: 1672, h: 941, lights: [[672, 662], [975, 655]], fit: 'cover' },
+    wide: { src: 'assets/title-art.webp', w: 1662, h: 931, lights: [[667, 657], [970, 650]], fit: 'cover' },
     tall: { src: 'assets/title-art-mobile.webp', w: 941, h: 1672, lights: [[126, 1102], [392, 1090]], fit: 'width', logo: { src: 'assets/title-logo-mobile.webp', x: 87, y: 8, w: 804, h: 409 } },
   };
   let cur = null;
@@ -393,9 +401,12 @@ $('soundToggle').onclick = () => { audio.init(); audio.setMuted(!audio.muted); s
       img.src = a.src;
       if (a.logo && !logo.src) logo.src = a.logo.src;
     }
-    const W = innerWidth, Hh = innerHeight;
+    // computers and tablets: a menu column on the left, the whole poster beside it
+    const side = a === ARTS.wide && innerWidth >= 900 && innerHeight >= 520, col = side ? Math.round(Math.max(Math.min(400, Math.max(300, innerWidth * 0.235)), innerWidth - innerHeight * 1.76)) : 0;
+    $('title').classList.toggle('side', side); $('title').style.setProperty('--col', `${col}px`);
+    const W = innerWidth - col, Hh = innerHeight;
     const k = a.fit === 'width' ? W / a.w : Math.max(W / a.w, Hh / a.h);
-    const ox = a.fit === 'width' ? 0 : (W - a.w * k) / 2, oy = a.fit === 'width' ? 0 : (Hh - a.h * k) / 2;
+    const ox = a.fit === 'width' ? 0 : (W - a.w * k) * (side ? 0.22 : 0.5), oy = a.fit === 'width' ? 0 : (Hh - a.h * k) * (side ? 0.5 : 0.1);
     ['glintL', 'glintR'].forEach((id, i) => { const el = $(id); el.style.left = `${ox + a.lights[i][0] * k}px`; el.style.top = `${oy + a.lights[i][1] * k}px`; el.style.fontSize = `${k * (a === ARTS.tall ? 16 : 22)}px`; });
     if (a.logo) Object.assign(logo.style, { left: `${ox + a.logo.x * k}px`, top: `${oy + a.logo.y * k}px`, width: `${a.logo.w * k}px`, height: `${a.logo.h * k}px` });
   };

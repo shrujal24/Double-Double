@@ -288,3 +288,25 @@ body.touch #boostWrap { bottom: calc(0.9em + var(--safe-b)) !important; }
 #touch button { padding: 0; } #touch button.steer svg { width: 58%; height: 58%; } #tHorn svg { width: 58% !important; height: 58% !important; }
 #boostWrap { background: var(--red) !important; border-color: var(--cream) !important; } #boostFill { background: var(--cream); } #boostWrap.on #boostFill { background: repeating-linear-gradient(-45deg, var(--gold) 0 10px, #fff1b8 10px 20px); }
 #title.poster.tall #lbBtn { background: var(--cream) !important; color: var(--red) !important; border-color: var(--red) !important; }
+
+/* ---------- Home page on computers and tablets: a big menu column with the whole poster beside it ---------- */
+.side-head, #titleSignin { display: none; }
+#title.poster.side { align-items: stretch; --f: clamp(14px, min(2.05vh, var(--col) * 0.052), 21px); }
+#title.poster.side .title-art { left: var(--col); background-position: 22% 50%; }
+#title.poster.side .title-card { flex: none; flex-direction: column; align-items: stretch; justify-content: center; gap: calc(var(--f) * 0.95); width: var(--col); max-width: none; height: 100%; margin: 0; padding: calc(var(--f) * 1.1) calc(var(--f) * 1.5); font-size: var(--f); overflow-y: auto;
+  background: repeating-linear-gradient(-45deg, rgba(200,16,46,0.035) 0 14px, transparent 14px 28px), var(--cream); border: 0; border-right: 10px solid var(--red); border-radius: 0; box-shadow: 4px 0 0 var(--cream), 8px 0 0 var(--edge), 14px 0 30px rgba(0,0,0,0.35); color: var(--ink); }
+#title.poster.side .side-head { display: flex; align-items: center; justify-content: center; gap: 0.7em; color: var(--red); font-size: 1.18em; line-height: 1.15; text-align: left; } .side-head svg { width: 3.1em; height: 3.1em; flex: none; transform: rotate(-8deg); }
+#title.poster.side .title-card .btn { width: 100%; font-size: 1.32em; padding: 0.62em 0.6em; text-align: center; display: flex; align-items: center; justify-content: center; gap: 0.5em; }
+#title.poster.side .title-card .btn.big { font-size: 2.15em; padding: 0.62em 0.4em; animation: startPulse 2.2s ease-in-out infinite; } @keyframes startPulse { 50% { transform: scale(1.025); } }
+#title.poster.side .title-card .btn .lbl { display: inline; }
+#title.poster.side #titleSignin { display: flex; flex-direction: column; gap: 0.85em; padding: 0.9em 0.95em 1.1em; border: 3px dashed rgba(200,16,46,0.45); border-radius: 1em; background: rgba(255,255,255,0.55); }
+#titleSignin p { margin: 0; text-align: center; font-size: 1em; color: var(--ink); }
+#title.poster.side #titleSignin .btn { font-size: 1.12em; text-transform: none; background: #fff; color: #1f1f1f; border-color: var(--red); } #title.poster.side #titleSignin .btn.x { background: #101010; color: #fff; border-color: #101010; } #titleSignin .btn.soon { opacity: 0.5; cursor: default; }
+.gi { width: 1.25em; height: 1.25em; vertical-align: -0.25em; margin-right: 0.45em; flex: none; } #titleSignin .gi { margin: 0; }
+#titleSignin .me { display: flex; align-items: center; gap: 0.7em; } #titleSignin .me img, #titleSignin .me .av { width: 2.7em; height: 2.7em; border-radius: 50%; border: 3px solid var(--red); flex: none; } #titleSignin .me .av { display: grid; place-items: center; background: var(--red); color: var(--cream); }
+#titleSignin .me span:not(.av) { flex: 1; min-width: 0; font-size: 0.85em; } #titleSignin .me b { display: block; font-weight: 400; font-size: 1.35em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #titleSignin .lnk { font: inherit; font-size: 0.85em; background: none; border: 0; color: var(--red); text-decoration: underline; cursor: pointer; padding: 0.4em; }
+#title.poster.side #whoami { display: none; } #title.poster.side .madeby { white-space: normal; text-align: center; font-size: 0.86em; color: var(--ink); margin: 0.2em 0 0; } #title.side .madeby b { color: var(--red) !important; }
+@media (prefers-reduced-motion: reduce) { #title.poster.side .title-card .btn.big { animation: none; } }
+#title.poster.side .title-card .btn.big { margin-bottom: 0.32em; }
+#title.poster:not(.side):not(.tall) .title-art { background-position: 50% 10%; }
+#lbList li.empty { display: block; text-align: center; }
