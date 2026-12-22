@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { ZONES, zoneAt, frame, toWorld, rng, ROAD_HALF, START_S, FINISH_S, TOTAL, LANES } from './track.js';
 import { JOKE_BOARDS } from './gags.js';
+import { CAMPUS_LANDMARKS, campusBlock, onCampus } from './campus.js';
 import { PROPS, makeProp, preloadProps } from './props.js';
 import { hasModel, model } from './assets.js';
 import { bake, defineProto, getProto, InstanceSet, Instancer, makeHandle } from './instancer.js';
@@ -90,7 +91,7 @@ const GORGE = 44; // depth of the Niagara gorge below the Parkway
 const glbOr = (name, fb) => { const o = model(name); if (!o) return null; /* not loaded yet: try again next frame */ const g = new THREE.Group(); g.add(o); return g; };
 // offsets that lie beyond what a shortened stretch has left are pulled in, in proportion
 const LONG = { toronto: 2800, montreal: 3000, calgary: 3000, vancouver: 3000, prairies: 1000, rockies: 1000 };
-const LANDMARKS = [
+const LANDMARKS = [...CAMPUS_LANDMARKS,
   // [zone, metres into zone, side offset d, builder, scale, {rot, view, behind}]
   ['niagara', 980, -190, M.niagaraFalls, 1.1, { faceS: 500, view: 1800, behind: 700, y: -GORGE }],
   ['niagara', 300, 70, M.ferrisWheel, 1, { rot: -Math.PI / 2 }],
@@ -291,10 +292,11 @@ export class World {
 
   // storefront row, towers behind, picture props
   cityBlock(c, s0, s1, zone, th, r) {
-    const set = GLB_SETS[zone.id];
+    const set = GLB_SETS[zone.id], campus = onCampus(s0);
+    if (campus) campusBlock(this, c, s0, s1);
     for (const side of [-1, 1]) {
       let resv = null;
-      for (const pr of PROPS) {
+      if (!campus) for (const pr of PROPS) {
         if (resv || !pr.zones.includes(zone.id) || r() >= pr.chance) continue;
         const ps = s0 + 8 + r() * Math.max(1, (s1 - s0) - pr.width - 16); resv = [ps - 1, ps + pr.width + 1];
         const pg = makeProp(pr, th.road === 'snow' ? 'snow' : 'default'), mid = ps + pr.width / 2, pos = toWorld(mid, side * (ROAD_HALF + 6.8)), aim = toWorld(mid - 12, 0);
@@ -302,7 +304,7 @@ export class World {
         if (pg.userData.update) (c.anim ||= []).push(pg);
       }
       let s = s0 + r() * 3, guard = 0;
-      while (s < s1 - 6 && guard++ < 12) {
+      while (!campus && s < s1 - 6 && guard++ < 12) {
         const name = set[(r() * set.length) | 0], p = getProto(name), w = p ? p.size.x : 14;
         if (s + w > s1 + 4) { if (guard > 8) break; continue; }
         if (resv && s + w > resv[0] && s < resv[1]) { s = resv[1] + 0.5; continue; }
@@ -311,7 +313,7 @@ export class World {
       }
       // second row: taller towers for depth
       const farH = { toronto: [35, 130], vancouver: [30, 110], calgary: [25, 95], montreal: [14, 40] }[zone.id] || [15, 40];
-      for (let t = s0 + r() * 10; t < s1; t += 16 + r() * 18) {
+      for (let t = s0 + r() * 10; t < s1 && !campus; t += 16 + r() * 18) {
         const h = farH[0] + r() * r() * (farH[1] - farH[0]), w = 14 + r() * 16, dep = 14 + r() * 10;
         this.tower(c, t, side * (ROAD_HALF + 34 + dep / 2 + r() * 30), w, h, dep, GLASS_TINTS[(r() * GLASS_TINTS.length) | 0]);
       }
@@ -326,7 +328,7 @@ export class World {
       if (id !== 'calgary' && r() < 0.6) this.inst(c, 'flower_basket', s, side * (ROAD_HALF + 1.25), 0, 1, 3.9);
     }
     for (let s = s0 + 4 + r() * 6; s < s1; s += 9 + r() * 6) for (const side of [-1, 1]) {
-      if (r() < 0.85 && !hidesBoard(s, side)) {
+      if (r() < (onCampus(s) ? 0.26 : 0.85) && !hidesBoard(s, side)) {
         this.inst(c, TREE_GLB[id === 'calgary' && r() < 0.45 ? 'bare' : th.tree], s, side * treeD, r() * 6, 1.2 + r() * 0.5);
         this.inst(c, 'grate', s, side * treeD, 0, 1, 0.14);
       } else if (id !== 'calgary') this.inst(c, r() < 0.5 ? 'planter_box' : 'bush', s, side * treeD, 0, 1, 0.16);
@@ -357,7 +359,7 @@ export class World {
       const f = toWorld(s0 + r() * CH, LANES[(r() * 4) | 0] + (r() - 0.5)); mh.rotation.set(-Math.PI / 2, f.h, 0, 'YXZ'); mh.position.set(f.x, 0.035, f.z); c.g.add(mh);
     }
     if (id === 'toronto') this.wires(c, s0, s1);
-    this.crowd(c, s0, r, PEOPLE_THEME[id] || 'summer', 2 + ((r() * 9) | 0));
+    this.crowd(c, s0, r, PEOPLE_THEME[id] || 'summer', (onCampus(s0) ? 16 : 2) + ((r() * 9) | 0));
   }
 
   board(c, { s, side, pic, joke }) {

@@ -141,6 +141,7 @@ const HIT = {
   hay: [['soft', 0.8]], couch: [['soft', 0.8], ['spring', 0.45, 0.05]],
   goose: [['soft', 0.5], ['goose', 0.7, 0.03]], raccoon: [['soft', 0.5], ['raccoon', 0.6, 0.03]], pizzacoon: [['soft', 0.5], ['raccoon', 0.6, 0.03]], moose: [['soft', 0.9], ['pothole', 0.7], ['moose', 0.85, 0.08]],
   cyclist: [['clatter', 0.65], ['yelp', 0.6, 0.05]], courier: [['clatter', 0.65], ['yelp', 0.6, 0.05]], moped: [['clatter', 0.55], ['car', 0.4], ['yelp', 0.55, 0.06]],
+  heist: [['huge', 0.8], ['wood', 0.6, 0.05]], barrel: [['wood', 0.7], ['splash', 0.45, 0.04]],
   dcar: [['car', 0.8]], bus: [['huge', 0.8]], plow: [['huge', 0.9]], streetcar: [['huge', 0.95]], ctrain: [['huge', 0.95]], police: [['car', 0.9], ['sirenDie', 0.35, 0.15]],
 };
 
