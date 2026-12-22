@@ -1105,6 +1105,13 @@ export function deliveryCar(brandId, colorIdx = 0) {
   });
 }
 
+// the lit sign on the roof of a delivery or ride-share car; its foot is at y = 0
+export function roofSign(brandId) {
+  const b = BRANDS[brandId], g = new THREE.Group(), st = signTexture([b.name], b.bg, b.fg, { w: 384, h: 128 }), m = new THREE.MeshBasicMaterial({ map: st.tex });
+  box(g, 1.2, 0.4, 0.34, b.bg, 0, 0.27, 0); box(g, 0.9, 0.1, 0.26, '#1c1c1c', 0, 0.03, 0);
+  for (const s of [1, -1]) { const p = new THREE.Mesh(new THREE.PlaneGeometry(1.16, 0.38), m); p.position.set(0, 0.27, s * 0.175); if (s < 0) p.rotation.y = Math.PI; g.add(p); }
+  return g;
+}
 // a delivery scooter with a seated rider in brand colours and a branded box
 export function moped(brandId, variant = 0) {
   return fromTemplate(`moped:${brandId}:${variant}`, () => {
@@ -1141,6 +1148,9 @@ export function moped(brandId, variant = 0) {
 
 // police cruiser: the light bar meshes are shared, so every cruiser flashes together for free
 export const POLICE_LIGHTS = { red: new THREE.MeshBasicMaterial({ color: '#ff1a1a', name: 'flashA' }), blue: new THREE.MeshBasicMaterial({ color: '#1a4dff', name: 'flashB' }) };
+export function copLights() { // the lit halves of the cruiser's light bar
+  const g = new THREE.Group(); for (const [s, m] of [[-1, POLICE_LIGHTS.red], [1, POLICE_LIGHTS.blue]]) { const b = new THREE.Mesh(BOX, m); b.scale.set(0.44, 0.17, 0.3); b.position.set(s * 0.26, 1.52, -0.41); g.add(b); } return g;
+}
 export function policeCar() {
   return fromTemplate('police', () => {
     const g = new THREE.Group();

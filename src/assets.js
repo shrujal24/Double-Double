@@ -7,6 +7,7 @@ import { HDRLoader } from '../vendor/HDRLoader.js';
 import { MeshoptDecoder } from '../vendor/meshopt_decoder.module.js';
 import { MeshoptSimplifier } from '../vendor/meshopt_simplifier.module.js';
 import { bake, defineProto } from './instancer.js';
+import { trafficMaterial, trafficReady } from './traffic.js';
 import { MODEL_DEFS, CORE } from './model-list.js';
 
 export { CORE };
@@ -72,18 +73,22 @@ const inflight = new Map();
 function loadModel(name, jobs, renderer) {
   if (inflight.has(name)) return inflight.get(name);
   const def = MODEL_DEFS[name] || {};
-  const p = withRetry(() => gltf.loadAsync(`assets/models/${name}.glb`)).then((g) => new Promise((done) => {
+  const p = withRetry(() => Promise.all([gltf.loadAsync(`assets/models/${name}.glb`), name === 'traffic' && trafficReady()]).then(([g]) => g)).then((g) => new Promise((done) => {
     const root = g.scene, images = new Set(), kept = new Set();
     root.traverse((o) => {
       if (!o.isMesh) return;
+      if (o.material.name === 'traffic') o.material = trafficMaterial();
       const m = o.material;
       if (!m.userData.shared) { m.userData.shared = true; for (const k of SLOTS) if (m[k]) { images.add(m[k].image); m[k] = sharedTexture(m[k]); kept.add(m[k].image); } }
-      if (m.alphaTest > 0 || m.name === 'needles' || m.name === 'leafcard') { m.transparent = false; m.alphaTest = 0.45; m.side = THREE.DoubleSide; }
+      if ((m.alphaTest > 0 && !m.userData.tint) || m.name === 'needles' || m.name === 'leafcard') { m.transparent = false; m.alphaTest = 0.45; m.side = THREE.DoubleSide; }
       if (m.transparent) m.depthWrite = false;
     });
     for (const i of images) if (!kept.has(i)) i?.close?.(); // duplicates of pictures another model already brought
     jobs.add('proto:' + name, 5, function* () {
-      if (!def.raw) protoWithLods(name, root, def.lods || [[1, 40], [0.35, Infinity]], def);
+      if (def.pack) { // one file with many models
+        for (const part of [...root.children]) { protoWithLods(part.name, new THREE.Group().add(part), def.lods, def); yield; }
+        for (const k of ['map', 'metalnessMap']) { renderer.initTexture(trafficMaterial()[k]); yield; }
+      } else if (!def.raw) protoWithLods(name, root, def.lods || [[1, 40], [0.35, Infinity]], def);
       yield;
       // upload textures now, one per slice, instead of on the frame the model first appears
       const seen = new Set();

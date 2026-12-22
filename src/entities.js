@@ -1,5 +1,6 @@
 // Everything that moves or can be hit: rivals, traffic, cyclists, couriers, geese, cones, pickups...
 import * as THREE from 'three';
+import { carHandle, busHandle } from './traffic.js';
 import { ZONES, zoneAt, toWorld, rng, ROAD_HALF, BIKE_LANE_D, LANES, START_S, FINISH_S } from './track.js';
 import * as M from './models.js';
 import { getProto, defineProto, makeHandle } from './instancer.js';
@@ -242,12 +243,13 @@ export class Entities {
       case 'water': return getProto('water_barrier');
       case 'chevron': return getProto('chevron_sign');
       case 'bus': return getProto(e.go ? 'bus_go' : 'bus_city');
-      case 'dcar': return getProto(`dcar:${e.brand}:${e.ci}`);
+      case 'dcar': return getProto(`dcar:${e.brand}`);
       case 'moped': return getProto(`moped:${e.brand}:${e.var}`);
       default: return getProto(e.kind);
     }
   }
   handle(e) {
+    if (!e.h && (e.kind === 'dcar' || e.kind === 'bus')) e.h = e.kind === 'dcar' ? carHandle(e) : busHandle(e);
     if (!e.h) { const p = this.protoFor(e) || (GAG_KINDS[e.kind] ? null : getProto('cone')); if (!p) return null; e.h = makeHandle(p, 0xffffff, (e.s * 0.37) % 1, e.vs ? (4 + e.vs * 0.6) / 6.283 : 0); }
     return e.h;
   }
