@@ -201,7 +201,7 @@ function drawSpeedo(kmh, boosting) {
 
 // ---------- Race flow ----------
 function resetRace() {
-  world.reset(0); ents.reset(); fly.reset(); police.reset(); goose.reset(); skyBanner.reset(); coneHat.visible = false; G.cones = 0; G.coneT = 0; G.mayor = false;
+  world.reset(0); ents.reset(); fly.reset(); police.reset(); goose.reset(); skyBanner.reset(); G.cones = 0; G.coneT = 0; G.mayor = false;
   G.nextFly = 12; G.flyWarn = null; G.swarmShown = null; G.dtUsed = new Set();
   Object.assign(P, { s: START_S - 8, d: LANES[0], v: 0, vd: 0, y: 0, vy: 0, air: false, boost: 0.6, boosting: false, grip: 1, iceT: 0, hitCooldown: 0, shake: 0, bump: 0 });
   Object.assign(G, { time: 0, raceTime: 0, knocks: 0, knockPts: 0, pickupPts: 0, combo: 0, comboT: 0, bestCombo: 0, zone: null, finished: false, finishTime: 0, place: 8 });
@@ -408,7 +408,8 @@ function showScreen(id, overlay = false) {
 document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => {
   b.closest('.screen').classList.add('hidden');
 }));
-$('startBtn').onclick = () => (schools.asked ? startRace() : askSchool(startRace)); // the first race starts with choosing a school $('continueBtn').onclick = continueRace;
+$('startBtn').onclick = () => (schools.asked ? startRace() : askSchool(startRace)); // the first race starts with choosing a school
+$('continueBtn').onclick = continueRace;
 $('lbBtn').onclick = () => openLeaderboard();
 $('howBtn').onclick = () => showScreen('how', true);
 let refreshSettings = null;
@@ -681,15 +682,12 @@ function handleEvents(events) {
 // ---------- Flyovers: first one ~12 s in, then every 30 s ----------
 // ---------- Montréal's orange cones: a dozen in a row makes you Mayor of Construction ----------
 const CONES_NEEDED = 12;
-const coneHat = new THREE.Group(); // the mayor's chain of office is a cone on the roof
-{ const o = new THREE.MeshLambertMaterial({ color: '#ff6a13' }), w = new THREE.MeshLambertMaterial({ color: '#ffffff' }), m = (g, k, y) => { const x = new THREE.Mesh(g, k); x.position.y = y; coneHat.add(x); };
-  m(new THREE.BoxGeometry(0.8, 0.07, 0.8), o, 0.04); m(new THREE.CylinderGeometry(0.07, 0.31, 1, 20), o, 0.56); m(new THREE.CylinderGeometry(0.17, 0.225, 0.2, 20), w, 0.55); coneHat.visible = false; coneHat.scale.setScalar(1.15); coneHat.position.set(0, 2.18, 0.55); truck.body.add(coneHat); }
 function coneHit() {
   if (zoneAt(P.s).id !== 'montreal') return;
   G.cones = G.coneT > 0 ? G.cones + 1 : 1; G.coneT = 7;
   if (G.mayor) { G.knockPts += 100; return; }
   if (G.cones === CONES_NEEDED) {
-    G.mayor = true; coneHat.visible = true; G.knockPts += 5000; P.boost = 1;
+    G.mayor = true; G.knockPts += 5000; P.boost = 1;
     audio.fx.play('driveThru', { vol: 0.7, vary: 0 }); showBanner('MAYOR OF CONSTRUCTION!', `${CONES_NEEDED} cones in a row · +5,000 · full boost`);
   } else if (G.cones % 3 === 0) popup(`CONES ${G.cones}/${CONES_NEEDED}`, 'good');
 }
@@ -970,4 +968,4 @@ requestAnimationFrame(loop);
 boot().catch((e) => { console.error(e); $('loading').classList.add('error'); $('retryBtn').onclick = () => location.reload(); });
 
 // debugging / testing hook
-window.__ddd = { LIGHT, lb, schools, skyBanner, radio, goose, coneHat, audio, G, P, R, ents, world, fly, police, startRace, finishRace, Q, quality, camera, truck, sun, hemi, scene, renderer, jobs, prof, post, dyn, chase, draw, warmUp };
+window.__ddd = { LIGHT, lb, schools, skyBanner, radio, goose, audio, G, P, R, ents, world, fly, police, startRace, finishRace, Q, quality, camera, truck, sun, hemi, scene, renderer, jobs, prof, post, dyn, chase, draw, warmUp };
