@@ -1,7 +1,9 @@
-// Tiny synthesizer: engine, sound effects and a looping chiptune. No audio files needed.
+// Engine, ambience and music, synthesised live. The one-shot effects are in sfx.js. No audio files needed.
+import { Sfx } from './sfx.js';
+
 export class Audio {
   constructor() {
-    this.ctx = null;
+    this.ctx = null; this.fx = new Sfx();
     this.muted = localStorage.getItem('ddd_muted') === '1';
     this.musicOn = localStorage.getItem('ddd_music') !== '0';
   }
@@ -10,7 +12,9 @@ export class Audio {
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     const c = (this.ctx = new AC());
-    this.master = c.createGain(); this.master.gain.value = this.muted ? 0 : 0.6; this.master.connect(c.destination);
+    this.master = c.createGain(); this.master.gain.value = this.muted ? 0 : 0.6; 
+    const lim = c.createDynamicsCompressor(); lim.threshold.value = -12; lim.ratio.value = 6; lim.attack.value = 0.003; lim.release.value = 0.18; this.master.connect(lim); lim.connect(c.destination); // big pile-ups stay clean
+    this.fx.attach(c, this.master);
     this.sfx = c.createGain(); this.sfx.gain.value = 0.8; this.sfx.connect(this.master);
     this.musicGain = c.createGain(); this.musicGain.gain.value = this.musicOn ? 0.16 : 0; this.musicGain.connect(this.master);
     // engine: three detuned oscillators through a waveshaper "growl", plus filtered exhaust noise
@@ -78,9 +82,6 @@ export class Audio {
     }
     this.chop.gain.setTargetAtTime(vol * 0.5, this.ctx.currentTime, 0.3);
   }
-  busted() { [392, 330, 262, 196].forEach((f, i) => this.tone(f, 0.25, 'square', 0.15, 0, i * 0.18)); }
-  whoosh() { this.burst(0.5, 700, 0.3, 'bandpass'); }
-  land() { this.tone(60, 0.3, 'sine', 0.6, 0.4); this.burst(0.2, 400, 0.4); }
   setMuted(m) { this.muted = m; localStorage.setItem('ddd_muted', m ? '1' : '0'); if (this.master) this.master.gain.value = m ? 0 : 0.6; }
   setMusic(on) { this.musicOn = on; localStorage.setItem('ddd_music', on ? '1' : '0'); if (this.musicGain) this.musicGain.gain.value = on ? 0.16 : 0; }
 
@@ -161,16 +162,7 @@ export class Audio {
     s.connect(f); f.connect(g); g.connect(this.sfx); s.start(t); s.stop(t + dur);
   }
 
-  knock(combo) { this.tone(140, 0.12, 'sine', 0.35, 0.5); this.burst(0.1, 1500, 0.25); this.tone(320 + Math.min(combo, 20) * 50, 0.2, 'triangle', 0.12, 2.0, 0.03); }
-  crash() { this.burst(0.6, 900, 0.7); this.tone(70, 0.5, 'sine', 0.5, 0.4); for (const f of [523, 811, 1187, 1730]) this.tone(f, 0.7, 'sine', 0.05, 0.98, 0.02); for (let i = 0; i < 8; i++) this.tone(3000 + Math.random() * 4000, 0.08, 'sine', 0.03, 1, 0.08 + Math.random() * 0.4); }
-  pickup() { [880, 1175, 1568].forEach((f, i) => this.tone(f, 0.12, 'triangle', 0.18, 0, i * 0.06)); }
-  thud() { this.tone(70, 0.2, 'sine', 0.5, 0.5); this.burst(0.12, 300, 0.3); }
-  splash() { this.burst(0.35, 2500, 0.3, 'highpass'); }
-  honkGoose() { for (let i = 0; i < 2; i++) { this.tone(480, 0.16, 'sawtooth', 0.1, 0.75, i * 0.2); this.tone(960, 0.16, 'square', 0.03, 0.75, i * 0.2); } }
   horn() { this.tone(330, 0.45, 'square', 0.12); this.tone(415, 0.45, 'square', 0.1); this.burst(0.05, 800, 0.05); }
-  boost() { this.burst(0.6, 1200, 0.25, 'bandpass'); }
-  beep(hi) { this.tone(hi ? 1046 : 523, hi ? 0.5 : 0.2, 'square', 0.2); }
-  scrape() { this.burst(0.15, 3000, 0.12, 'highpass'); }
   oCanada() {
     // "O Canada" (public-domain melody, 1880), first phrase
     const N = { C4: 261.6, D4: 293.7, E4: 329.6, F4: 349.2, G4: 392, A4: 440, B4: 493.9, C5: 523.3, D5: 587.3 };

@@ -25,8 +25,8 @@
   <div id="hud" class="hidden">
     <div class="chip tl hidden" id="place"><b id="placeNum">1</b><span>/8</span></div>
     <div class="chip tr"><div id="timer">0:00.00</div><div id="scoreSmall">0 pts</div></div>
-    <button class="chip tc icon" id="pauseBtn" aria-label="Pause">❚❚</button>
-    <button class="chip fs icon" id="fsBtn" aria-label="Full screen" title="Full screen (F)">⛶</button>
+    <button class="chip tc icon" id="pauseBtn" aria-label="Pause"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M16 11v26M32 11v26" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <button class="chip fs icon" id="fsBtn" aria-label="Full screen" title="Full screen (F)"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M9 18V9h9M30 9h9v9M39 30v9h-9M18 39H9v-9" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     <div id="wanted" aria-label="Wanted level"><i>★</i><i>★</i><i>★</i><i>★</i><i>★</i></div>
     <div id="zoneChip" class="zone-chip"></div>
     <canvas id="minimap" width="240" height="160"></canvas>
@@ -42,13 +42,13 @@
   <div id="touch" class="hidden">
     <!-- steering on the two outer edges, one per thumb; brake and boost sit just above them -->
     <div class="t-left">
-      <button id="tHorn" aria-label="Horn">📯</button>
-      <button id="tBrake" aria-label="Brake">■<small>BRAKE</small></button>
-      <button id="tLeft" class="steer" aria-label="Steer left">◀</button>
+      <button id="tHorn" aria-label="Horn"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M8 19v10M8 24h12l16-11v22L20 24M42 20v8" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button id="tBrake" aria-label="Brake"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M8 13h32M8 24h32M8 35h32" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg><small>BRAKE</small></button>
+      <button id="tLeft" class="steer" aria-label="Steer left"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M30 8 14 24l16 16" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     </div>
     <div class="t-right">
-      <button id="tBoost" aria-label="Boost">⚡<small>BOOST</small></button>
-      <button id="tRight" class="steer" aria-label="Steer right">▶</button>
+      <button id="tBoost" aria-label="Boost"><i class="ring" id="boostRing"></i><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M10 24 24 11l14 13M10 38l14-13 14 13" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg><small>BOOST</small></button>
+      <button id="tRight" class="steer" aria-label="Steer right"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M18 8l16 16-16 16" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     </div>
   </div>
 
@@ -86,7 +86,7 @@
         <div><kbd>M</kbd> Mute</div>
         <div><kbd>P</kbd> Pause</div>
       </div>
-      <p>On phones and tablets the truck drives itself forward. Use ◀ ▶ to steer, ⚡ to boost and ■ to brake.</p>
+      <p>On phones and tablets the truck drives itself forward. Hold the arrows to steer, BOOST to go faster and BRAKE to slow down.</p>
       <ul class="rules">
         <li>Race the clock across Canada, and outrun the cops. You can't leave the road.</li>
         <li>Knock over cones, cyclists, delivery riders, geese and raccoons in a row for <b>combo points</b>.</li>

@@ -349,7 +349,7 @@ export class Entities {
       return;
     }
     this.launch(e, p.v, p.d);
-    events.push({ type: 'knock', kind: e.kind, pts: e.pts, label: e.label, big: e.big, swarm: e.swarm });
+    events.push({ type: 'knock', kind: e.kind, pts: e.pts, label: e.label, big: e.big, swarm: e.swarm, d: e.d });
   }
 }
 
