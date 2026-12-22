@@ -551,7 +551,7 @@ export class World {
     { const tz = ZONES.find((z) => z.id === 'toronto'), ts = tz.start + TERM0 + 4; if (ts >= s0 && ts < s1) g.add(this.gate(ts, ['UNION STATION BUS TERMINAL'], '#1b7a3e', '#fff', false)); }
     for (const z of ZONES) if (z.city && z.start > 0 && z.start >= s0 && z.start < s1) g.add(this.gate(z.start + 5, [z.welcome.toUpperCase()], '#c8102e', '#fff', false));
 
-    this.mergeChunk(g);
+    g.userData.needsMerge = true; // merged on a later frame, so building and merging never land in the same frame
     this.scene.add(g);
     return g;
   }
@@ -564,25 +564,32 @@ export class World {
       skip = skip || o.userData.keep;
       for (const c of o.children) visit(c, skip);
       if (skip || !o.isMesh || o.userData.noMerge || o.material.transparent || o.material.map && o.material.map.isCanvasTexture && o.material.isMeshBasicMaterial) return;
-      let geo = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+      // keep geometry indexed (3-4x less data than toNonIndexed, so merging is much faster)
+      const geo = o.geometry.clone();
       for (const k of Object.keys(geo.attributes)) if (!['position', 'normal', 'uv'].includes(k)) geo.deleteAttribute(k);
+      if (!geo.index) { const n = geo.attributes.position.count, ix = new (n > 65535 ? Uint32Array : Uint16Array)(n); for (let i = 0; i < n; i++) ix[i] = i; geo.setIndex(new THREE.BufferAttribute(ix, 1)); }
       if (!geo.attributes.uv) geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count * 2), 2));
       if (!geo.attributes.normal) geo.computeVertexNormals();
       geo.applyMatrix4(o.matrixWorld);
-      const key = o.material.uuid;
-      if (!groups.has(key)) groups.set(key, { mat: o.material, geos: [], shadow: false });
+      // small props (benches, people, hydrants, flowers...) go into a separate "detail" batch that is hidden far away
+      if (!geo.boundingSphere) geo.computeBoundingSphere();
+      const small = geo.boundingSphere.radius < 2.2 && !o.userData.big;
+      const key = (small ? 'd' : 'b') + o.material.uuid;
+      if (!groups.has(key)) groups.set(key, { mat: o.material, geos: [], shadow: false, small });
       const e = groups.get(key); e.geos.push(geo); if (!o.userData.noShadow) e.shadow ||= o.castShadow || o.geometry.type !== 'BufferGeometry';
       remove.push(o);
     };
     visit(g, false);
     for (const o of remove) o.parent.remove(o);
-    for (const { mat, geos, shadow } of groups.values()) {
+    let detail = null;
+    for (const { mat, geos, shadow, small } of groups.values()) {
       const merged = mergeGeometries(geos, false);
       for (const x of geos) x.dispose();
       if (!merged) continue;
       const m = new THREE.Mesh(merged, mat);
       m.castShadow = shadow; m.receiveShadow = true;
-      g.add(m);
+      if (small) { if (!detail) { detail = new THREE.Group(); g.add(detail); g.userData.detail = detail; } detail.add(m); }
+      else g.add(m);
     }
   }
 
@@ -782,6 +789,9 @@ export class World {
     this.scene.remove(g);
   }
 
+  // models arrived mid-race: refresh the blocks ahead a few at a time (no full rebuild, no hitch)
+  refreshAhead() { this.staleGen = (this.staleGen || 0) + 1; }
+
   reset() {
     for (const g of this.chunks.values()) this.disposeChunk(g);
     this.chunks.clear();
@@ -795,8 +805,26 @@ export class World {
     const ahead = this.q.view, behind = 80;
     const c0 = Math.max(0, Math.floor((s - behind) / CH)), c1 = Math.floor((s + ahead) / CH);
     for (const [ci, g] of this.chunks) if (ci < c0 || ci > c1) { this.disposeChunk(g); this.chunks.delete(ci); }
+    // blocks built before the models arrived are quietly rebuilt once they are far enough ahead not to pop
+    if (this.staleGen) {
+      for (const [ci, g] of this.chunks) if (g.userData.gen !== this.staleGen && ci * CH > s + 260) { this.disposeChunk(g); this.chunks.delete(ci); break; }
+    }
+    // spread the work: build at most one chunk per frame, more only if the road just ahead is missing
     let built = 0;
-    for (let ci = c0; ci <= c1 && built < 3; ci++) if (!this.chunks.has(ci) && ci * CH < TOTAL) { this.chunks.set(ci, this.buildChunk(ci)); built++; }
+    const urgent = Math.floor((s + 150) / CH);
+    // finish one pending merge per frame first (nearest first); if we merged, only build when urgent
+    let merged = false;
+    for (let ci = c0; ci <= c1; ci++) { const g = this.chunks.get(ci); if (g && g.userData.needsMerge) { this.mergeChunk(g); g.userData.needsMerge = false; merged = true; built = 1; break; } }
+    for (let ci = c0; ci <= c1; ci++) if (!this.chunks.has(ci) && ci * CH < TOTAL) {
+      if (built >= 1 && ci > urgent) break;
+      const g = this.buildChunk(ci); g.userData.gen = this.staleGen; g.userData.mid = toWorld(ci * CH + CH / 2, 0); g.userData.mid = new THREE.Vector3(g.userData.mid.x, 0, g.userData.mid.z);
+      this.chunks.set(ci, g); built++;
+    }
+    // level of detail: small props only within ~240 m of the camera
+    for (const g of this.chunks.values()) if (g.userData.detail && g.userData.mid) {
+      const dx = g.userData.mid.x - camera.position.x, dz = g.userData.mid.z - camera.position.z;
+      g.userData.detail.visible = dx * dx + dz * dz < 240 * 240;
+    }
 
     for (const l of this.landmarks) {
       const near = l.s > s - l.behind && l.s < s + l.view;
@@ -815,9 +843,14 @@ export class World {
     }
 
     if (this.riverTex) this.riverTex.offset.y = (-this.time * 0.12) % 1;
+    const cx = camera.position.x, cz = camera.position.z;
     for (const w of this.walkers) {
       w.s += w.v * dt;
       const p = toWorld(w.s, w.d);
+      // people far away are hidden and not animated
+      const far = (p.x - cx) * (p.x - cx) + (p.z - cz) * (p.z - cz) > 170 * 170;
+      w.obj.visible = !far;
+      if (far) continue;
       w.obj.position.set(p.x, 0.16 + Math.abs(Math.sin(this.time * 6 + w.ph)) * 0.08, p.z);
       w.obj.rotation.y = p.h + (w.v > 0 ? 0 : Math.PI);
       const L = w.obj.userData.legs;

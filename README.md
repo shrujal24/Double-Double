@@ -1,6 +1,6 @@
 # 🍁 Double Double
 
-A cross-Canada arcade racer. Drive a **moose-antlered pickup truck** from **Niagara Falls** past the **Toronto** skyline (summer), through
+A cross-Canada arcade racer. Drive a **moose-antlered pickup truck** from downtown **Toronto** (summer) past **Niagara Falls**, through
 **Montréal** (fall) and **Calgary** (winter) to **Vancouver** (rainy spring), racing 7 rivals.
 
 - Knock over cones, cyclists, delivery riders, geese and raccoons for combo points.
@@ -79,7 +79,7 @@ Everything is drawn in code, so the game runs with zero image files. To add your
 index.html            UI screens and HUD
 style.css             all styling (responsive)
 src/main.js           game loop, physics, camera, HUD, menus, post-processing
-src/track.js          the route (Niagara Falls → Vancouver) and road maths
+src/track.js          the route (Toronto → Vancouver) and road maths
 src/world.js          scenery, cities, seasons, landmarks, weather
 src/entities.js       rivals, traffic, cyclists, hazards, pickups
 src/models.js         low-poly 3D models (truck, buses, moose, CN Tower…)
@@ -96,3 +96,10 @@ vendor/               Three.js (MIT licence)
 1. Make a picture of the prop: 3/4 front view, plain light background, roughly 16:9.
 2. Cut the background out (transparent PNG) and save it in `assets/props/`.
 3. Add an entry to `PROPS` in `src/props.js` (file per season, width in metres, zones, how often it appears).
+
+## Performance
+
+- Models lazy-load in priority order (the downtown start set first, then the rest, four at a time).
+- Street blocks are built and merged on separate frames, at most one per frame, so there is no hitch.
+- Small props and pedestrians are hidden beyond about 240 m / 170 m; people are welded into a few meshes.
+- Render resolution and shadow refresh adapt to the frame rate automatically.

@@ -6,14 +6,14 @@ import { pickupTruck, flagPole } from './models.js';
 import { flagTexture } from './textures.js';
 import { Audio } from './audio.js';
 import { Leaderboard } from './leaderboard.js';
-import { loadAssets, whenLoaded, model, MODELS } from './assets.js';
+import { loadAssets, whenLoaded, model, CORE } from './assets.js';
 
 // ---------- Quality ----------
 const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
 const small = Math.min(innerWidth, innerHeight) < 600;
 const Q = isTouch || small
   ? { dpr: Math.min(devicePixelRatio, 1.75), view: 480, entityView: 300, particles: 500, peds: 5, shadows: true, shadowSize: 1024, post: true, samples: 2, labels: false }
-  : { dpr: Math.min(devicePixelRatio, 2), view: 720, entityView: 380, particles: 1600, peds: 9, shadows: true, shadowSize: 2048, post: true, samples: 4, labels: true };
+  : { dpr: Math.min(devicePixelRatio, 2), view: 620, entityView: 360, particles: 1200, peds: 9, shadows: true, shadowSize: 2048, post: true, samples: 2, labels: true };
 if (isTouch) document.body.classList.add('touch');
 
 // ---------- Renderer / scene ----------
@@ -47,7 +47,7 @@ const SUN_TINT = { niagara: '#ffe9c9', qew: '#ffe6c4', toronto: '#ffdcae', hwy40
 let rt = null, postScene, postCam, postMat;
 function setupPost() {
   if (!Q.post) return;
-  const w = Math.floor(innerWidth * Q.dpr), h = Math.floor(innerHeight * Q.dpr);
+  const w = Math.floor(innerWidth * renderer.getPixelRatio()), h = Math.floor(innerHeight * renderer.getPixelRatio());
   if (rt) rt.dispose();
   rt = new THREE.WebGLRenderTarget(w, h, { samples: Q.samples, type: THREE.HalfFloatType });
   rt.texture.colorSpace = THREE.LinearSRGBColorSpace;
@@ -127,8 +127,8 @@ truckFlag.position.set(-0.85, 1.45, -2.3);
 }
 truck.scale.setScalar(1.0);
 // swap in the detailed Blender truck once it has loaded (wheels spin separately)
-// once every Blender model is in, rebuild the street so the first blocks use them too
-whenLoaded(MODELS, () => world.reset());
+// once the start's models are in, rebuild the street (only on the menu, never mid-race) so the first blocks use them
+whenLoaded(CORE, () => { if (G.state === 'menu') world.reset(); else world.refreshAhead(); });
 whenLoaded(['truck', 'truck_wheel'], () => {
   const body = truck.userData.body;
   for (const c of [...truck.children]) if (c !== body) truck.remove(c);
@@ -582,6 +582,7 @@ function loop(now) {
   requestAnimationFrame(loop);
   let dt = Math.min(0.05, (now - last) / 1000);
   last = now;
+  adaptQuality(dt);
   if (G.state === 'paused') { render(0); return; }
   G.time += dt;
 
@@ -672,6 +673,23 @@ function loop(now) {
   sun.intensity = 3.4 * world.env.light;
   if (Q.post) postMat.uniforms.warm.value = world.env.light;
   render(P.boosting ? 1 : 0);
+}
+
+// ---------- Adaptive quality: keep the frame rate smooth on any machine ----------
+// Measures the real frame time and steps the render resolution (and shadow refresh) down when the
+// GPU can't keep up, then back up when there is headroom.
+let frameEma = 1 / 60, adaptT = 0, dprNow = Q.dpr, frameNo = 0;
+function adaptQuality(dt) {
+  frameEma += (dt - frameEma) * 0.05;
+  frameNo++;
+  // the sun's shadow map is redrawn every other frame when the frame rate drops
+  renderer.shadowMap.autoUpdate = frameEma < 1 / 50 || frameNo % 2 === 0;
+  if ((adaptT += dt) < 1.5) return;
+  adaptT = 0;
+  let next = dprNow;
+  if (frameEma > 1 / 48 && dprNow > 0.75) next = Math.max(0.75, dprNow - 0.25);
+  else if (frameEma < 1 / 58 && dprNow < Q.dpr) next = Math.min(Q.dpr, dprNow + 0.25);
+  if (next !== dprNow) { dprNow = next; renderer.setPixelRatio(dprNow); resize(); }
 }
 
 // ---------- Resize ----------

@@ -1,6 +1,7 @@
 // Low-poly models built from simple shapes. Everything faces +Z (forward) and sits on y = 0.
 import * as THREE from 'three';
 import { model } from './assets.js';
+import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
 import { signTexture, labelTexture, waterfallTexture, riverTexture, dotTexture, flagTexture, adTexture } from './textures.js';
 
 const matCache = new Map();
@@ -240,6 +241,38 @@ const HAIRS = ['#1b1b1b', '#2e1f14', '#5a3a22', '#8a5a2b', '#c9a15a', '#d8d0c4',
 const TOPS = ['#c8102e', '#1d3557', '#2a9d8f', '#e9c46a', '#f4a261', '#6d597a', '#264653', '#f1faee', '#3a5a40', '#9b2226', '#8ecae6', '#ffb4a2'];
 const BOTTOMS = ['#22304a', '#2b2d42', '#4a4e69', '#6b705c', '#1d3557', '#3d2b1f', '#8d99ae', '#111111'];
 // opts: { season: 'summer'|'fall'|'winter'|'rain', top, bottom, skin, hat }
+// Merge the meshes of a group (except articulated child groups) into one mesh per material.
+// keepGroups: child groups to leave alone (null = leave every child group alone, merge only direct meshes).
+function compact(group, keepGroups) {
+  group.updateMatrix();
+  const inv = new THREE.Matrix4();
+  const byMat = new Map(), remove = [];
+  const visit = (o, m) => {
+    for (const c of o.children) {
+      if (c.isMesh) {
+        if (c.material.transparent) continue;
+        c.updateMatrix(); const mm = new THREE.Matrix4().multiplyMatrices(m, c.matrix);
+        const geo = c.geometry.clone(); for (const k of Object.keys(geo.attributes)) if (!['position', 'normal', 'uv'].includes(k)) geo.deleteAttribute(k);
+        if (!geo.attributes.uv) geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count * 2), 2));
+        if (geo.index) { /* ok */ } else { const n = geo.attributes.position.count, ix = new Uint16Array(n); for (let i = 0; i < n; i++) ix[i] = i; geo.setIndex(new THREE.BufferAttribute(ix, 1)); }
+        geo.applyMatrix4(mm);
+        if (!byMat.has(c.material)) byMat.set(c.material, []);
+        byMat.get(c.material).push(geo); remove.push(c);
+      } else if (keepGroups && !keepGroups.has(c) && c.children.length && !c.userData.update) {
+        c.updateMatrix(); visit(c, new THREE.Matrix4().multiplyMatrices(m, c.matrix));
+      }
+    }
+  };
+  visit(group, inv);
+  if (remove.length < 2) return;
+  for (const c of remove) c.parent.remove(c);
+  for (const [mat, geos] of byMat) {
+    const merged = mergeGeometries(geos, false); for (const x of geos) x.dispose();
+    if (!merged) continue;
+    const m = new THREE.Mesh(merged, mat); m.castShadow = true; group.add(m);
+  }
+}
+
 export function human(r = Math.random, opts = {}) {
   const pick = (a) => a[(r() * a.length) | 0];
   const g = new THREE.Group();
@@ -313,6 +346,9 @@ export function human(r = Math.random, opts = {}) {
   }
   g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
   g.userData.legs = legs; g.userData.arms = arms;
+  // fewer draw calls: weld the static pieces of each body part into one mesh per material
+  compact(g, new Set([...legs, ...arms]));
+  for (const L of [...legs, ...arms]) { compact(L, null); for (const c of L.children) if (!c.isMesh) compact(c, null); }
   return g;
 }
 
