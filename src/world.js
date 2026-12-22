@@ -14,6 +14,7 @@ import { hasModel, model } from './assets.js';
 import { landMaterial, mountainRange } from './land.js';
 import { bake, defineProto, getProto, InstanceSet, Instancer, makeHandle, TURNS } from './instancer.js';
 import { PEOPLE, walkerKey } from './library.js';
+import { CLOTH } from './people.js';
 import { crosswalkTexture, manholeTexture, riverTexture, roadTexture, curbTexture, sidewalkTexture, signTexture, checkerTexture, dotTexture } from './textures.js';
 import * as M from './models.js';
 import { Weather } from './weather.js';
@@ -49,19 +50,19 @@ const HOUSE_TINTS = [0xffffff, 0xf3ece2, 0xe6e9ee, 0xf6e6d8]; // neighbours of t
 const TERM0 = 720, TERM1 = 1020, BAY_GAP = 10;
 
 export const THEMES = {
-  niagara:   { sky: '#2f8fe0', horizon: '#cfe6f5', fog: '#d9e9f2', ground: '#6fae4c', light: 1.3, tree: 'summer', walk: '#c4c0b6', curb: ['#c9c7c1', '#b3b1ab'], road: 'summer', weather: null, park: true,
+  niagara:   { sky: '#2f8fe0', horizon: '#cfe6f5', fog: '#d9e9f2', ground: '#62894a', light: 1.3, tree: 'summer', walk: '#c4c0b6', curb: ['#c9c7c1', '#b3b1ab'], road: 'summer', weather: null, park: true,
                walls: ['#e9e2d0', '#8ca7b8', '#cfd8dc'], wins: ['#2d5b73', '#30475e'], people: 'summer' },
-  qew:       { sky: '#56b3e9', horizon: '#fde9c6', fog: '#d4e8ef', ground: '#86bb5c', light: 1.25, tree: 'summer', road: 'summer', weather: null, highway: true },
-  toronto:   { sky: '#2f7fcc', horizon: '#dfe3e2', fog: '#c3d3de', ground: '#8dbb5f', light: 1.2, tree: 'summer', walk: '#c9c2b6', curb: ['#c9c7c1', '#b3b1ab'], road: 'tracks', weather: null,
+  qew:       { sky: '#56b3e9', horizon: '#fde9c6', fog: '#d4e8ef', ground: '#6d8a48', light: 1.25, tree: 'summer', road: 'summer', weather: null, highway: true },
+  toronto:   { sky: '#2f7fcc', horizon: '#dfe3e2', fog: '#c3d3de', ground: '#6f8a4b', light: 1.2, tree: 'summer', walk: '#c9c2b6', curb: ['#c9c7c1', '#b3b1ab'], road: 'tracks', weather: null,
                walls: ['#c96f4a', '#e3c9a8', '#8ca7b8', '#d9a441', '#6b7b8c', '#b85c38', '#e9e2d0'], wins: ['#30475e', '#2d4059'], people: 'summer' },
-  hwy401:    { sky: '#6dbde8', horizon: '#fbe9c8', fog: '#d4e8ee', ground: '#8dbb5f', light: 1.2, tree: 'summer', road: 'summer', weather: null, highway: true },
+  hwy401:    { sky: '#6dbde8', horizon: '#fbe9c8', fog: '#d4e8ee', ground: '#6f8a4b', light: 1.2, tree: 'summer', road: 'summer', weather: null, highway: true },
   montreal:  { sky: '#7fb2d6', horizon: '#f6d7b0', fog: '#ead8c0', ground: '#a27a3a', light: 1.1, tree: 'fall', walk: '#bdb7ac', curb: ['#c9c7c1', '#b3b1ab'], road: 'fall', weather: 'leaves',
                walls: ['#9c4f3a', '#7a8b99', '#c2a27c', '#5b6f7c', '#a85a3f', '#e0d2bc', '#6f4e37'], wins: ['#2b3a4a', '#3b2f2f'], people: 'fall' },
   prairies:  { sky: '#6fc0ee', horizon: '#fff1c9', fog: '#efe3c4', ground: '#cfa94a', light: 1.2, tree: 'prairie', road: 'fall', weather: 'leaves', highway: true },
   calgary:   { sky: '#9fb7cf', horizon: '#eef2f6', fog: '#e3e9ef', ground: '#f3f6fa', light: 1.05, tree: 'snowpine', walk: '#e6ebf0', curb: ['#c9c7c1', '#b3b1ab'], road: 'snow', weather: 'snow',
                walls: ['#8d99ae', '#b0a08a', '#6c7a89', '#c9b79c', '#4f5d75', '#d6d0c4'], wins: ['#203040', '#2c3e50'], people: 'winter' },
   rockies:   { sky: '#8fb8d8', horizon: '#eef4f8', fog: '#dde8ef', ground: '#dfe9ef', light: 1.1, tree: 'snowpine', road: 'snow', weather: 'snow', highway: true },
-  vancouver: { sky: '#8a9eab', horizon: '#c9d3d9', fog: '#a7b6bf', ground: '#4f8a4b', light: 0.95, tree: 'blossom', walk: '#a9aeb3', curb: ['#c9c7c1', '#b3b1ab'], road: 'rain', weather: 'rain',
+  vancouver: { sky: '#8a9eab', horizon: '#c9d3d9', fog: '#a7b6bf', ground: '#4f7a48', light: 0.95, tree: 'blossom', walk: '#a9aeb3', curb: ['#c9c7c1', '#b3b1ab'], road: 'rain', weather: 'rain',
                walls: ['#9aa5ab', '#5e7c8a', '#c7d0d4', '#3d5a6c', '#8a9a8f', '#d5dbdd'], wins: ['#1f3b4d', '#26485a'], people: 'rain' },
 };
 
@@ -219,10 +220,11 @@ export class World {
   inst(c, name, s, d, rot = 0, sc = 1, y = 0, tint = 0xffffff, sy = sc, sz = sc) {
     const p = getProto(name); if (!p) return;
     toWorld(s, d, _w);
+    if (name.startsWith('stand')) tint = CLOTH[Math.abs(Math.round(s * 7 + d * 13)) % CLOTH.length];
     c.set.add(p, _w.x, y + _w.y, _w.z, _w.h + rot, sc, sy, sz, tint);
   }
   // the same at a point in the world
-  instAt(c, name, p, ry, sc = 1, y = 0) { const q = getProto(name); if (q) c.set.add(q, p.x, y, p.z, ry, sc); }
+  instAt(c, name, p, ry, sc = 1, y = 0) { const q = getProto(name); if (q) c.set.add(q, p.x, y, p.z, ry, sc, sc, sc, name.startsWith('stand') ? CLOTH[Math.abs(Math.round(p.x * 7 + p.z)) % CLOTH.length] : 0xffffff); }
   // a building of `name` with its front to the road, starting at s; returns its width
   tower(c, s, d, w, h, dep, tint) {
     toWorld(s, d, _w); if (!roadClear(_w.x, _w.z, s, ROAD_HALF + 14 + Math.max(w, dep) / 2)) return; // never on another part of the road
@@ -264,7 +266,7 @@ export class World {
     // next to the Parkway the global ground sinks into the gorge, so neighbouring highway chunks bring their own grass
     { const nz = ZONES.find((z) => z.id === 'niagara');
       if (!th.park && s1 > nz.start - 800 && s0 < nz.end + 800) {
-        const gm2 = this.getMat('nearGrass', () => landMaterial({ color: '#7fb85a' }));
+        const gm2 = this.getMat('nearGrass', () => landMaterial({ color: '#66833f' }));
         g.add(this.ribbon(s0, s1, -700, -ROAD_HALF - 0.8, -0.25, gm2, 1, false, 40), this.ribbon(s0, s1, ROAD_HALF + 0.8, 700, -0.25, gm2, 1, false, 40));
       } }
 
@@ -694,7 +696,7 @@ export class World {
       toWorld(w.s + w.v * this.time, w.d, _w); // time-based, so skipped frames never matter
       const dx = _w.x - cx, dz = _w.z - cz, d2 = dx * dx + dz * dz;
       if (d2 > 150 * 150) continue;
-      if (!w.h) { const p = getProto(w.key); if (!p) continue; w.h = makeHandle(p, 0xffffff, w.ph, Math.abs(w.v) * 0.85); }
+      if (!w.h) { const p = getProto(w.key); if (!p) continue; w.h = makeHandle(p, CLOTH[(w.rank * 997 | 0) % CLOTH.length], w.ph, Math.abs(w.v) * 0.85); }
       setYaw(w.h.m, _w.x, _w.y + 0.16, _w.z, _w.h + (w.v > 0 ? 0 : Math.PI)); dyn.addOne(w.h, d2, q);
     }
   }

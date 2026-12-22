@@ -8,25 +8,18 @@ import { bake, defineProto, defineAnimated, LITE } from './instancer.js';
 import { groundProtos } from './entities.js';
 import { towerMaterial } from './towers.js';
 import { bikeFlag, CRUISERS, SPORTS } from './bikers.js';
+import { walker, stander } from './people.js';
 import { openCar, ponyCar, heistTruck, barrel, diploma } from './gags.js';
 
 const small = [[1, 30], [0.3, Infinity]], mid = [[1, 45], [0.3, 110], [0.12, Infinity]];
-export const PEOPLE = 8, RIDERS = 3;
+export const PEOPLE = LITE ? 6 : 10, RIDERS = 3;
 const seasons = ['summer', 'fall', 'winter', 'rain'];
-const LOOKS = LITE ? 4 : PEOPLE; // different walkers kept in memory per season
-export const walkerKey = (theme, i) => `walk:${{ cowboy: 'winter' }[theme] || theme}:${i % LOOKS}`;
+export const walkerKey = (theme, i) => `walk:${{ cowboy: 'winter' }[theme] || theme}:${i % PEOPLE}`;
 
 // returns the sliced work if the models are in, otherwise does it in one go when they arrive
 function afterModels(names, make) {
   if (names.every(hasModel)) return make();
   whenLoaded(names, () => { if (names.every(hasModel)) for (const _ of make()) { /* run to the end */ } });
-}
-function posePerson(p, k, stride = 0.55) {
-  const L = p.userData.legs, A = p.userData.arms, a = Math.sin(k * Math.PI * 2) * stride;
-  L[0].rotation.x = a; L[1].rotation.x = -a;
-  L[0].userData.shin.rotation.x = Math.max(0, -Math.sin(k * Math.PI * 2 + 0.6)) * 0.9; L[1].userData.shin.rotation.x = Math.max(0, Math.sin(k * Math.PI * 2 + 0.6)) * 0.9;
-  A[0].rotation.x = -a * 0.8; A[1].rotation.x = a * 0.8;
-  p.position.y = Math.abs(Math.cos(k * Math.PI * 2)) * 0.05;
 }
 // anything baked by defineAnimated has to be one untextured surface: brand boxes are added as a rigid second proto
 function strip(o) { const kill = []; o.traverse((m) => { if (m.isMesh && (m.material.map || m.material.transparent)) kill.push(m); }); for (const m of kill) m.parent.remove(m); return o; }
@@ -58,10 +51,10 @@ export function libraryJobs() {
   put(later, 'flowerbed', () => { const g = new THREE.Group(), r = rng(3); for (let k = 0; k < 7; k++) { const x = (r() - 0.5) * 5, z = (r() - 0.5) * 2; M.sph(g, 0.55 + r() * 0.3, ['#3f7f35', '#4c8f3e'][k % 2], x, 0.35, z, { ry: 0.45 }); for (let f = 0; f < 6; f++) M.sph(g, 0.13, ['#ffffff', '#f6f1ff', '#e63946', '#ff8fab', '#ffd23f'][(r() * 5) | 0], x + (r() - 0.5) * 1.1, 0.75 + r() * 0.2, z + (r() - 0.5) * 0.9, { ico: true }); } return g; }, small);
 
   // people: a few looks per season, walking, drawn by the graphics card
-  for (const s of seasons) for (let i = 0; i < LOOKS; i++) {
-    (s === 'summer' ? core : later).push(() => { const p = M.streetPerson(rng(100 + i * 17 + seasons.indexOf(s) * 1000), s); return defineAnimated(`walk:${s}:${i}`, wrap(p), (k) => posePerson(p, k), 12, { view: 150 }); });
+  for (const s of seasons) for (let i = 0; i < PEOPLE; i++) {
+    (s === 'summer' ? core : later).push(() => walker(`walk:${s}:${i}`, i * 5 + seasons.indexOf(s) * 2, s));
   }
-  for (let i = 0; i < 4; i++) core.push(() => { const p = M.human(rng(700 + i), { season: 'summer' }); protoWithLods('stand:' + i, p, [[0.6, 12], [0.2, 32], [0.06, Infinity]], { view: 180 }); });
+  for (let i = 0; i < 4; i++) core.push(() => { stander('stand:' + i, i * 4 + 1, 'summer'); });
   // cyclists: pedalling riders
   const ped = (name, make, list) => list.push(() => afterModels(['bicycle', 'bixi'], () => {
     const c = strip(make()), g = wrap(c), [l0, l1] = c.userData.legs || [];

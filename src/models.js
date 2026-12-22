@@ -1005,20 +1005,6 @@ export function overheadWire(len = 60) {
   for (const x of [-2.2, 2.2]) box(g, 0.04, 0.04, len, '#222', x, 6.2, 0);
   return g;
 }
-export function streetPerson(r, theme) {
-  // a pedestrian with swinging legs/arms, sometimes walking a dog
-  const season = { winter: 'winter', cowboy: 'winter', rain: 'rain', fall: 'fall' }[theme] || 'summer';
-  const g = human(r, { season, hat: theme === 'cowboy' && r() < 0.6 ? 'cowboy' : undefined });
-  if (r() < 0.12) {
-    const dog = new THREE.Group(); const fur = ['#c68642', '#222', '#f4f1e6', '#8a5a2b'][(r() * 4) | 0];
-    ball(dog, 0.12, 0.12, 0.28, fur, 0, 0.36, 0); ball(dog, 0.09, 0.09, 0.11, fur, 0, 0.5, 0.3); ball(dog, 0.04, 0.04, 0.06, '#222', 0, 0.48, 0.41);
-    for (const x of [-0.07, 0.07]) for (const z of [-0.18, 0.18]) cap(dog, 0.03, 0.2, fur, x, 0.15, z);
-    cap(dog, 0.02, 0.2, fur, 0, 0.45, -0.3, -0.8);
-    dog.position.set(0.6, 0, 0.7); g.add(dog);
-  }
-  return g;
-}
-
 // ---------- Delivery traffic, police (built once per look, then cloned: shared geometry, few draw calls) ----------
 export const BRANDS = {
   ubr: { name: 'Ubr', bg: '#111111', fg: '#ffffff' },

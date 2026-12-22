@@ -23,6 +23,7 @@ import { Recorder, GhostTruck, GhostBoard, ghostId, ghostLink } from './ghost.js
 import { TowerFlags } from './flag.js';
 import { xSignIn } from './firebase-config.js';
 import { landMaterial } from './land.js';
+import { loadPeople } from './people.js';
 import { loadAssets, loadEnvironment, whenLoaded, model, CORE, progress, failedCore, retryFailed } from './assets.js';
 import { libraryJobs, buildLibrary } from './library.js';
 import { JobQueue } from './jobs.js';
@@ -1111,7 +1112,8 @@ async function boot() {
   };
   applyQuality();
   let env = false; loadEnvironment(renderer, scene, ENV_URL).then(() => { env = true; }, () => { env = true; });
-  loadAssets(renderer, scene, jobs).then(() => jobs.add('library', 4, () => buildLibrary(lib.core), () => { libDone = true; }));
+  const people = loadPeople((t) => renderer.initTexture(t)).catch((e) => console.warn('people failed', e));
+  Promise.all([loadAssets(renderer, scene, jobs), people]).then(() => jobs.add('library', 4, () => buildLibrary(lib.core), () => { libDone = true; }));
   let libDone = false, asked = false;
   resetRace(false);
   for (;;) {
