@@ -425,7 +425,7 @@ async function countForSchool() {
 // ---------- My profile ----------
 function renderProfile() {
   const u = lb.user, b = $('profileBtn'), w = purse.waiting, pts = purse.profile?.points; b.classList.toggle('hidden', !lb.online || (!u && !w));
-  b.innerHTML = u ? `👤 <span>${esc(u.name.split(' ')[0])}${pts === undefined ? '' : ` · <b>${(pts + w).toLocaleString()} 🍁</b>`}</span>` : `<span><b>${w.toLocaleString()} 🍁</b> waiting for you</span>`;
+  b.innerHTML = u ? `<i>👤 </i><span>${esc(u.name.split(' ')[0])}${pts === undefined ? '' : ` · <b>${(pts + w).toLocaleString()} 🍁</b>`}</span>` : `<span><b>${w.toLocaleString()} 🍁</b> waiting for you</span>`;
   const m = daily.mine(), best = lb.localList()[0], row = (k, v) => `<div><span>${k}</span><b>${v}</b></div>`;
   $('profileBody').innerHTML = `${u ? `<div class="who">${lb.photo(u) ? `<img src="${esc(lb.photo(u))}" alt="" referrerpolicy="no-referrer">` : ''}<b>${esc(u.name)}</b>${schools.mine ? tag(schools.mine) : ''}</div>` : `<p>Sign in to keep your points and give them to your school.</p><div class="row">${SIGN_IN}</div>`}
     <div class="breakdown">${row('🍁 Points', (pts || 0).toLocaleString())}${w ? row(u ? 'Being saved' : 'Waiting on this device', `+${w.toLocaleString()}`) : ''}${u ? row('Races finished', (purse.profile?.races || 0).toLocaleString()) : ''}${row('🔥 Daily Drive streak', `${daily.streak()} (best ${m.best || 0})`)}${best ? row('Best score on this device', best.score.toLocaleString()) : ''}</div>`;
@@ -557,8 +557,8 @@ $('soundToggle').onclick = () => { audio.init(); audio.setMuted(!audio.muted); s
 // sparkling headlights pinned to the art.
 {
   const ARTS = {
-    wide: { src: 'assets/title-art.webp', w: 1662, h: 931, lights: [[667, 657], [970, 650]], fit: 'cover' },
-    tall: { src: 'assets/title-art-mobile.webp', w: 941, h: 1672, lights: [[126, 1102], [392, 1090]], fit: 'width', logo: { src: 'assets/title-logo-mobile.webp', x: 87, y: 8, w: 804, h: 409 } },
+    wide: { src: 'assets/title-art.webp', w: 1662, h: 931, lights: [[667, 657], [970, 650]], fit: 'cover', logo: { x: 84, y: 8, w: 692, h: 344, shine: 'assets/title-shine.webp' } },
+    tall: { src: 'assets/title-art-mobile.webp', w: 941, h: 1672, lights: [[126, 1102], [392, 1090]], fit: 'width', logo: { src: 'assets/title-logo-mobile.webp', x: 87, y: 8, w: 804, h: 409, shine: 'assets/title-shine-mobile.webp' } },
   };
   let cur = null;
   const logo = $('titleLogo');
@@ -568,7 +568,8 @@ $('soundToggle').onclick = () => { audio.init(); audio.setMuted(!audio.muted); s
       cur = a; const img = new Image();
       img.onload = () => { if (cur === a) { $('titleArt').style.backgroundImage = `url(${a.src})`; $('title').classList.add('poster'); $('title').classList.toggle('tall', a === ARTS.tall); } };
       img.src = a.src;
-      if (a.logo && !logo.src) logo.src = a.logo.src;
+      if (a.logo.src && !logo.src) logo.src = a.logo.src;
+      { const s = $('titleShine').firstElementChild.style; s.maskImage = s.webkitMaskImage = `url(${a.logo.shine})`; }
     }
     // computers and tablets: a menu column on the left, the whole poster beside it
     const side = a === ARTS.wide && innerWidth >= 900 && innerHeight >= 520, col = side ? Math.round(Math.max(Math.min(400, Math.max(300, innerWidth * 0.235)), innerWidth - innerHeight * 1.76)) : 0;
@@ -577,7 +578,8 @@ $('soundToggle').onclick = () => { audio.init(); audio.setMuted(!audio.muted); s
     const k = a.fit === 'width' ? W / a.w : Math.max(W / a.w, Hh / a.h);
     const ox = a.fit === 'width' ? 0 : (W - a.w * k) * (side ? 0.22 : 0.5), oy = a.fit === 'width' ? 0 : (Hh - a.h * k) * (side ? 0.5 : 0.1);
     ['glintL', 'glintR'].forEach((id, i) => { const el = $(id); el.style.left = `${ox + a.lights[i][0] * k}px`; el.style.top = `${oy + a.lights[i][1] * k}px`; el.style.fontSize = `${k * (a === ARTS.tall ? 16 : 22)}px`; });
-    if (a.logo) Object.assign(logo.style, { left: `${ox + a.logo.x * k}px`, top: `${oy + a.logo.y * k}px`, width: `${a.logo.w * k}px`, height: `${a.logo.h * k}px` });
+    for (const el of [logo, $('titleShine')]) Object.assign(el.style, { left: `${ox + a.logo.x * k}px`, top: `${oy + a.logo.y * k}px`, width: `${a.logo.w * k}px`, height: `${a.logo.h * k}px` });
+    Object.assign($('titleShine').style, { left: `${col + ox + a.logo.x * k}px`, fontSize: `${a.logo.w * k / 24}px` });
   };
   place(); addEventListener('resize', place);
   // drifting maple leaves
