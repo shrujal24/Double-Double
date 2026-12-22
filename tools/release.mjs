@@ -20,7 +20,7 @@ const r = await build({
 const js = r.outputFiles[0].contents, name = `src/game.${hash(js).slice(0, 10)}.js`; writeFileSync(join(out, name), js);
 writeFileSync(join(out, 'style.css'), (await transform(readFileSync(join(root, 'style.css'), 'utf8'), { loader: 'css', minify: true })).code);
 cpSync(join(root, 'assets'), join(out, 'assets'), { recursive: true });
-for (const f of ['privacy.html', 'terms.html']) cpSync(join(root, f), join(out, f));
+for (const f of ['privacy.html', 'terms.html', 'app.webmanifest']) cpSync(join(root, f), join(out, f));
 
 let page = readFileSync(join(root, 'index.html'), 'utf8').replace(/\s*<script type="importmap">[\s\S]*?<\/script>/, '').replace(/src="src\/main\.js[^"]*"/, `src="${name}"`).replace(/<!--(?!\[)[\s\S]*?-->/g, '').replace(/^\s*<link rel="modulepreload"[^>]*>\n/gm, '');
 page = page.replace(/<!doctype html>/i, (d) => `${d}\n<!-- © 2026 Shrujal Bhandari. All rights reserved. Copying or reusing this game's code is not allowed. Third-party models are credited in the game's asset list. -->`);
