@@ -944,7 +944,7 @@ function loop(now) {
     prof.end('sim');
   }
   draw(dt, driving ? acc / STEP : 1);
-  prof.begin('stream'); jobs.run(real > 0.02 ? 1.5 : 3); prof.end('stream'); // build upcoming streets with the time left over
+  prof.begin('stream'); jobs.run(real > 0.02 ? 1.5 : 3, driving ? real * 120 : Infinity); prof.end('stream'); // build upcoming streets with the time left over; what is needed much later gets an eighth of the time
   prof.end('frame');
   quality.frame(real);
   const I = renderer.info;
@@ -995,9 +995,9 @@ function draw(dt, alpha) {
   police.draw(back, dt, cx, cz, Q, dyn); goose.draw(back, P, G.time - back, fly, cx, cz, Q, dyn); bikers.draw(back, G.time - back, fly, cx, cz, Q, dyn);
   dyn.commit();
   prof.end('world');
-  if (frameNo % Q.shadowEvery === 0) renderer.shadowMap.needsUpdate = true;
+  if (frameNo % Math.max(Q.shadowEvery, quality.shadowEvery) === 0) renderer.shadowMap.needsUpdate = true;
   prof.begin('render'); prof.gpuBegin();
-  post.render(scene, camera, quality.scale, { time: G.time, boost: P.boosting && !chase.reduced ? 1 : 0, warm: Math.min(1, world.env.light) });
+  post.render(scene, camera, quality.scale, { msaa: quality.msaa, time: G.time, boost: P.boosting && !chase.reduced ? 1 : 0, warm: Math.min(1, world.env.light) });
   prof.gpuEnd(); prof.end('render');
 }
 
@@ -1089,7 +1089,7 @@ async function boot() {
     if (got === CORE.length && libDone && env) break;
   }
   world.onLandmark = (o) => renderer.compileAsync(o, camera, scene).catch(() => {});
-  let warmed = false; jobs.add('zones', 20, () => world.prewarm((t) => renderer.initTexture(t)), () => { warmed = true; });
+  let warmed = false; jobs.add('zones', 20, () => world.prewarm((t) => renderer.initTexture(t), (o) => renderer.compile(o, camera, scene)), () => { warmed = true; });
   world.reset(0); world.request(P.s); snapCamera();
   while (!world.ready(P.s, 7) || !warmed) { world.request(P.s); jobs.run(12); await nextTick(); }
   show(0.97);

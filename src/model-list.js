@@ -11,7 +11,7 @@ export const MODEL_DEFS = {
   traffic: { pack: true, lods: [[1, 15], [0.4, 45], [0.12, Infinity]] },
   plow: { lods: [[1, 25], [0.35, 70], [0.1, Infinity]] }, scooter: { raw: true }, cruiser: { raw: true }, sportbike: { raw: true },
   truck: { raw: true }, truck_wheel: { raw: true },
-  street_toronto: { pack: true, lods: [[1, 34], [0.4, 85], [0.12, 210], [0.05, Infinity]], shadow: false },
+  street_toronto: { pack: true, lods: [[1, 30], [0.4, 72], [0.12, 200], [0.05, Infinity]], shadow: false, flatFrom: 2 },
   bldg_victorian: bldg, bldg_condo: bldg, bldg_modern: bldg, bldg_greystone: bldg,
   cn_tower: { raw: true }, streetcar: mid, ctrain: mid,
   cone: { lods: [[1, 30], [0.3, Infinity]], view: 260 }, water_barrier: mid, jersey: mid, chevron_sign: mid, barricade: mid, arrow_board: mid, fence: mid, pothole: { lods: [[1, Infinity]], shadow: false },

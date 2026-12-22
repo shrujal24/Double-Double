@@ -1,6 +1,6 @@
 // Post-processing: one HDR scene target, optional bloom and ambient occlusion, then a single grading pass.
-// The 3D picture can be rendered smaller than the screen: it is drawn into a corner of a fixed-size target,
-// so changing resolution never reallocates anything (no hitch), and the HUD, being HTML, always stays sharp.
+// The 3D picture can be rendered smaller than the screen, and the HUD, being HTML, always stays sharp. The target gets the
+// smaller size itself: smoothing edges costs a copy of the whole target every frame, however little of it is drawn.
 import * as THREE from 'three';
 
 const VS = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
@@ -57,6 +57,8 @@ export class Post {
         o += (hash(vUv * res + fract(time) * 311.0) - 0.5) * 0.022; // a hint of film grain, also hides banding
         gl_FragColor = vec4(o, 1.0);
       }`);
+    // 32 bits a dot instead of 64 where the graphics card can draw to it: half the memory traffic, no difference to see
+    this.compact = !!renderer.getContext().getExtension('EXT_color_buffer_float');
     this.black = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); this.black.needsUpdate = true;
   }
   // w, h: canvas pixels; q: quality preset
@@ -64,20 +66,26 @@ export class Post {
     const cap = Math.max(1, w), mk = (a, b, o = {}) => new THREE.WebGLRenderTarget(Math.max(1, a | 0), Math.max(1, b | 0), { type: THREE.HalfFloatType, depthBuffer: false, ...o });
     this.dispose();
     this.w = cap; this.h = Math.max(1, h); this.q = q; this.size.set(w, h);
-    this.rt = new THREE.WebGLRenderTarget(this.w, this.h, { type: THREE.HalfFloatType, samples: q.msaa });
-    if (q.ao) { this.rt.depthTexture = new THREE.DepthTexture(this.w, this.h, THREE.UnsignedIntType); this.ao = mk(w / 2, h / 2, { type: THREE.UnsignedByteType }); }
+    this.fit(this.k || 1, Math.min(q.msaa, this.s ?? q.msaa));
+    if (q.ao) { this.ao = mk(w / 2, h / 2, { type: THREE.UnsignedByteType }); }
     if (q.bloom) { this.b1 = mk(w / 4, h / 4); this.b2 = mk(w / 4, h / 4); this.b3 = mk(w / 16, h / 16); this.b4 = mk(w / 16, h / 16); }
+  }
+  // the target for the 3D picture: k = share of the screen's resolution, s = samples for smooth edges
+  fit(k, s) {
+    if (this.rt) { if (this.rt.depthTexture) this.rt.depthTexture.dispose(); this.rt.dispose(); }
+    this.k = k; this.s = s; const w = Math.max(1, Math.floor(this.w * k)), h = Math.max(1, Math.floor(this.h * k));
+    this.rt = new THREE.WebGLRenderTarget(w, h, { type: this.compact ? THREE.UnsignedInt101111Type : THREE.HalfFloatType, format: this.compact ? THREE.RGBFormat : THREE.RGBAFormat, samples: s });
+    if (this.q.ao) this.rt.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType);
   }
   dispose() { for (const k of ['rt', 'ao', 'b1', 'b2', 'b3', 'b4']) if (this[k]) { if (this[k].depthTexture) this[k].depthTexture.dispose(); this[k].dispose(); this[k] = null; } }
   run(mat, target) { this.quad.material = mat; this.r.setRenderTarget(target); this.r.render(this.scene, this.cam); }
   render(scene, camera, scale, o) {
-    const r = this.r, sw = Math.max(1, Math.floor(this.w * scale)), sh = Math.max(1, Math.floor(this.h * scale));
-    this.uvs.set(sw / this.w, sh / this.h);
-    this.rt.viewport.set(0, 0, sw, sh); this.rt.scissor.set(0, 0, sw, sh); this.rt.scissorTest = scale < 1;
+    const r = this.r, s = Math.min(this.q.msaa, o.msaa ?? 8); if (scale !== this.k || s !== this.s) this.fit(scale, s);
+    const W = this.rt.width, H = this.rt.height;
     r.setRenderTarget(this.rt); r.render(scene, camera);
     const u = this.out.uniforms, auto = r.shadowMap.autoUpdate; r.shadowMap.autoUpdate = false;
     if (this.q.bloom) {
-      this.bright.uniforms.t.value = this.rt.texture; this.bright.uniforms.px.value.set(1 / this.w, 1 / this.h); this.run(this.bright, this.b1);
+      this.bright.uniforms.t.value = this.rt.texture; this.bright.uniforms.px.value.set(1 / W, 1 / H); this.run(this.bright, this.b1);
       const B = this.blur.uniforms;
       B.t.value = this.b1.texture; B.d.value.set(1 / this.b1.width, 0); this.run(this.blur, this.b2);
       B.t.value = this.b2.texture; B.d.value.set(0, 1 / this.b1.height); this.run(this.blur, this.b1);
@@ -86,11 +94,11 @@ export class Post {
       u.tB.value = this.b1.texture; u.tB2.value = this.b4.texture; u.bloom.value = 0.35;
     } else { u.tB.value = u.tB2.value = this.black; u.bloom.value = 0; }
     if (this.q.ao) {
-      const A = this.aoMat.uniforms; A.tD.value = this.rt.depthTexture; A.px.value.set(1 / this.w, 1 / this.h); A.nf.value.set(camera.near, camera.far);
+      const A = this.aoMat.uniforms; A.tD.value = this.rt.depthTexture; A.px.value.set(1 / W, 1 / H); A.nf.value.set(camera.near, camera.far);
       A.proj.value.set(camera.aspect, 1 / Math.tan(camera.fov * Math.PI / 360) * 0.5); this.run(this.aoMat, this.ao);
       u.tA.value = this.ao.texture; u.ao.value = 0.75;
     } else { u.tA.value = this.black; u.ao.value = 0; }
-    u.t.value = this.rt.texture; u.px.value.set(1 / this.w, 1 / this.h); u.time.value = o.time; u.boost.value = o.boost; u.warm.value = o.warm; u.expo.value = o.expo ?? 1; u.sharp.value = scale < 0.95 ? 0.16 : 0.07;
+    u.t.value = this.rt.texture; u.px.value.set(1 / W, 1 / H); u.time.value = o.time; u.boost.value = o.boost; u.warm.value = o.warm; u.expo.value = o.expo ?? 1; u.sharp.value = scale < 0.95 ? 0.16 : 0.07;
     this.run(this.out, null);
     r.shadowMap.autoUpdate = auto;
   }

@@ -10,6 +10,8 @@ import { bake, defineProto, getProto, LITE } from './instancer.js';
 import { trafficMaterial, trafficReady } from './traffic.js';
 import { MODEL_DEFS, CORE } from './model-list.js';
 import { dress } from './street.js';
+import { SURFACE } from './surface.js';
+import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
 
 export { CORE };
 const loaded = new Map(), sizes = new Map(), failed = new Set(), waiters = [];
@@ -43,8 +45,30 @@ export function simplifyPart(part, ratio, error = 0.05) {
   return { ...part, geo };
 }
 // lods: [[ratio, dist], ...]; the first entry normally has ratio 1.
-export function protoWithLods(name, obj, lods, opts) {
+// The average colour of a picture, in linear light, for places so far off that the picture is a few dots wide.
+const averages = new Map(), _avg = new THREE.Color();
+function averageOf(t) {
+  if (!averages.has(t.uuid)) {
+    const c = document.createElement('canvas'); c.width = c.height = 1; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(t.image, 0, 0, 1, 1);
+    const [r, b, l] = g.getImageData(0, 0, 1, 1).data; averages.set(t.uuid, new THREE.Color().setRGB(r / 255, b / 255, l / 255, THREE.SRGBColorSpace));
+  }
+  return averages.get(t.uuid);
+}
+// Every plain and textured part of a building as one surface: one draw call instead of eight.
+function flatten(parts) {
+  const signs = parts.filter((p) => p.mat.name === 'signs'), solid = parts.filter((p) => p.mat.name !== 'signs' && !p.mat.transparent);
+  const list = solid.map((p) => {
+    if (p.mat === SURFACE) return p.geo;
+    const g = new THREE.BufferGeometry(), n = p.geo.attributes.position.count, c = p.geo.attributes.color, col = new Float32Array(n * 3), surf = new Float32Array(n * 4);
+    _avg.copy(p.mat.color); if (p.mat.map?.image) _avg.multiply(averageOf(p.mat.map));
+    for (let i = 0; i < n; i++) { col[i * 3] = _avg.r * (c ? c.getX(i) : 1); col[i * 3 + 1] = _avg.g * (c ? c.getY(i) : 1); col[i * 3 + 2] = _avg.b * (c ? c.getZ(i) : 1); surf[i * 4] = p.mat.roughness ?? 0.85; surf[i * 4 + 1] = p.mat.metalness ?? 0; }
+    g.setAttribute('position', p.geo.attributes.position); g.setAttribute('normal', p.geo.attributes.normal); g.setIndex(p.geo.index); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('aSurf', new THREE.BufferAttribute(surf, 4)); return g;
+  });
+  return list.length < 2 ? parts : [{ geo: mergeGeometries(list, false), mat: SURFACE }, ...signs];
+}
+export function protoWithLods(name, obj, lods, opts = {}) {
   const parts = Array.isArray(obj) ? obj : bake(obj);
+  if (opts.flatFrom) return defineProto(name, lods.map(([ratio, dist], i) => { const l = ratio >= 1 ? parts : parts.map((p) => simplifyPart(p, ratio)).filter((p) => p.geo.index.count); return { dist, parts: i >= opts.flatFrom ? flatten(l) : l }; }), opts);
   return defineProto(name, lods.map(([ratio, dist]) => ({ dist, parts: ratio >= 1 ? parts : parts.map((p) => simplifyPart(p, ratio)).filter((p) => p.geo.index.count) })), opts);
 }
 
