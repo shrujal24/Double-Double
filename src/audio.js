@@ -85,6 +85,19 @@ export class Audio {
     }
     this.chop.gain.setTargetAtTime(vol * 0.5, this.ctx.currentTime, 0.3);
   }
+  // motorbikes nearby, vol 0..1: the club's slow, uneven V-twin thud, or the high whine of racing bikes
+  bikes(vol, sport, speed) {
+    if (!this.ctx || (!vol && !this.moto)) return;
+    if (!this.moto) {
+      const c = this.ctx, a = c.createOscillator(), b = c.createOscillator(), f = c.createBiquadFilter(), am = c.createGain(), g = c.createGain(), l1 = c.createOscillator(), l2 = c.createOscillator(), d = c.createGain();
+      a.type = 'sawtooth'; b.type = 'triangle'; b.detune.value = 14; f.type = 'lowpass'; f.Q.value = 1.1; am.gain.value = 0.55; g.gain.value = 0; d.gain.value = 0.3;
+      a.connect(f); b.connect(f); f.connect(am); am.connect(g); g.connect(this.sfx); l1.connect(d); l2.connect(d); d.connect(am.gain); for (const o of [a, b, l1, l2]) o.start();
+      this.moto = { a, b, f, g, l1, l2 };
+    }
+    const t = this.ctx.currentTime, m = this.moto, w = 0.8 + 0.3 * Math.min(1.2, speed), set = (p, v) => p.setTargetAtTime(v, t, 0.12);
+    set(m.a.frequency, (sport ? 150 : 46) * w); set(m.b.frequency, (sport ? 226 : 69) * w); set(m.f.frequency, sport ? 760 : 300); set(m.l1.frequency, (sport ? 31 : 11) * w); set(m.l2.frequency, (sport ? 47 : 16.5) * w);
+    set(m.g.gain, vol * vol * (sport ? 0.05 : 0.13));
+  }
   setMuted(m) { this.muted = m; store.setItem('ddd_muted', m ? '1' : '0'); if (this.master) this.master.gain.value = m ? 0 : 0.6; }
   get songGain() { return this.musicLevel * 2.2 * (this.ownSong ? 0.5 : 1); /* bought songs are mixed much louder */ }
   setFxLevel(v) { this.fxLevel = v; store.setItem('ddd_vol_fx', v); if (this.fxBus) this.fxBus.gain.value = v; }

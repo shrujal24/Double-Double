@@ -7,6 +7,7 @@ import { model, hasModel, protoWithLods, whenLoaded } from './assets.js';
 import { bake, defineProto, defineAnimated, LITE } from './instancer.js';
 import { groundProtos } from './entities.js';
 import { towerMaterial } from './towers.js';
+import { bikeFlag, CRUISERS, SPORTS } from './bikers.js';
 import { openCar, ponyCar, heistTruck, barrel, diploma } from './gags.js';
 
 const small = [[1, 30], [0.3, Infinity]], mid = [[1, 45], [0.3, 110], [0.12, Infinity]];
@@ -74,6 +75,9 @@ export function libraryJobs() {
   for (const s of seasons) for (const b of FOOD) ped(`cour:${s}:${b}`, () => M.cyclist(M.BRANDS[b].bg, '#333', { name: M.BRANDS[b].name, color: M.BRANDS[b].bg }, { season: s }), s === 'summer' ? core : later);
   for (const b of Object.keys(M.BRANDS)) { put(core, `dcar:${b}`, () => M.deliveryCar(b, 0), mid, { view: Infinity }); put(core, `topper:${b}`, () => M.roofSign(b), [[1, Infinity]], { shadow: false }); } // (the box car only stands in if the traffic model fails to load)
   for (const b of FOOD) for (let i = 0; i < 3; i++) core.push(() => afterModels(['scooter'], function* () { protoWithLods(`moped:${b}:${i}`, M.moped(b, i), [[0.8, 14], [0.3, 32], [0.1, 70], [0.035, Infinity]], { view: Infinity }); }));
+  put(core, 'bikeflag', bikeFlag, [[1, Infinity]], { view: Infinity, shadow: false });
+  for (let i = 0; i < CRUISERS; i++) core.push(() => afterModels(['cruiser'], function* () { protoWithLods(`biker:${i}`, M.biker(i), [[1, 10], [0.4, 24], [0.14, 55], [0.05, Infinity]], { view: Infinity }); }));
+  for (let i = 0; i < SPORTS; i++) core.push(() => afterModels(['sportbike'], function* () { protoWithLods(`racer:${i}`, M.racer(i), [[1, 10], [0.4, 24], [0.14, 55], [0.05, Infinity]], { view: Infinity }); }));
   for (const [n, file, make] of [['vip', 'open_car', openCar], ['pony', 'pony', ponyCar]]) core.push(() => afterModels([file], function* () { protoWithLods(n, make(), [[1, 45], [0.35, Infinity]], { view: Infinity }); }));
   put(core, 'heist', heistTruck, [[1, 45], [0.35, Infinity]], { view: Infinity }); put(core, 'barrel', barrel, [[1, 40], [0.4, Infinity]]); put(later, 'diploma', diploma, [[1, Infinity]]);
   // stands in for whole buildings in the shadow pass only, so a street of shops costs one draw call there
