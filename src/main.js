@@ -1,13 +1,13 @@
 import * as THREE from 'three';
 import { ZONES, zoneAt, frame, toWorld, sampleRoute, ROAD_HALF, START_S, FINISH_S, TOTAL, LANES } from './track.js';
 import { World } from './world.js';
-import { Entities, inSwarm, SWARMS } from './entities.js';
+import { Entities, inSwarm, SWARMS, DRIVE_THRUS, DT_LEN } from './entities.js';
 import { Flyovers, FLY_LEN, H as FLY_H } from './flyover.js';
 import { Police } from './police.js';
 import { pickupTruck, flagPole } from './models.js';
 import { flagTexture } from './textures.js';
 import { Audio } from './audio.js';
-import { Leaderboard } from './leaderboard.js';
+import { Leaderboard, cleanName } from './leaderboard.js';
 import { loadAssets, whenLoaded, model, CORE } from './assets.js';
 
 // ---------- Quality ----------
@@ -276,7 +276,7 @@ function drawSpeedo(kmh, boosting) {
 // ---------- Race flow ----------
 function resetRace() {
   world.reset(); ents.reset(); fly.reset(); police.reset();
-  G.nextFly = 12; G.flyWarn = null; G.swarmShown = null;
+  G.nextFly = 12; G.flyWarn = null; G.swarmShown = null; G.dtUsed = new Set();
   Object.assign(P, { s: START_S - 8, d: LANES[0], v: 0, vd: 0, y: 0, vy: 0, air: false, boost: 0.6, boosting: false, grip: 1, iceT: 0, hitCooldown: 0, shake: 0, bump: 0 });
   Object.assign(G, { time: 0, raceTime: 0, knocks: 0, knockPts: 0, pickupPts: 0, combo: 0, comboT: 0, bestCombo: 0, zone: null, finished: false, finishTime: 0, place: 8 });
   hud.popups.innerHTML = '';
@@ -285,7 +285,7 @@ function resetRace() {
 function startRace() {
   audio.init();
   if (isTouch && fsOK && !document.fullscreenElement) goFull(); // phones: full screen, locked sideways
-  setTimeout(resize, 400);
+  setTimeout(resize, 400); $('rotate').classList.add('hidden');
   resetRace();
   showScreen(null);
   $('hud').classList.remove('hidden');
@@ -295,10 +295,11 @@ function startRace() {
   snapCamera();
 }
 
-function pause() { if (G.state !== 'race' && G.state !== 'countdown') return; G.prevState = G.state; G.state = 'paused'; syncToggles(); showScreen('pause'); }
+function quietLoops() { audio.sirenLoop(0, 0); audio.chopper(0); }
+function pause() { if (G.state !== 'race' && G.state !== 'countdown') return; quietLoops(); G.prevState = G.state; G.state = 'paused'; syncToggles(); showScreen('pause'); }
 function resume() { if (G.state !== 'paused') return; G.state = G.prevState || 'race'; showScreen(null); last = performance.now(); }
 function toMenu() {
-  G.state = 'menu'; showScreen('title'); $('rotate').classList.remove('block');
+  quietLoops(); G.state = 'menu'; showScreen('title'); resize();
   $('hud').classList.add('hidden'); $('touch').classList.add('hidden'); $('countdown').classList.add('hidden');
   resetRace(); snapCamera();
 }
@@ -313,10 +314,10 @@ function computeScore() {
 }
 
 function finishRace() {
-  G.finished = true; G.finishTime = G.raceTime;
+  G.finished = true; G.finishTime = G.raceTime; police.reset();
   G.place = 1 + ents.rivals.filter((r) => r.done && r.finishTime < G.finishTime).length;
   audio.oCanada();
-  showBanner('YOU MADE IT!', `Vancouver · ${ordinal(G.place)} place`);
+  showBanner('YOU MADE IT!', `Vancouver in ${fmt(G.finishTime)}`);
   setTimeout(showResults, 2600);
 }
 function ordinal(n) { return n + (['th', 'st', 'nd', 'rd'][(n % 100 - 20) % 10] || ['th', 'st', 'nd', 'rd'][n % 100] || 'th'); }
@@ -326,19 +327,19 @@ function showResults() {
   G.state = 'results';
   const sc = computeScore();
   lastRun = { score: sc.total, time: G.finishTime, place: G.place, knocks: G.knocks };
-  $('resTitle').textContent = G.place === 1 ? 'First to Vancouver, eh!' : G.place <= 3 ? 'Podium finish! Beauty!' : 'You made it to Vancouver!';
-  $('resPlace').textContent = ordinal(G.place);
+  $('resTitle').textContent = 'You made it to Vancouver, eh!';
+  $('resPlace').textContent = fmt(G.finishTime);
   $('resTime').textContent = fmt(G.finishTime);
   $('resKnocks').textContent = G.knocks;
   $('resCombo').textContent = G.bestCombo + 'x';
   $('resBreakdown').innerHTML = [
-    ['Combo points', G.knockPts], ['Timbits & coffee', G.pickupPts], ['Time bonus', sc.timeBonus], [`${ordinal(G.place)} place bonus`, sc.placeBonus],
+    ['Combo points', G.knockPts], ['Timbits & coffee', G.pickupPts], ['Time bonus', sc.timeBonus], ['Finish bonus', sc.placeBonus],
   ].map(([a, b]) => `<div><span>${a}</span><b>${b.toLocaleString()}</b></div>`).join('');
   $('resScore').textContent = sc.total.toLocaleString();
   renderSaveBox();
   showScreen('results');
   $('touch').classList.add('hidden');
-  if (lb.user || !lb.online) saveRun();
+  saveRun();
 }
 
 let saved = false;
@@ -346,9 +347,9 @@ async function saveRun() {
   if (!lastRun || saved) return;
   saved = true;
   try {
-    const res = await lb.submit(lastRun, 'You');
+    const res = await lb.submit(lastRun, guestName());
     const box = $('saveBox');
-    if (res.saved === 'online') box.innerHTML = '✅ Score saved to the online leaderboard!';
+    if (res.saved === 'online') box.innerHTML = res.guest ? `✅ Saved to the leaderboard as <b>${esc(guestName())}</b>. Sign in with Google or 𝕏 to keep it on every device.` : '✅ Score saved to the online leaderboard!';
     else if (res.saved === 'kept-best') box.innerHTML = `Your best is still ${res.best.toLocaleString()}. Keep going!`;
     else if (!lb.online) box.innerHTML = 'Saved on this device. (Online leaderboard not set up yet.)';
     else renderSaveBox();
@@ -359,7 +360,7 @@ function renderSaveBox() {
   saved = false;
   if (!lb.online) { box.textContent = 'Saving on this device…'; return; }
   if (lb.user) { box.textContent = `Saving as ${lb.user.name}…`; return; }
-  box.innerHTML = '<div>Sign in to put your score on the leaderboard:</div><div class="row"><button class="btn google sm" data-signin="google">Google</button><button class="btn x sm" data-signin="twitter">𝕏 Twitter</button></div>';
+  box.innerHTML = '<div>Saving as a guest… or sign in to keep your score on every device:</div><div class="row"><button class="btn google sm" data-signin="google">Google</button><button class="btn x sm" data-signin="twitter">𝕏 Twitter</button></div>';
 }
 document.addEventListener('click', async (e) => {
   const b = e.target.closest('[data-signin]');
@@ -385,12 +386,18 @@ async function openLeaderboard() {
     list.innerHTML = rows.map((r, i) => {
       const me = lb.user && r.id === lb.user.uid;
       const av = r.photo ? `<img src="${esc(r.photo)}" alt="" referrerpolicy="no-referrer">` : `<span class="av">${esc((r.name || '?')[0])}</span>`;
-      return `<li class="${me ? 'me' : ''}"><span class="rk">${i + 1}</span>${av}<span class="nm">${esc(r.name || 'Anonymous')}<small>${fmt(r.time || 0)} · ${ordinal(r.place || 8)} · ${r.knocks || 0} knockdowns</small></span><span class="sc">${(r.score || 0).toLocaleString()}</span></li>`;
+      return `<li class="${me ? 'me' : ''}"><span class="rk">${i + 1}</span>${av}<span class="nm">${esc(r.name || 'Anonymous')}<small>${fmt(r.time || 0)} · ${r.knocks || 0} knockdowns</small></span><span class="sc">${(r.score || 0).toLocaleString()}</span></li>`;
     }).join('');
   } catch (e) { list.innerHTML = `<li>Could not load the leaderboard (${esc(e.message)})</li>`; }
 }
 function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]); }
-lb.onUser((u) => { $('whoami').textContent = u ? `Signed in as ${u.name}` : ''; });
+lb.onUser((u) => { $('whoami').textContent = u ? `Signed in as ${u.name}` : ''; $('guestBox').classList.toggle('hidden', !!u); });
+// guest driver name, remembered on this device
+const guestInput = $('guestName');
+guestInput.value = localStorage.getItem('ddd_guest') || '';
+guestInput.addEventListener('input', () => localStorage.setItem('ddd_guest', guestInput.value));
+guestInput.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') $('startBtn').click(); });
+function guestName() { return cleanName(guestInput.value); }
 
 // ---------- Screens ----------
 const screens = ['title', 'how', 'pause', 'results', 'leaderboard'];
@@ -429,7 +436,7 @@ $('resLbBtn').onclick = () => openLeaderboard();
 $('resMenuBtn').onclick = toMenu;
 $('shareBtn').onclick = async () => {
   if (!lastRun) return;
-  const text = `I drove Niagara Falls → Vancouver in ${fmt(lastRun.time)}, finished ${ordinal(lastRun.place)} and knocked over ${lastRun.knocks} things in Double Double! 🍁 Score: ${lastRun.score.toLocaleString()}`;
+  const text = `I drove Toronto → Vancouver in ${fmt(lastRun.time)} and knocked over ${lastRun.knocks} things in Double Double! 🍁 Score: ${lastRun.score.toLocaleString()}`;
   try { if (navigator.share) await navigator.share({ text, url: location.href }); else { await navigator.clipboard.writeText(text + ' ' + location.href); popup('Copied to clipboard!', 'good'); } } catch { /* cancelled */ }
 };
 function syncToggles() {
@@ -439,11 +446,21 @@ function syncToggles() {
 $('musicToggle').onclick = () => { audio.init(); audio.setMusic(!audio.musicOn); syncToggles(); };
 $('soundToggle').onclick = () => { audio.init(); audio.setMuted(!audio.muted); syncToggles(); };
 
-// Optional title art from ChatGPT: drop assets/title-art.png (or .jpg) into the repo
-for (const ext of ['png']) {
+// Title poster (assets/title-art.jpg): cover-fit, with sparkling headlights pinned to the art
+{
+  const ART_W = 1672, ART_H = 941, LIGHTS = [[672, 662], [975, 655]];
   const img = new Image();
-  img.onload = () => { $('titleArt').style.backgroundImage = `url(assets/title-art.${ext})`; };
-  img.src = `assets/title-art.${ext}`;
+  img.onload = () => {
+    $('titleArt').style.backgroundImage = `url(${img.src})`;
+    $('title').classList.add('poster');
+    const place = () => {
+      const W = innerWidth, Hh = innerHeight, k = Math.max(W / ART_W, Hh / ART_H);
+      const ox = (W - ART_W * k) / 2, oy = (Hh - ART_H * k) / 2;
+      ['glintL', 'glintR'].forEach((id, i) => { const el = $(id); el.style.left = `${ox + LIGHTS[i][0] * k}px`; el.style.top = `${oy + LIGHTS[i][1] * k}px`; el.style.fontSize = `${k * 22}px`; });
+    };
+    place(); addEventListener('resize', place);
+  };
+  img.src = 'assets/title-art.jpg';
 }
 
 // ---------- Physics ----------
@@ -608,6 +625,8 @@ function handleEvents(events) {
       P.v *= 0.86; P.shake = 0.45; P.bump = 0.5; audio.thud(); popup('POTHOLE!', 'bad');
     } else if (ev.type === 'puddle') {
       P.v *= 0.93; P.shake = 0.2; audio.splash(); popup('SPLASH!', 'good');
+    } else if (ev.type === 'heli') {
+      showBanner('★★★★★', 'POLICE HELICOPTER! BOOST TO ESCAPE THE SEARCHLIGHT');
     } else if (ev.type === 'police') {
       popup('POLICE! LOSE THEM!', 'cop');
     } else if (ev.type === 'copDown') {
@@ -637,6 +656,7 @@ function scheduleFlyover() {
   }
   let a = P.s + Math.max(240, Math.min(470, P.v * 6.5));
   for (const w of SWARMS) if (a + FLY_LEN + 30 > w.s0 && a - 30 < w.s1) a = w.s1 + 40;
+  for (const t of DRIVE_THRUS) if (a + FLY_LEN + 30 > t && a - 30 < t + DT_LEN) a = t + DT_LEN + 40;
   G.nextFly = G.raceTime + 6.5 + 30;
   if (a + FLY_LEN > FINISH_S - 150 || a - P.s > 900) return;
   ents.clearRange(a - 15, a + FLY_LEN + 15);
@@ -655,6 +675,7 @@ function updateWanted(dt) {
   const near = police.nearestGap(P.s);
   wantedEl.classList.toggle('flash', near < 120);
   audio.sirenLoop(G.state === 'race' && police.cops.length ? Math.max(0, 1 - near / 260) : 0, dt);
+  audio.chopper(G.state === 'race' && police.heli ? Math.max(0.2, 1 - Math.abs(police.heli.s - P.s) / 200) : 0);
   // the swarm banner
   const sw = inSwarm(P.s + 60);
   if (sw && G.swarmShown !== sw && G.state === 'race') { G.swarmShown = sw; showBanner('DELIVERY RUSH HOUR', 'Plough through, you will not slow down!'); }
@@ -666,9 +687,11 @@ function cameraTarget(out, look) {
   toWorld(P.s, P.d, _w);
   const fx = Math.sin(_w.h), fz = Math.cos(_w.h);
   // close chase cam: stays tight behind the truck even at top speed
-  const back = 9.6 + P.v * 0.012, up = 4.7 + P.v * 0.004;
+  // closer chase cam (Dec 22): still high enough to read the road ahead; pulled back on narrow portrait phones
+  const pt = innerHeight > innerWidth ? 1.55 : 1; // portrait is narrow: pull back so the road fits
+  const back = (7.3 + P.v * 0.012) * pt, up = (3.9 + P.v * 0.004) * pt;
   out.set(_w.x - fx * back, up + P.y * 0.9, _w.z - fz * back);
-  const ahead = toWorld(P.s + 24, P.d * 0.75);
+  const ahead = toWorld(P.s + 20, P.d * 0.75);
   look.set(ahead.x, 0.9 + P.y * 0.8, ahead.z);
 }
 const _cp = new THREE.Vector3(), _cl = new THREE.Vector3();
@@ -709,6 +732,13 @@ function loop(now) {
     if (G.state === 'race') { police.update(dt, P, V_MAX, fly, events, G.time); scheduleFlyover(); }
     if (G.state === 'race') handleEvents(events);
     updateWanted(dt);
+    // Tim's drive-thru: roll under the canopy in the right lane for a full boost
+    if (G.state === 'race') for (const t of DRIVE_THRUS) {
+      if (P.s > t && P.s < t + DT_LEN && Math.abs(P.d - LANES[3]) < 2.4 && !G.dtUsed.has(t) && P.y < 1) {
+        G.dtUsed.add(t); P.boost = 1; G.pickupPts += 500; audio.pickup();
+        popup("TIM'S DRIVE-THRU! FULL BOOST +500", 'good');
+      }
+    }
     G.comboT -= dt;
     if (G.comboT <= 0 && G.combo) { G.combo = 0; hud.combo.classList.remove('show'); }
     if (!G.finished && P.s >= FINISH_S && G.state === 'race') finishRace();
@@ -803,8 +833,8 @@ function resize() {
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
   setupPost();
   const portrait = isTouch && innerHeight > innerWidth;
-  $('rotate').classList.toggle('hidden', !portrait);
-  $('rotate').classList.toggle('block', portrait && G.state !== 'menu');
+  // portrait still plays; the sideways tip only shows on the title screen
+  $('rotate').classList.toggle('hidden', !portrait || G.state !== 'menu');
 }
 addEventListener('resize', resize);
 resize();

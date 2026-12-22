@@ -25,6 +25,9 @@ export class Leaderboard {
     this.db = fs.getFirestore(this.app);
     auth.getRedirectResult(this.auth).catch(() => {});
     auth.onAuthStateChanged(this.auth, (u) => {
+      // guests get a silent anonymous account: they can post scores but count as "not signed in" in the UI
+      this.anon = u && u.isAnonymous ? u : null;
+      if (u && u.isAnonymous) u = null;
       this.user = u ? { uid: u.uid, name: u.displayName || 'Anonymous Hoser', photo: u.photoURL || '', provider: (u.providerData[0] || {}).providerId || '' } : null;
       this.listeners.forEach((f) => f(this.user));
     });
@@ -46,8 +49,9 @@ export class Leaderboard {
   }
   async signOut() { if (this.online) await this.A.signOut(this.auth); }
 
-  // run: {score, time, place, knocks}
-  async submit(run, localName) {
+  // run: {score, time, place, knocks}; guestName is used when nobody is signed in
+  async submit(run, guestName) {
+    const localName = cleanName(guestName);
     await this.ready;
     const entry = { ...run, score: Math.round(Math.min(run.score, MAX_SCORE)), time: Math.round(run.time * 100) / 100 };
     // always keep a local copy
@@ -55,13 +59,19 @@ export class Leaderboard {
     local.push({ ...entry, name: (this.user && this.user.name) || localName || 'You', at: Date.now() });
     local.sort((a, b) => b.score - a.score);
     localStorage.setItem(LOCAL_KEY, JSON.stringify(local.slice(0, 50)));
-    if (!this.online || !this.user) return { saved: 'local' };
+    if (!this.online) return { saved: 'local' };
+    // not signed in: post as a guest under an anonymous account (one best score per browser)
+    let who = this.user;
+    if (!who) {
+      if (!this.anon) this.anon = (await this.A.signInAnonymously(this.auth)).user;
+      who = { uid: this.anon.uid, name: localName, photo: '', provider: 'guest' };
+    }
     const { doc, getDoc, setDoc, serverTimestamp } = this.F;
-    const ref = doc(this.db, 'scores', this.user.uid);
+    const ref = doc(this.db, 'scores', who.uid);
     const prev = await getDoc(ref);
     if (prev.exists() && prev.data().score >= entry.score) return { saved: 'kept-best', best: prev.data().score };
-    await setDoc(ref, { name: this.user.name.slice(0, 40), photo: this.user.photo.slice(0, 500), provider: this.user.provider, score: entry.score, time: entry.time, place: entry.place, knocks: entry.knocks, updatedAt: serverTimestamp() });
-    return { saved: 'online' };
+    await setDoc(ref, { name: who.name.slice(0, 40), photo: who.photo.slice(0, 500), provider: who.provider, score: entry.score, time: entry.time, place: entry.place, knocks: entry.knocks, updatedAt: serverTimestamp() });
+    return { saved: 'online', guest: !this.user };
   }
 
   localList() {
@@ -75,4 +85,10 @@ export class Leaderboard {
     const snap = await getDocs(query(collection(this.db, 'scores'), orderBy('score', 'desc'), limit(50)));
     return { online: true, rows: snap.docs.map((d) => ({ id: d.id, ...d.data() })) };
   }
+}
+
+// guest names: letters, numbers, spaces and a few symbols, 2-20 characters
+export function cleanName(n) {
+  const c = String(n || '').replace(/[^\p{L}\p{N} ._'-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 20);
+  return c.length >= 2 ? c : 'Guest Driver';
 }

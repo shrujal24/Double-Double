@@ -6,7 +6,7 @@ import { PROPS, makeProp, preloadProps } from './props.js';
 import { hasModel, model, modelSize } from './assets.js';
 import { crosswalkTexture, manholeTexture, riverTexture, chevronTexture, roadTexture, curbTexture, sidewalkTexture, facadeTexture, signTexture, checkerTexture, dotTexture, leafSpriteTexture } from './textures.js';
 import * as M from './models.js';
-import { SWARMS } from './entities.js';
+import { SWARMS, DRIVE_THRUS, DT_LEN } from './entities.js';
 
 // ---------- Themes ----------
 function cnTowerAny(r) {
@@ -550,6 +550,7 @@ export class World {
     if (START_S >= s0 && START_S < s1) g.add(this.gate(START_S, ['START · DOWNTOWN TORONTO'], '#c8102e', '#fff', true));
     if (FINISH_S >= s0 && FINISH_S < s1) g.add(this.gate(FINISH_S, ['FINISH · VANCOUVER'], '#111', '#fff', true));
     { const tz = ZONES.find((z) => z.id === 'toronto'), ts = tz.start + TERM0 + 4; if (ts >= s0 && ts < s1) g.add(this.gate(ts, ['UNION STATION BUS TERMINAL'], '#1b7a3e', '#fff', false)); }
+    for (const t of DRIVE_THRUS) if (t >= s0 && t < s1) g.add(this.driveThru(t));
     for (const w of SWARMS) if (w.s0 - 40 >= s0 && w.s0 - 40 < s1) g.add(this.gate(w.s0 - 40, ['DELIVERY RUSH HOUR'], '#06c167', '#fff', false));
     for (const z of ZONES) if (z.city && z.start > 0 && z.start >= s0 && z.start < s1) g.add(this.gate(z.start + 5, [z.welcome.toUpperCase()], '#c8102e', '#fff', false));
 
@@ -593,6 +594,28 @@ export class World {
       if (small) { if (!detail) { detail = new THREE.Group(); g.add(detail); g.userData.detail = detail; } detail.add(m); }
       else g.add(m);
     }
+  }
+
+  // Tim's drive-thru canopy over the right-hand lane
+  driveThru(s) {
+    const g = new THREE.Group(), d = LANES[3], L = DT_LEN;
+    for (const ds of [0, L]) for (const dd of [-2.7, 2.7]) { const p = M.box(g, 0.4, 4.6, 0.4, '#5a2a1a', 0, 2.3, 0); this.place(p, s + ds, d + dd, 0); }
+    // roof as short pieces so it follows the road's curve
+    for (let x = 0; x < L; x += 2) {
+      const r = M.box(g, 6.2, 0.5, 2.1, '#c8102e', 0, 4.85, 0); this.place(r, s + x + 1, d, 0);
+      const t = M.box(g, 6.3, 0.18, 2.1, '#f4f1e6', 0, 4.5, 0); this.place(t, s + x + 1, d, 0);
+    }
+    // red lane under the canopy and the pickup window on the kerb side
+    const lane = new THREE.Mesh(new THREE.PlaneGeometry(4.2, L + 4), M.mat('#8c3a2e'));
+    lane.userData.keep = true; lane.rotation.order = 'YXZ'; const f = toWorld(s + L / 2, d); lane.position.set(f.x, 0.03, f.z); lane.rotation.set(-Math.PI / 2, f.h, 0); g.add(lane);
+    const booth = M.box(g, 1.6, 3, 4, '#6b3a24', 0, 1.5, 0); this.place(booth, s + L / 2, ROAD_HALF + 0.9, 0);
+    const win = M.box(g, 0.1, 1.1, 2.2, '#ffe7a8', 0, 1.7, 0); this.place(win, s + L / 2, ROAD_HALF + 0.05, 0);
+    const st = signTexture(["TIM'S DRIVE-THRU", 'FULL BOOST →'], '#c8102e', '#ffffff', { w: 512, h: 160, leaf: '#ffffff' });
+    for (const [ds, rot] of [[-0.2, Math.PI], [L + 0.2, 0]]) {
+      const b = new THREE.Mesh(new THREE.PlaneGeometry(6, 6 / st.aspect), new THREE.MeshBasicMaterial({ map: st.tex }));
+      const w = toWorld(s + ds, d); b.position.set(w.x, 4.6 + 6 / st.aspect / 2 + 0.15, w.z); b.rotation.y = w.h + rot; g.add(b);
+    }
+    return g;
   }
 
   gate(s, lines, bg, fg, checker) {

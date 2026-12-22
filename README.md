@@ -1,7 +1,7 @@
 # 🍁 Double Double
 
 A cross-Canada arcade racer. Drive a **moose-antlered pickup truck** from downtown **Toronto** (summer) past **Niagara Falls**, through
-**Montréal** (fall) and **Calgary** (winter) to **Vancouver** (rainy spring), racing 7 rivals.
+**Montréal** (fall) and **Calgary** (winter) to **Vancouver** (rainy spring) against the clock, with the cops on your tail.
 
 - Knock over cones, cyclists, delivery riders, geese and raccoons for combo points.
 - Grab ☕ Double Doubles and 🍩 Timbits to refill your boost.
@@ -49,6 +49,7 @@ Until you do this, the game keeps a leaderboard on each player's own device.
 
 1. Go to https://console.firebase.google.com and create a project (e.g. `double-double`).
 2. **Build → Authentication → Get started.** Under *Sign-in method*:
+   - Enable **Anonymous** (lets guests post a score under the name they type, no sign-in needed).
    - Enable **Google**.
    - Enable **Twitter**. It asks for an API key and secret. Create an app at https://developer.x.com, turn on
      *User authentication* (OAuth 1.0a, "Request email" optional), and paste the **callback URL** Firebase shows you
@@ -68,7 +69,7 @@ faked by a determined cheater. If the game gets popular, move score checks to a 
 
 Everything is drawn in code, so the game runs with zero image files. To add your own art:
 
-- **Title screen poster**: save it as `assets/title-art.png` (landscape, about 1920×1080). It's used automatically.
+- **Title screen poster**: save it as `assets/title-art.jpg` (landscape, about 1920×1080). It's used automatically.
 - **Shop signs and billboards**: edit the `SHOPS` and `BILLBOARDS` lists in `src/world.js`.
 - **Truck colour and antlers**: `pickupTruck()` in `src/models.js`.
 - **Rivals' names and colours**: `RIVALS` in `src/entities.js`.

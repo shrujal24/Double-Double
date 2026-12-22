@@ -23,7 +23,7 @@
 
   <!-- HUD -->
   <div id="hud" class="hidden">
-    <div class="chip tl" id="place"><b id="placeNum">1</b><span>/8</span></div>
+    <div class="chip tl hidden" id="place"><b id="placeNum">1</b><span>/8</span></div>
     <div class="chip tr"><div id="timer">0:00.00</div><div id="scoreSmall">0 pts</div></div>
     <button class="chip tc icon" id="pauseBtn" aria-label="Pause">❚❚</button>
     <button class="chip fs icon" id="fsBtn" aria-label="Full screen" title="Full screen (F)">⛶</button>
@@ -40,14 +40,15 @@
 
   <!-- touch controls -->
   <div id="touch" class="hidden">
+    <!-- steering on the two outer edges, one per thumb; brake and boost sit just above them -->
     <div class="t-left">
-      <button id="tLeft" aria-label="Steer left">◀</button>
-      <button id="tRight" aria-label="Steer right">▶</button>
+      <button id="tHorn" aria-label="Horn">📯</button>
+      <button id="tBrake" aria-label="Brake">■<small>BRAKE</small></button>
+      <button id="tLeft" class="steer" aria-label="Steer left">◀</button>
     </div>
     <div class="t-right">
       <button id="tBoost" aria-label="Boost">⚡<small>BOOST</small></button>
-      <button id="tBrake" aria-label="Brake">■<small>BRAKE</small></button>
-      <button id="tHorn" aria-label="Horn">📯</button>
+      <button id="tRight" class="steer" aria-label="Steer right">▶</button>
     </div>
   </div>
 
@@ -55,14 +56,15 @@
 
   <!-- Title screen -->
   <section id="title" class="screen">
-    <div class="title-art" id="titleArt"></div>
+    <div class="title-art" id="titleArt"><i class="glint" id="glintL"></i><i class="glint" id="glintR"></i></div>
     <div class="title-card">
       <h1 class="logo"><span class="l1">Double</span><span class="l2">Double</span></h1>
       <p class="tag">Toronto <b>→</b> Niagara Falls <b>→</b> Montréal <b>→</b> Calgary <b>→</b> Vancouver</p>
+      <label class="guest" id="guestBox"><span>Driver name</span><input id="guestName" maxlength="20" placeholder="Guest driver" autocomplete="nickname" spellcheck="false"></label>
       <button class="btn primary big" id="startBtn">Start Race</button>
-      <button class="btn dark" id="lbBtn">🏆 Leaderboard</button>
-      <button class="btn ghost" id="howBtn">How to play</button>
-      <button class="btn ghost" id="fsBtn2">⛶ Full screen</button>
+      <button class="btn dark" id="lbBtn">🏆<span class="lbl"> Leaderboard</span></button>
+      <button class="btn ghost" id="howBtn">?<span class="lbl"> How to play</span></button>
+      <button class="btn ghost" id="fsBtn2">⛶<span class="lbl"> Full screen</span></button>
       <div class="whoami" id="whoami"></div>
       <p class="fine">A Canadian road-trip racer. All brands are parodies. Sorry!</p>
     </div>
@@ -83,7 +85,7 @@
       </div>
       <p>On phones and tablets the truck drives itself forward. Use ◀ ▶ to steer, ⚡ to boost and ■ to brake.</p>
       <ul class="rules">
-        <li>Race 7 rivals across Canada. You can't leave the road.</li>
+        <li>Race the clock across Canada, and outrun the cops. You can't leave the road.</li>
         <li>Knock over cones, cyclists, delivery riders, geese and raccoons in a row for <b>combo points</b>.</li>
         <li>Grab <b>☕ Double Doubles</b> and <b>🍩 Timbits</b> to refill boost.</li>
         <li>Avoid streetcars, buses, snowplows and <b>the moose</b>. The moose always wins.</li>

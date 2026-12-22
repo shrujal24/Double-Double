@@ -4,6 +4,7 @@ import { ZONES, zoneAt, toWorld, rng, ROAD_HALF, BIKE_LANE_D, LANES, START_S, FI
 import * as M from './models.js';
 import { model } from './assets.js';
 
+export const SOLO = true;
 export const RIVALS = [
   { name: 'Poutine Pierre', color: '#1a5fb4', roof: 'hockey', skill: 0.95 },
   { name: 'Moose McGee', color: '#2e7d32', roof: 'canoe', skill: 0.92 },
@@ -25,6 +26,10 @@ const COURIERS = [
 export const SWARM_LEN = 230;
 export const SWARMS = ZONES.filter((z) => ['toronto', 'montreal', 'vancouver'].includes(z.id)).map((z) => ({ zone: z.id, s0: z.start + (z.id === 'toronto' ? 1150 : 1300), s1: z.start + (z.id === 'toronto' ? 1150 : 1300) + SWARM_LEN }));
 export const inSwarm = (s) => SWARMS.find((w) => s >= w.s0 - 10 && s <= w.s1 + 10);
+// Tim's drive-thru lanes over the right lane in the cities: drive under the canopy for a full boost
+export const DT_LEN = 26;
+export const DRIVE_THRUS = [];
+for (const z of ZONES) if (z.city) for (let s = Math.max(z.start + 420, START_S + 300); s < z.end - 200; s += 850) if (!inSwarm(s) && !inSwarm(s + DT_LEN)) DRIVE_THRUS.push(s);
 const BRAND_IDS = ['ubr', 'yeets', 'dosh', 'skip'];
 const FOOD = ['yeets', 'dosh', 'skip'];
 
@@ -81,6 +86,8 @@ export class Entities {
     for (const r of this.rivals) this.scene.remove(r.obj);
     this.list = []; this.flying = []; this.rivals = [];
     this.spawnAll();
+    // solo run: no rival racers (Shrujal's call); the cops are your competition now
+    if (SOLO) return;
     RIVALS.forEach((cfg, i) => {
       const obj = M.rivalCar(cfg.color, cfg.roof, this.q.labels ? cfg.name : '');
       this.scene.add(obj);
@@ -203,6 +210,8 @@ export class Entities {
         else add('moped', s + r() * 2, LANES[li] + (r() - 0.5) * 2.4, { ...sw, brand: pick(r, FOOD), var: (r() * 3) | 0 });
       }
     }
+    // keep the drive-thru lanes clear
+    this.list = this.list.filter((e) => !DRIVE_THRUS.some((t) => e.s > t - 30 && e.s < t + DT_LEN + 10 && Math.abs(e.d - LANES[3]) < 3));
     this.list.sort((a, b) => a.s - b.s);
   }
 

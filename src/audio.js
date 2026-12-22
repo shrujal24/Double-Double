@@ -64,6 +64,20 @@ export class Audio {
     this.sir.o.frequency.setTargetAtTime(f, t, 0.03);
     this.sir.g.gain.setTargetAtTime(vol * 0.05, t, 0.15);
   }
+  // helicopter rotor thump, vol 0..1
+  chopper(vol) {
+    if (!this.ctx) return;
+    if (!this.chop) {
+      const c = this.ctx, src = c.createBufferSource(); src.buffer = this.noise; src.loop = true;
+      const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 220;
+      const am = c.createGain(); am.gain.value = 0; const g = c.createGain(); g.gain.value = 0;
+      const lfo = c.createOscillator(); lfo.type = 'square'; lfo.frequency.value = 11; const lg = c.createGain(); lg.gain.value = 0.5;
+      lfo.connect(lg); lg.connect(am.gain); am.gain.value = 0.5;
+      src.connect(f); f.connect(am); am.connect(g); g.connect(this.sfx); src.start(); lfo.start();
+      this.chop = g;
+    }
+    this.chop.gain.setTargetAtTime(vol * 0.5, this.ctx.currentTime, 0.3);
+  }
   busted() { [392, 330, 262, 196].forEach((f, i) => this.tone(f, 0.25, 'square', 0.15, 0, i * 0.18)); }
   whoosh() { this.burst(0.5, 700, 0.3, 'bandpass'); }
   land() { this.tone(60, 0.3, 'sine', 0.6, 0.4); this.burst(0.2, 400, 0.4); }
