@@ -325,3 +325,11 @@ body.touch #radio { top: calc(1.6em + var(--u) * 8 + var(--safe-t)); } /* phones
 @media (orientation: landscape) { body.touch #radio { top: calc(0.8em + var(--safe-t)); left: calc(1.8em + var(--u) * 12 + var(--safe-l)); } }
 @media (orientation: portrait) and (max-width: 700px) { #radio.video ~ #banner { left: auto; right: 0.5em; transform: none; width: calc(100vw - 234px); } #radio.video ~ #banner .b-main { font-size: 1.1em; white-space: normal; } }
 @media (max-height: 500px) { #radio .r-video { width: 206px; height: 206px; } }
+
+/* ---------- the road stays clear: messages live in the sky, the boost bar is slim, nothing covers the truck ---------- */
+#banner { top: calc(3.9em + var(--safe-t)); padding: 0.18em 0.9em 0.28em; border-width: 3px; }
+.b-main { font-size: 1.9em; } .b-sub { font-size: 0.85em; }
+#banner.show ~ #wanted, #banner.show ~ .zone-chip { opacity: 0; }
+#hint { bottom: auto; top: calc(8.6em + var(--safe-t)); font-size: 0.9em; }
+#boostWrap { bottom: calc(0.55em + var(--safe-b)); font-size: 0.85em; padding: 0.12em 0.45em 0.12em 0.8em; border-width: 2px; }
+#boostBar { height: 0.7em; }

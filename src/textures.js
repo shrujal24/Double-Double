@@ -53,7 +53,7 @@ export function roadTexture(theme) {
   if (cache.has(key)) return cache.get(key);
   const W = 1024, H = 2048;
   const [c, g] = canvas(W, H);
-  const base = { snow: '#979ba1', rain: '#6f757c', fall: '#858990', summer: '#83878d', tracks: '#83878d' }[theme] || '#95989e';
+  const base = { snow: '#979ba1', rain: '#6f757c', fall: '#858990', summer: '#83878d', tracks: '#5f6267' }[theme] || '#95989e';
   g.fillStyle = base; g.fillRect(0, 0, W, H);
   // fine, even aggregate grain (tiles seamlessly: no large blotches)
   speckle(g, W, H, 60000, ['rgba(255,255,255,0.10)', 'rgba(0,0,0,0.10)', 'rgba(60,60,66,0.12)', 'rgba(210,200,185,0.10)'], 1.6);
@@ -101,7 +101,8 @@ export function roadTexture(theme) {
   speckle(g, W, H, 4000, ['rgba(120,122,128,0.45)', 'rgba(90,92,98,0.35)'], 2);
   g.restore();
   // seasonal debris on top
-  if (theme === 'summer' || theme === 'tracks') for (let i = 0; i < 320; i++) petal(g, Math.random() * W, Math.random() * H, 2 + Math.random() * 4, ['#ffd1dc', '#ffffff', '#f7a8c4', '#ffe9a8', '#c9f0d0'][(Math.random() * 5) | 0], Math.random() * 6);
+  if (theme === 'tracks') for (let i = 0; i < 90; i++) { const e = Math.random() < 0.7; leafShape(g, e ? (Math.random() < 0.5 ? Math.random() * 130 : W - Math.random() * 130) : Math.random() * W, Math.random() * H, 3 + Math.random() * 4, ['#6f8f3a', '#8fa84a', '#a3843e'][(Math.random() * 3) | 0], Math.random() * 6); }
+  if (theme === 'summer') for (let i = 0; i < 320; i++) petal(g, Math.random() * W, Math.random() * H, 2 + Math.random() * 4, ['#ffd1dc', '#ffffff', '#f7a8c4', '#ffe9a8', '#c9f0d0'][(Math.random() * 5) | 0], Math.random() * 6);
   if (theme === 'fall') for (let i = 0; i < 700; i++) { const edge = Math.random() < 0.8; const xx = edge ? (Math.random() < 0.5 ? Math.random() * 160 : W - Math.random() * 160) : Math.random() * W; leafShape(g, xx, Math.random() * H, 4 + Math.random() * 7, ['#d9480f', '#f08c00', '#c92a2a', '#e8b000', '#8c3b0c'][(Math.random() * 5) | 0], Math.random() * 6); }
   if (theme === 'snow') {
     for (const side of [0, 1]) { const gg = g.createLinearGradient(side ? W : 0, 0, side ? W - 140 : 140, 0); gg.addColorStop(0, 'rgba(250,252,255,0.95)'); gg.addColorStop(1, 'rgba(250,252,255,0)'); g.fillStyle = gg; g.fillRect(side ? W - 140 : 0, 0, 140, H); }

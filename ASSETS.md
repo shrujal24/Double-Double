@@ -121,3 +121,11 @@ The radio's songs are not files in this project. They play in YouTube's own embe
 |---|---|---|---|
 | truck.glb, truck_wheel.glb | ["Rancher '50 Custom"](https://sketchfab.com/3d-models/rancher-50-custom-low-poly-model-7f75854aba96417f8279bd9f1b24e6b2) by Daniel Zhabotinsky | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Repainted red, antlers, load, driver and plate added, simplified (`tools/blender/hero_truck.py`) |
 | traffic.glb, traffic*.webp | ["Generic passenger car pack"](https://sketchfab.com/3d-models/20f9af9b8a404d5cb022ac6fe87f21f5) and ["Generic civil service vehicles pack"](https://sketchfab.com/3d-models/8ff2a13f30914932a70c7950cfa58465) by Comrade1280 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Twelve vehicles picked, scaled, simplified, packed into one picture with a paint mask (`tools/vehicles/build_vehicles.py`) |
+
+## Toronto street
+
+| File | Made from | Licence | What was changed |
+|---|---|---|---|
+| street_toronto.glb | [Downtown City MegaKit](https://quaternius.com/packs/downtowncitymegakit.html) by Quaternius | CC0 | Pieces assembled into eight shop buildings with new signs and interiors, `tools/street/build_street.py` |
+| asphalt_02_*.jpg | [Asphalt 02](https://polyhaven.com/a/asphalt_02) by Poly Haven | CC0 | Resized to 512 px |
+| tree_summer, tree_fall, tree_cherry | Original work | | `tools/trees/build_trees.py` |

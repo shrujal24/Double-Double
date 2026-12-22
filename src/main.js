@@ -37,12 +37,14 @@ setUploader((t) => renderer.initTexture(t));
 const post = new Post(renderer), prof = new Profiler(renderer), jobs = new JobQueue();
 
 const scene = new THREE.Scene();
-scene.fog = new THREE.Fog('#cfe6f0', 90, Q.view * 0.95);
+scene.fog = new THREE.Fog('#cfe6f0', 130, Q.view * 0.95);
 const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.3, 4000);
 const hemi = new THREE.HemisphereLight('#dfeaf5', '#7d7466', 1);
 const sun = new THREE.DirectionalLight('#fff0d0', 2.2);
-sun.castShadow = true; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.05; sun.shadow.radius = 2.5;
+sun.castShadow = true; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.09; sun.shadow.radius = 2.5;
 scene.add(hemi, sun, sun.target);
+const LIGHT = { hemi: 0.18, sun: [7, 4.3], sky: 0.46 }; // fill from above, direct sun (in Toronto, where the street is shaded, and elsewhere), light from the sky picture
+let sunK = LIGHT.sun[0];
 const SUN_TINT = { niagara: '#ffe9c9', qew: '#ffe6c4', toronto: '#ffdcae', hwy401: '#ffd9a6', montreal: '#ffc583', prairies: '#ffd08f', calgary: '#fff1e2', rockies: '#fff4e8', vancouver: '#e9eef4' };
 for (const k in SUN_TINT) SUN_TINT[k] = new THREE.Color(SUN_TINT[k]);
 
@@ -769,14 +771,16 @@ function draw(dt, alpha) {
   prof.begin('world');
   // the sun follows the truck; it moves in whole shadow-map pixels so shadow edges do not crawl
   const zone = zoneAt(R.s), ahead = Q.shadowDist * 0.55;
-  toWorld(R.s + ahead, R.d * 0.5, _w); toWorld(R.s + 45, R.d - 42, _sf); toWorld(R.s, R.d, _view);
-  _sunDir.set(_sf.x - _view.x, 62, _sf.z - _view.z).normalize();
+  toWorld(R.s + ahead, R.d * 0.5, _w); toWorld(R.s - 40, R.d - 31, _sf); // low afternoon sun over the driver's left shoulder: lights the back of the truck and the street ahead
+  toWorld(R.s, R.d, _view);
+  _sunDir.set(_sf.x - _view.x, 41, _sf.z - _view.z).normalize();
   const texel = (Q.shadowDist * 2) / Q.shadowSize * 4;
   sun.target.position.set(Math.round(_w.x / texel) * texel, 0, Math.round(_w.z / texel) * texel); sun.position.copy(sun.target.position).addScaledVector(_sunDir, 120);
   sun.color.lerp(SUN_TINT[zone.id], dt ? Math.min(1, dt * 0.8) : 1);
   if (driving) skyBanner.update(dt, R.s);
-  world.update(dt, R.s, camera, driving ? P.v : 0);
-  hemi.intensity = 0.42 * world.env.light; sun.intensity = 3.4 * world.env.light;
+  world.update(dt, R.s, camera, driving ? P.v : 0, _sunDir);
+  sunK += (LIGHT.sun[zone.id === 'toronto' ? 0 : 1] - sunK) * (dt ? Math.min(1, dt * 0.8) : 1);
+  hemi.intensity = LIGHT.hemi * world.env.light; sun.intensity = sunK * world.env.light; scene.environmentIntensity = LIGHT.sky;
   camera.updateMatrixWorld();
   dyn.begin();
   world.refresh(camera, Q, dyn);
@@ -904,4 +908,4 @@ requestAnimationFrame(loop);
 boot().catch((e) => { console.error(e); $('loading').classList.add('error'); $('retryBtn').onclick = () => location.reload(); });
 
 // debugging / testing hook
-window.__ddd = { skyBanner, radio, goose, coneHat, audio, G, P, R, ents, world, fly, police, startRace, finishRace, Q, quality, camera, truck, sun, hemi, scene, renderer, jobs, prof, post, dyn, chase, draw, warmUp };
+window.__ddd = { LIGHT, skyBanner, radio, goose, coneHat, audio, G, P, R, ents, world, fly, police, startRace, finishRace, Q, quality, camera, truck, sun, hemi, scene, renderer, jobs, prof, post, dyn, chase, draw, warmUp };

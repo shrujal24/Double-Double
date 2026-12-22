@@ -8,14 +8,14 @@ export function towerMaterial() {
   const m = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.5, metalness: 0 });
   m.onBeforeCompile = (s) => {
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vLoc; varying vec3 vON; varying vec3 vDim; varying float vSeed; varying vec3 vWN;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vLoc; varying vec3 vON; varying vec3 vDim; flat varying float vSeed; varying vec3 vWN;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vec3 dim = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
         vDim = dim; vLoc = vec3(position.x, position.y + 0.5, position.z) * dim; vON = normal;
         vSeed = fract(sin(dot(instanceMatrix[3].xz, vec2(12.9898, 78.233))) * 43758.5453);`);
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
-        varying vec3 vLoc; varying vec3 vON; varying vec3 vDim; varying float vSeed;
+        varying vec3 vLoc; varying vec3 vON; varying vec3 vDim; flat varying float vSeed;
         float h21(vec2 p){ p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); }
         float twRough, twMetal, twGlow; vec2 twTilt;
         float bar(float x, float w, float fw){ return 1.0 - smoothstep(w, w + fw, abs(x)); }`)

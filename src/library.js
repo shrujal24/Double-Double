@@ -74,6 +74,8 @@ export function libraryJobs() {
   for (const b of FOOD) for (let i = 0; i < 3; i++) put(core, `moped:${b}:${i}`, () => M.moped(b, i), [[0.5, 22], [0.2, 60], [0.07, Infinity]], { view: Infinity });
   for (const [n, file, make] of [['vip', 'open_car', openCar], ['pony', 'pony', ponyCar]]) core.push(() => afterModels([file], function* () { protoWithLods(n, make(), [[1, 45], [0.35, Infinity]], { view: Infinity }); }));
   put(core, 'heist', heistTruck, [[1, 45], [0.35, Infinity]], { view: Infinity }); put(core, 'barrel', barrel, [[1, 40], [0.4, Infinity]]); put(later, 'diploma', diploma, [[1, Infinity]]);
+  // stands in for whole buildings in the shadow pass only, so a street of shops costs one draw call there
+  core.push(() => defineProto('blocker', [{ parts: [{ geo: new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), mat: new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }) }] }], {}));
   put(core, 'coplights', () => M.copLights(), [[1, Infinity]], { shadow: false, view: Infinity });
   put(core, 'police', () => M.policeCar(), mid, { view: Infinity });
   core.push(groundProtos);
