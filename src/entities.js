@@ -7,6 +7,7 @@ import { getProto, defineProto, makeHandle } from './instancer.js';
 import { RIDERS } from './library.js';
 import { setYaw } from './matrix.js';
 import { GAG_KINDS, addGags, stepGag } from './gags.js';
+import { NORMAL, twistDice } from './daily.js';
 
 export const SOLO = true;
 export const RIVALS = [
@@ -34,7 +35,7 @@ export const inSwarm = (s) => SWARMS.find((w) => s >= w.s0 - 10 && s <= w.s1 + 1
 // Tim's drive-thru lanes over the right lane in the cities: drive under the canopy for a full boost
 export const DT_LEN = 26;
 export const DRIVE_THRUS = [];
-for (const z of ZONES) if (z.city) for (let s = Math.max(z.start + 420, START_S + 300); s < z.end - 200; s += 850) if (!inSwarm(s) && !inSwarm(s + DT_LEN) && !NO_BRIDGE.some((q) => s > q.s0 - 60 && s < q.s1 + 60)) DRIVE_THRUS.push(s);
+for (const z of ZONES) if (z.city) for (let s = Math.max(z.start + 420, START_S + 300); s < Math.min(z.end, FINISH_S + 120) - 200; s += 850) if (!inSwarm(s) && !inSwarm(s + DT_LEN) && !NO_BRIDGE.some((q) => s > q.s0 - 60 && s < q.s1 + 60)) DRIVE_THRUS.push(s);
 const BRAND_IDS = ['ubr', 'yeets', 'dosh', 'skip'];
 const FOOD = ['yeets', 'dosh', 'skip'];
 
@@ -70,6 +71,7 @@ const KINDS = {
   coffee: { len: 1.6, wid: 1.6, pickup: true },
   timbits: { len: 1.6, wid: 1.6, pickup: true },
   bolt: { len: 2.2, wid: 2.2, pickup: true }, // fills the boost and makes it stronger for a while
+  leaf: { len: 2.6, wid: 2.6, pickup: true }, // maple coins: points for the player and the school
   ...GAG_KINDS,
 };
 
@@ -86,11 +88,13 @@ export function groundProtos() {
 export class Entities {
   constructor(scene, quality) {
     this.scene = scene; this.q = quality; this.tick = 0;
-    this.list = []; this.flying = []; this.free = []; this.rivals = []; this.sticky = []; this.dropped = [];
+    this.list = []; this.flying = []; this.free = []; this.rivals = []; this.sticky = []; this.dropped = []; this.race = NORMAL;
     this.drop = (kind, s, d) => this.dropped.push({ kind, s, d: Math.max(-ROAD_HALF + 1.5, Math.min(ROAD_HALF - 1.5, d)), vs: 0, vd: 0, h: null, hit: false, ...KINDS[kind] });
   }
 
-  reset() {
+  // race: which day's traffic and twist to put on the road (see daily.js)
+  reset(race = NORMAL) {
+    this.race = race;
     for (const r of this.rivals) this.scene.remove(r.obj);
     this.list = []; this.flying.length = 0; this.rivals = []; this.tick = 0; this.sticky = []; this.dropped = [];
     this.spawnAll();
@@ -106,7 +110,7 @@ export class Entities {
   }
 
   spawnAll() {
-    const r = rng(4242);
+    const r = rng(this.race.seed);
     const add = (kind, s, d, extra = {}) => this.list.push({ kind, s, d, vs: 0, vd: 0, h: null, hit: false, ...KINDS[kind], ...extra });
     // a lane-closure work zone: arrow-board trailer, chevrons, a cone taper, jersey barriers, water barriers
     const works = (s, li) => {
@@ -220,7 +224,11 @@ export class Entities {
     }
     addGags(add);
     // boost bolts all along the route, always in a lane; their own dice, so nothing else moves because of them
-    { const q = rng(909); for (let s = START_S + 190; s < FINISH_S - 90; s += 170 + q() * 130) add('bolt', s, LANES[(q() * 4) | 0]); }
+    { const q = rng(this.race.day ? 909 + this.race.day : 909); for (let s = START_S + 190; s < FINISH_S - 90; s += 170 + q() * 130) add('bolt', s, LANES[(q() * 4) | 0]); }
+    // maple coins: rows of five to follow, sometimes changing lanes on the way
+    { const q = rng(this.race.seed + 77); for (let s = START_S + 120; s < FINISH_S - 120; s += 250 + q() * 90) { const li = (q() * 4) | 0, to = q() < 0.45 ? li + (li === 0 ? 1 : li === 3 ? -1 : q() < 0.5 ? 1 : -1) : li; for (let i = 0; i < 5; i++) add('leaf', s + i * 9, LANES[li] + (LANES[to] - LANES[li]) * i / 4); } }
+    // the twist of the day
+    this.race.twist?.extra?.(twistDice(this.race.day))({ add, s0: START_S + 100, s1: FINISH_S - 90 });
     // nothing blocks the view of the tower on the way into Loyola, or the way through the arch
     const wall = new Set(['arrowboard', 'chevron', 'barricade', 'jersey', 'water']); this.list = this.list.filter((e) => !(wall.has(e.kind) && e.s > LOYOLA.s0 - 60 && e.s < LOYOLA.front + 60));
     // keep the drive-thru lanes clear
@@ -256,7 +264,7 @@ export class Entities {
   }
   handle(e) {
     if (!e.h && (e.kind === 'dcar' || e.kind === 'bus')) e.h = e.kind === 'dcar' ? carHandle(e) : busHandle(e);
-    if (!e.h) { const p = this.protoFor(e) || (GAG_KINDS[e.kind] ? null : getProto('cone')); if (!p) return null; e.h = makeHandle(p, 0xffffff, (e.s * 0.37) % 1, e.vs ? (4 + e.vs * 0.6) / 6.283 : 0); }
+    if (!e.h) { const own = this.protoFor(e), p = own || (GAG_KINDS[e.kind] ? null : getProto('cone')); if (!p) return null; if (!own) return makeHandle(p); /* its model is still on the way */ e.h = makeHandle(p, 0xffffff, (e.s * 0.37) % 1, e.vs ? (4 + e.vs * 0.6) / 6.283 : 0); }
     return e.h;
   }
 

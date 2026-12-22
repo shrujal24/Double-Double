@@ -3,6 +3,13 @@ service cloud.firestore {
   match /databases/{database}/documents {
     function google() { return request.auth != null && request.auth.token.firebase.sign_in_provider == 'google.com'; }
     function schoolId(s) { return s is string && s.matches('([a-z0-9][a-z0-9-]{0,59})?'); }
+    // Days change at midnight Eastern standard time, weeks on Monday; the same counting as in src/daily.js.
+    function dayAt(ms) { return int((ms - 18000000) / 86400000); }
+    function thisDay(d) { return d is int && (d == dayAt(request.time.toMillis()) || d == dayAt(request.time.toMillis() - 900000)); } // a race may end just after midnight
+    function week() { return string(int((dayAt(request.time.toMillis()) + 3) / 7)); }
+    function name(n) { return n is string && n.size() <= 40; }
+    function photo(p) { return p is string && p.size() <= 500 && p.matches('(https://(lh[0-9]+[.]googleusercontent[.]com|pbs[.]twimg[.]com)/.*)?'); }
+    function result(r) { return r.score is int && r.score >= 0 && r.score <= 9000000 && r.time is number && r.time >= 80 && r.time <= 3600; }
 
     // One best score per signed-in player. Anyone can read the leaderboard.
     match /scores/{uid} {
@@ -25,38 +32,92 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // Which school a player races for, and their last counted race: n races since `day`, at most 20 in 24 hours.
+    // A player: the school they race for, their points in all, and their last saved race. A race is worth its maple coins, plus
+    // a bonus of 10 to 100 when it was finished. At most 3000 points in 24 hours: `n` counts them since `day`.
     match /players/{uid} {
       function now() { return request.resource.data; }
+      function old(k) { return resource == null ? 0 : resource.data.get(k, 0); }
       function shape() {
-        return now().keys().hasOnly(['school', 'add', 'time', 'n', 'day', 'at']) && now().keys().hasAll(['school', 'add', 'time', 'n', 'day', 'at'])
-          && schoolId(now().school) && now().add is int && now().n is int && now().time is number;
+        return now().keys().hasOnly(['school', 'add', 'coins', 'time', 'done', 'run', 'n', 'day', 'at', 'total', 'races'])
+          && now().keys().hasAll(['school', 'add', 'time', 'n', 'day', 'at']) && schoolId(now().school);
       }
+      function bonus() { return now().add - now().coins; }
       function race() {
-        return now().school != '' && now().at == request.time && now().time >= 80 && now().add >= 10 && now().add <= 100
-          && now().add <= 11 + (now().time < 240 ? (240 - now().time) * 0.75 : 0);
+        return now().keys().hasAll(['coins', 'done', 'run', 'total', 'races']) && now().at == request.time
+          && now().add is int && now().add >= 1 && now().coins is int && now().coins >= 0 && now().coins <= 240
+          && now().time is number && now().time > 0 && now().time <= 3600 && now().coins <= 10 + now().time * 2
+          && now().done is bool && now().run is string && now().run.size() <= 24
+          && (now().done ? now().time >= 80 && bonus() >= 10 && bonus() <= 100 && bonus() <= 11 + (now().time < 240 ? (240 - now().time) * 0.75 : 0) : bonus() == 0)
+          && now().total == old('total') + now().add && now().races == old('races') + (now().done ? 1 : 0);
       }
       allow read: if request.auth != null && request.auth.uid == uid;
       allow create: if google() && request.auth.uid == uid && shape() && now().day == request.time && now().at == request.time
-        && ((now().add == 0 && now().n == 0) || (race() && now().n == 1));
+        && ((now().add == 0 && now().n == 0 && now().time == 0 && now().keys().size() == 6) || (race() && now().n == now().add));
       allow update: if google() && request.auth.uid == uid && shape()
         && (now().diff(resource.data).affectedKeys().hasOnly(['school'])
-          || (race() && (resource.data.n == 0 || request.time > resource.data.at + duration.value(80, 's'))
-            && ((now().day == resource.data.day && now().n == resource.data.n + 1 && now().n <= 20)
-              || (now().day == request.time && now().n == 1 && request.time > resource.data.day + duration.value(24, 'h')))));
+          || (race() && (resource.data.n == 0 || request.time > resource.data.at + duration.value(3, 's')) && now().run != resource.data.get('run', '')
+            && ((now().day == resource.data.day && now().n == resource.data.n + now().add && now().n <= 3000)
+              || (now().day == request.time && now().n == now().add && (resource.data.n == 0 || request.time > resource.data.day + duration.value(24, 'h'))))));
       allow delete: if false;
     }
 
     // A school's total grows only together with the note of the player who raced for it, by exactly that race's points.
+    // `races` counts the finished ones.
     match /schools/{id} {
       function me() { return getAfter(/databases/$(database)/documents/players/$(request.auth.uid)).data; }
-      function counted() { return google() && me().school == id && me().at == request.time && me().add >= 10; }
+      function now() { return request.resource.data; }
+      function counted() { return google() && me().school == id && me().at == request.time && me().add >= 1 && now().keys().hasOnly(['points', 'races', 'updatedAt']) && now().updatedAt == request.time; }
       allow read: if true;
-      allow create: if schoolId(id) && counted() && request.resource.data.keys().hasOnly(['points', 'races', 'updatedAt'])
-        && request.resource.data.points == me().add && request.resource.data.races == 1 && request.resource.data.updatedAt == request.time;
-      allow update: if counted() && request.resource.data.keys().hasOnly(['points', 'races', 'updatedAt'])
-        && request.resource.data.points == resource.data.points + me().add && request.resource.data.races == resource.data.races + 1 && request.resource.data.updatedAt == request.time;
+      allow create: if schoolId(id) && counted() && now().points == me().add && now().races == (me().done ? 1 : 0);
+      allow update: if counted() && now().points == resource.data.points + me().add && now().races == resource.data.races + (me().done ? 1 : 0);
       allow delete: if false;
+    }
+
+    // Campus Wars: the same race counts towards the school's total of this week. The week cannot be chosen.
+    match /seasons/{w}/schools/{id} {
+      function me() { return getAfter(/databases/$(database)/documents/players/$(request.auth.uid)).data; }
+      function now() { return request.resource.data; }
+      function counted() { return google() && w == week() && me().school == id && me().at == request.time && me().add >= 1 && now().keys().hasOnly(['points', 'races', 'updatedAt']) && now().updatedAt == request.time; }
+      allow read: if true;
+      allow create: if schoolId(id) && counted() && now().points == me().add && now().races == (me().done ? 1 : 0);
+      allow update: if counted() && now().points == resource.data.points + me().add && now().races == resource.data.races + (me().done ? 1 : 0);
+      allow delete: if false;
+    }
+
+    // Daily Drive: days in a row. It only moves on together with that day's result.
+    match /streaks/{uid} {
+      function now() { return request.resource.data; }
+      function next() { return resource != null && now().day == resource.data.day + 1 ? resource.data.n + 1 : 1; }
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if google() && request.auth.uid == uid && now().keys().hasOnly(['day', 'n', 'best']) && now().keys().hasAll(['day', 'n', 'best'])
+        && thisDay(now().day) && (resource == null || now().day > resource.data.day)
+        && now().n == next() && now().best == (resource != null && resource.data.best > now().n ? resource.data.best : now().n)
+        && existsAfter(/databases/$(database)/documents/daily/$(string(now().day))/scores/$(uid));
+      allow delete: if false;
+    }
+    // One result per player and day: the first one counts and cannot be changed.
+    match /daily/{day}/scores/{uid} {
+      function now() { return request.resource.data; }
+      function streak() { return getAfter(/databases/$(database)/documents/streaks/$(uid)).data; }
+      allow read: if true;
+      allow create: if google() && request.auth.uid == uid && day.matches('[0-9]{1,6}') && thisDay(int(day))
+        && now().keys().hasOnly(['name', 'photo', 'school', 'score', 'time', 'streak', 'updatedAt'])
+        && name(now().name) && photo(now().photo) && schoolId(now().school) && result(now()) && now().updatedAt == request.time
+        && streak().day == int(day) && now().streak == streak().n;
+      allow update, delete: if false;
+    }
+
+    // Beat my ghost: up to eight recorded races per player, opened by link.
+    match /ghosts/{id} {
+      function now() { return request.resource.data; }
+      allow get: if true;
+      allow list: if request.auth != null && resource.data.uid == request.auth.uid;
+      allow create, update: if google() && now().uid == request.auth.uid && id.matches(request.auth.uid + '_[0-7]')
+        && now().keys().hasOnly(['uid', 'name', 'school', 'time', 'score', 'day', 'road', 'fly', 'path', 'at'])
+        && name(now().name) && schoolId(now().school) && result(now()) && now().day is int && now().road is int
+        && now().fly is list && now().fly.size() <= 20 && now().path is string && now().path.size() <= 9600 && now().path.matches('[A-Za-z0-9_-]+')
+        && now().at == request.time && (resource == null || request.time > resource.data.at + duration.value(20, 's'));
+      allow delete: if request.auth != null && resource.data.uid == request.auth.uid;
     }
   }
 }

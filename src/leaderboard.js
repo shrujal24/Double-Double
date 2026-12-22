@@ -50,6 +50,7 @@ export class Leaderboard {
       } else throw e;
     }
   }
+  photo(u) { return PHOTO.test(u.photo) && u.photo.length <= 500 ? u.photo : ''; }
   async signOut() { if (this.online) await this.A.signOut(this.auth); }
 
   // run: {score, time, place, knocks}; guestName is used when nobody is signed in
@@ -72,7 +73,7 @@ export class Leaderboard {
     const ref = doc(this.db, 'scores', who.uid);
     const prev = await getDoc(ref);
     if (prev.exists() && prev.data().score >= entry.score) return { saved: 'kept-best', best: prev.data().score };
-    const row = { name: who.name.slice(0, 40), photo: PHOTO.test(who.photo) && who.photo.length <= 500 ? who.photo : '', provider: who.provider, score: entry.score, time: entry.time, place: entry.place, knocks: entry.knocks, updatedAt: serverTimestamp() };
+    const row = { name: who.name.slice(0, 40), photo: this.photo(who), provider: who.provider, score: entry.score, time: entry.time, place: entry.place, knocks: entry.knocks, updatedAt: serverTimestamp() };
     // a score must never be lost because of the school beside it
     if (school) await setDoc(ref, { ...row, school }).catch((e) => { if (e.code !== 'permission-denied') throw e; return setDoc(ref, row); });
     else await setDoc(ref, row);

@@ -89,6 +89,12 @@ src/textures.js       signs, road and building textures painted on canvases
 src/audio.js          synthesized engine, sound effects and music
 src/leaderboard.js    Firebase sign-in + Top 50 (local fallback)
 src/firebase-config.js  Firebase project settings
+src/schools.js        universities, points and the school board
+src/purse.js          maple coins, saved points and the player's profile
+src/daily.js          Daily Drive: one twist a day, streaks and the day's board
+src/ghost.js          Beat my ghost: recorded runs and challenge links
+src/finale.js         the crowd and flags after the finish line
+src/radio.js          the songs, and your own songs on your device
 firestore.rules       security rules for the leaderboard
 vendor/               Three.js (MIT licence)
 ```

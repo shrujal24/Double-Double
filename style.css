@@ -181,7 +181,7 @@ body.touch #hint { display: none; }
 @media (max-width: 720px), (max-height: 480px) { #title.poster .title-card { font-size: calc(var(--u) * 0.75); } }
 /* touch: the corners belong to the thumbs, so the minimap and speedo move to the top */
 body.touch #minimap { top: calc(0.8em + var(--safe-t)); bottom: auto !important; left: calc(0.8em + var(--safe-l)); }
-body.touch #speedo { top: calc(var(--u) * 4.6 + var(--safe-t)); bottom: auto !important; right: calc(0.6em + var(--safe-r)); }
+body.touch #speedo { top: calc(var(--u) * 5.9 + var(--safe-t)); bottom: auto !important; right: calc(0.6em + var(--safe-r)); }
 body.touch #boostWrap { bottom: calc(0.9em + var(--safe-b)) !important; }
 
 #title.poster .title-card .lbl { display: none; }
@@ -376,3 +376,49 @@ body.touch #uniTop { font-size: 0.72em; width: 8.6em; }
 .btn.school { font-size: 1em; } .btn.school b { font-weight: 400; }
 body.touch #uniTop small { display: none; } body.touch #uniTop li { grid-template-columns: 1em 1fr; }
 #lbAuth .btn { margin: 0; } #lbNote { margin-top: 0.7em; }
+
+/* ---------- Daily Drive, challenges and Campus Wars ---------- */
+#title.poster .title-card #dailyBtn, #dailyBtn { display: flex; align-items: center; gap: 0.55em; text-align: left; line-height: 1.05; background: var(--cream); color: var(--red); }
+#dailyBtn .ic { font-size: 1.35em; } #dailyBtn .tx { flex: 1; } #dailyBtn b { display: block; font-weight: 400; } #dailyBtn small { display: block; font-size: 0.68em; opacity: 0.85; margin-top: 0.15em; white-space: nowrap; } #dailyBtn .fire { white-space: nowrap; }
+#title.poster.side .title-card #dailyBtn { justify-content: flex-start; font-size: 1.25em; padding: 0.45em 0.8em; }
+#title.poster.tall .title-card #dailyBtn { font-size: 1em; padding: 0.32em 0.8em; }
+.challenge { display: flex; flex-direction: column; gap: 0.5em; align-items: stretch; background: var(--cream); color: var(--ink); border: 3px solid var(--red); border-radius: 0.8em; padding: 0.55em 0.7em 0.75em; text-align: center; box-sizing: border-box; }
+.challenge.hidden { display: none; } .challenge b { font-weight: 400; color: var(--red); } .challenge small { display: block; opacity: 0.8; font-size: 0.85em; }
+#title.poster .title-card .challenge .btn { width: 100%; font-size: 1.15em; padding: 0.42em 0.5em; }
+.crown { font-size: 0.86em; line-height: 1.35; color: var(--cream); } .crown:empty { display: none; }
+#title.poster.side .crown { color: var(--ink); text-align: center; } #title.poster:not(.side):not(.tall) .crown { display: none; }
+#title.poster.tall .crown { text-align: center; font-size: 0.78em; }
+#ghostChip { position: absolute; top: calc(0.8em + var(--safe-t) + 6.9em); right: calc(0.8em + var(--safe-r)); background: var(--red); color: var(--cream); border: 2px solid var(--cream); border-radius: 0.6em; padding: 0.15em 0.6em; font-size: 0.95em; font-variant-numeric: tabular-nums; max-width: 14em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#ghostChip.hidden { display: none; } #ghostChip.ahead { background: #1b6e3a; }
+#uniTop li.hd { display: block; background: none; border: 0; color: var(--cream); font-size: 0.72em; letter-spacing: 0.06em; margin: 0; padding: 0 0.3em; text-shadow: 0 0.1em 0.2em rgba(0,0,0,0.7); }
+#dailyBox, #ghostBox { font-family: system-ui, sans-serif; letter-spacing: 0; margin: 0.45em 0; } #dailyBox:empty, #ghostBox:empty, #saveBox:empty { display: none; }
+#ghostBox p { text-align: center; margin: 0.3em 0; } #ghostBox .row { margin: 0.4em 0; }
+#ghostUrl { font: inherit; font-size: 16px; width: 100%; box-sizing: border-box; padding: 0.55em 0.7em; border: 3px solid var(--red); border-radius: 0.6em; background: #fff; color: var(--ink); text-overflow: ellipsis; }
+.seg.small { max-width: 16em; margin: 0 auto 0.5em; } .seg.small button { flex: 1; min-height: 38px; font-size: 0.85em; } .seg.small.hidden { display: none; }
+
+/* ---------- maple coins and the profile ---------- */
+#coins { font-size: 0.72em; color: var(--cream); } #coins b { font-weight: 400; display: inline-block; }
+#coins.pop b { animation: coinPop 0.25s ease-out; } @keyframes coinPop { 40% { transform: scale(1.45); color: var(--gold); } }
+#profileBtn b, #profile b { font-weight: 400; } #profileBtn { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#title.poster.tall #profileBtn { font-size: 0.92em; padding: 0.45em 0.6em; margin: 0; }
+#title.poster.tall .title-card :is(#dailyBtn, #schoolBtn) { grid-column: auto; min-width: 0; font-size: 0.86em; padding: 0.35em 0.5em; white-space: nowrap; overflow: hidden; } #title.poster.tall #dailyBtn small { overflow: hidden; text-overflow: ellipsis; } #title.poster.tall #dailyBtn .tx { min-width: 0; }
+#title.poster.tall #schoolBtn span { white-space: normal; line-height: 1.1; display: inline-block; vertical-align: middle; max-width: 80%; } #title.poster.tall #whoami { display: none; }
+#profile .who { display: flex; align-items: center; justify-content: center; gap: 0.6em; font-size: 1.2em; margin: 0.4em 0 0.8em; } #profile .who img { width: 2.2em; height: 2.2em; border-radius: 50%; }
+#profile .card { width: 100%; max-width: min(92vw, 460px); }
+#schoolBox p { text-align: center; margin: 0.3em 0; }
+.legal { font-family: system-ui, sans-serif; letter-spacing: 0; font-size: 0.78em; margin: 0; } .legal a { color: inherit; }
+#title.poster:not(.side) .legal { color: var(--cream); text-align: center; text-shadow: 0 1px 2px #000; } #title.poster.side .legal { color: var(--ink); text-align: center; }
+
+/* ---------- the finish: the crowd stays in view around the results ---------- */
+#results.modal { background: rgba(19, 41, 61, 0.18); backdrop-filter: none; }
+@media (min-width: 1000px) and (min-aspect-ratio: 6/5) { #results { justify-content: flex-end; padding-right: 4vw; } }
+body.party :is(#hint, #touch, #speedo, #boostWrap, #minimap, #pauseBtn, #combo, #wanted, #uniTop) { display: none !important; }
+.set .songs { margin: 0; gap: 0.5em; } .set .songs .btn { margin: 0; } .card #songNote { margin: -0.3em 0 0.4em; text-align: right; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 480px) { .card #songNote { text-align: left; } }
+body.touch #ghostChip { top: calc(var(--u) * 4.4 + var(--safe-t)); right: auto; left: 50%; transform: translateX(-50%); }
+/* desktop panel: help, settings and full screen share one row, so everything fits without scrolling */
+#title.poster.side .title-card { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-content: center; gap: calc(var(--f) * 0.85) calc(var(--f) * 0.55); }
+#title.poster.side .title-card > * { grid-column: 1 / -1; }
+#title.poster.side .title-card :is(#howBtn, #setBtn, #fsBtn2) { grid-column: auto; font-size: 0.86em; padding: 0.6em 0.1em; flex-direction: column; gap: 0.15em; line-height: 1.1; min-width: 0; }
+#title.poster.side .title-card #schoolBtn, #title.poster.side .title-card #profileBtn { white-space: nowrap; font-size: 1.12em; padding: 0.55em 0.5em; }
+#title.poster.side #titleSignin { gap: 0.55em; padding: 0.65em 0.8em 0.85em; } #title.poster.side #titleSignin p { margin: 0; } #title.poster.side #titleSignin .btn { font-size: 1.02em; white-space: nowrap; padding: 0.55em 0.3em; }

@@ -49,6 +49,7 @@ export function libraryJobs() {
   put(later, 'snowbank', () => { const g = new THREE.Group(); for (let i = 0; i < 4; i++) M.sph(g, 1.3 + i * 0.25, '#fbfdff', (i % 2) * 0.5, 0, i * 1.5 - 2.4, { ry: 0.5 + (i % 3) * 0.12 }); return g; }, small, { shadow: false });
   put(core, 'chevronL', () => chevronSign(-1), [[1, Infinity]]); put(core, 'chevronR', () => chevronSign(1), [[1, Infinity]]);
   put(core, 'coffee', () => M.coffeeCup(), [[1, Infinity]]); put(core, 'timbits', () => M.timbits(), [[1, Infinity]]);
+  put(core, 'leaf', () => M.mapleCoin(), [[1, Infinity]], { shadow: false });
   put(core, 'bolt', () => M.boostBolt(), [[1, Infinity]], { shadow: false });
   put(later, 'hay', () => M.hayBale(), [[1, Infinity]]); put(later, 'couch', () => M.couch(), [[1, Infinity]]); put(later, 'moose', () => M.moose(), [[1, Infinity]]);
   put(later, 'bus:ttc', () => M.bus('#da291c', 'TTC 97', false, 'TTC'), mid);

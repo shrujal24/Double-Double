@@ -8,7 +8,7 @@ export class Audio {
     this.muted = store.getItem('ddd_muted') === '1';
     this.musicOn = store.getItem('ddd_music') !== '0';
     const level = (k, d) => { const v = store.getItem(k); return v === null || !(+v >= 0 && +v <= 1) ? d : +v; };
-    this.fxLevel = level('ddd_vol_fx', 1); this.musicLevel = level('ddd_vol_music', 0.18); // music is meant to stay in the background
+    this.fxLevel = level('ddd_vol_fx', 1); this.musicLevel = level('ddd_vol_music', 0.3); // music is meant to stay in the background
   }
   init() {
     if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
@@ -86,7 +86,7 @@ export class Audio {
     this.chop.gain.setTargetAtTime(vol * 0.5, this.ctx.currentTime, 0.3);
   }
   setMuted(m) { this.muted = m; store.setItem('ddd_muted', m ? '1' : '0'); if (this.master) this.master.gain.value = m ? 0 : 0.6; }
-  get songGain() { return this.musicLevel * 2.2; }
+  get songGain() { return this.musicLevel * 2.2 * (this.ownSong ? 0.5 : 1); /* bought songs are mixed much louder */ }
   setFxLevel(v) { this.fxLevel = v; store.setItem('ddd_vol_fx', v); if (this.fxBus) this.fxBus.gain.value = v; }
   setMusicLevel(v) { this.musicLevel = v; store.setItem('ddd_vol_music', v); this.levelMusic(); }
   setMusic(on) { this.musicOn = on; store.setItem('ddd_music', on ? '1' : '0'); this.levelMusic(); }

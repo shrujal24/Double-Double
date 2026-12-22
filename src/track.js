@@ -16,12 +16,12 @@ export const ZONES = [
   { id: 'prairies',  road: 'Trans-Canada Highway · The Prairies',                                                  len: 360 },
   { id: 'calgary',   city: 'Calgary',   welcome: 'Welcome to Calgary',       sub: 'Cowtown · Winter',          len: 1800 },
   { id: 'rockies',   road: 'The Rockies · Banff',                                                                  len: 480 },
-  { id: 'vancouver', city: 'Vancouver', welcome: 'Welcome to Vancouver',     sub: 'Rain City · Spring',        len: 2160 },
+  { id: 'vancouver', city: 'Vancouver', welcome: 'Welcome to Vancouver',     sub: 'Rain City · Spring',        len: 2280 },
 ];
 let acc = 0;
 for (const z of ZONES) { z.start = acc; acc += z.len; z.end = acc; }
 export const START_S = 40;
-export const FINISH_S = acc - 120;
+export const FINISH_S = acc - 240; // the rest is the finish area with the crowd (finale.js)
 export const TOTAL = acc;
 
 // Two set pieces with a road of their own. The loop swings right around the stadium at the end of Toronto: a bend to
@@ -91,7 +91,7 @@ const X = new Float32Array(N), Z = new Float32Array(N), H = new Float32Array(N),
   // stretches that random bends must stay away from
   const mt = begin('montreal'), keep = [[MALL.s0 - 20, MALL.s1 + 70], [LOOP.s0 - 60, LOOP.s1 + 60], [mt + 200, mt + 990], [LOYOLA.s0 - 60, LOYOLA.s1 + 30], [HILL.s0 - 30, HILL.s1 + 30]];
   let s = 320; // downtown start: a straight run past the terminal first
-  while (s < TOTAL - 300) {
+  while (s < FINISH_S - 180) {
     const z = zoneAt(s);
     if (s + 600 > nz.start && s < nz.end) { s = nz.end + 20; continue; } // the Parkway gets its own sweep
     const block = keep.find(([a, b]) => s + 320 > a && s < b); if (block) { s = block[1]; continue; }

@@ -458,6 +458,14 @@ export function boostBolt() {
   const in2 = new THREE.Mesh(new THREE.TorusGeometry(1.02, 0.04, 6, 32), mat('#fff3dc', { emissive: '#fff3dc', emissiveIntensity: 0.8 })); in2.position.y = 1.5; g.add(in2);
   return g;
 }
+// a gold coin with a red maple leaf on both sides
+export function mapleCoin() {
+  const g = new THREE.Group(), L = [[0, 1], [0.18, 0.62], [0.42, 0.74], [0.34, 0.2], [0.6, 0.44], [0.68, 0.26], [0.98, 0.3], [0.84, -0.04], [0.96, -0.14], [0.46, -0.5], [0.52, -0.7], [0.07, -0.62], [0.07, -1]], s = new THREE.Shape();
+  [...L, ...L.slice(1).reverse().map(([x, y]) => [-x, y])].forEach(([x, y], i) => (i ? s.lineTo(x * 0.6, y * 0.6) : s.moveTo(x * 0.6, y * 0.6)));
+  const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.92, 0.92, 0.14, 24).rotateX(Math.PI / 2), mat('#ffcf3a', { emissive: '#e79a00', emissiveIntensity: 0.75 })); disc.position.y = 1.35; g.add(disc);
+  const leaf = new THREE.Mesh(new THREE.ExtrudeGeometry(s, { depth: 0.22, bevelEnabled: false }).translate(0, 0, -0.11), mat('#d3122b', { emissive: '#c40d24', emissiveIntensity: 0.6 })); leaf.position.y = 1.35; g.add(leaf);
+  return g;
+}
 export function coffeeCup() {
   const g = new THREE.Group();
   const inner = new THREE.Group(); inner.position.y = 1.1; g.add(inner);

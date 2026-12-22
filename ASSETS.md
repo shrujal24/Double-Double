@@ -115,7 +115,7 @@ Rebuild everything: `python3 tools/textures/make_props_textures.py && blender -b
 
 ## Music
 
-The six songs in `assets/music/` are original, composed and synthesised for this game by `tools/music/compose.py` (no samples, recordings or outside melodies), so there is nothing to license. Rebuild: `python3 tools/music/compose.py` (numpy, scipy, ffmpeg).
+The ten songs in `assets/music/` are original, composed and synthesised for this game by `tools/music/compose.py` (no samples, recordings or outside melodies), so there is nothing to license. Rebuild: `python3 tools/music/compose.py` (numpy, scipy, ffmpeg).
 
 ## Vehicles (modelled)
 

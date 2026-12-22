@@ -75,6 +75,9 @@ const RECIPES = {
   // things to collect
   coffee: [1, () => { const c = C(0.95); [659, 831, 988, 1319].forEach((f, i) => mallet(c, i * 0.055, f, 0.6, 0.5)); c.noise(0.02, 0.16, 900, { f1: 2600, q: 3, vol: 0.5, atk: 0.05 }); c.tone(0.2, 0.55, 220, { f1: 1500, vol: 0.28, atk: 0.25, wave: 'tri' }); return c.noise(0.2, 0.6, 700, { f1: 6500, vol: 0.4, atk: 0.35, q: 1.5 }).room().done(); }],
   timbits: [2, (k) => { const c = C(0.6, k + 1); [784, 988, 1175 + k * 144].forEach((f, i) => { mallet(c, i * 0.075, f, 0.8); c.tone(i * 0.075, 0.07, f * 0.5, { f1: f * 0.8, vol: 0.3 }); }); return c.noise(0, 0.05, 2500, { vol: 0.5 }).room().done(); }],
+  // a happy crowd: soft noise that swells, with a few voices in it
+  cheer: [2, (k) => { const c = C(4.6, k * 7 + 3); c.noise(0, 4.5, 950, { f1: 1250, q: 0.9, vol: 0.5, atk: 0.7, hold: 1.6 }).noise(0.1, 4.2, 1900, { f1: 1500, q: 1.2, vol: 0.28, atk: 0.9, hold: 1.2 }); for (let i = 0; i < 15; i++) { const t = c.rnd() * 2.6, f = 170 + c.rnd() * 230; c.voice(t, 0.9 + c.rnd() * 0.7, [[0, f, 'u'], [0.35, f * 1.45, 'o'], [1, f * 1.2, 'e']], { vol: 0.09 + c.rnd() * 0.07, breath: 0.25 }); } return c.room(0.4).done(0.6, 1900); }],
+  coin: [3, (k) => { const c = C(0.45, k + 1), f = [784, 880, 988][k]; mallet(c, 0, f, 0.5, 0.3); mallet(c, 0.05, f * 1.5, 0.4, 0.35); return c.room(0.2).done(0.55, 2600); }],
   bolt: [1, () => { const c = C(1.1); [523, 784, 1047].forEach((f, i) => mallet(c, i * 0.07, f, 0.55, 0.6)); c.tone(0, 0.8, 262, { f1: 523, vol: 0.2, atk: 0.2 }); return c.room(0.3).done(0.75, 2400); }],
   driveThru: [1, () => { const c = C(1.7); bell(c, 0, 988, 0.7, 0.8); bell(c, 0.28, 784, 0.8, 1.1); c.noise(0.72, 0.05, 3500, { vol: 0.9 }); bell(c, 0.76, 2093, 0.7, 0.7); return bell(c, 0.8, 2637, 0.5, 0.7).room().done(); }],
   // boost
