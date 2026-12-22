@@ -7,7 +7,7 @@ const NOTES = {
   balanced: 'Good looks and good speed.', ultra: 'Best looks. Needs a strong graphics chip.',
 };
 
-export function setupSettings({ quality, audio, radio, chase, isTouch }) {
+export function setupSettings({ night, quality, audio, radio, chase, isTouch }) {
   // a row of buttons where exactly one is chosen
   const pick = (name, now, set) => {
     const row = $('settings').querySelector(`[data-pick="${name}"]`), all = [...row.querySelectorAll('button')];
@@ -24,6 +24,7 @@ export function setupSettings({ quality, audio, radio, chase, isTouch }) {
 
   const refresh = [
     pick('graphics', () => quality.mode, (v) => { quality.setMode(v); note(); }), note,
+    pick('time', () => (night.on ? 'night' : 'day'), (v) => night.set(v === 'night')),
     pick('distance', () => chase.distance, (v) => chase.setDistance(v)),
     pick('effects', () => (chase.reduced ? 'calm' : 'full'), (v) => chase.setReduced(v === 'calm')),
     pick('buttons', size, (v) => { store.setItem('ddd_btn', v); applySize(); }),

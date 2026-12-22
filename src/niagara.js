@@ -3,6 +3,7 @@
 //          round in front of you, then a green bank with the flower clock
 //   right: Clifton Hill, a run of tourist attractions
 import * as THREE from 'three';
+import { night } from './night.js';
 import { ZONES, ROAD_HALF, toWorld, rng } from './track.js';
 import { dotTexture, riverTexture } from './textures.js';
 import { LITE } from './instancer.js';
@@ -111,6 +112,7 @@ export function* niagaraGorge() { // built in steps, so it never holds up a fram
   const rockTex = rockPicture(); yield; const wt = waterPicture(), wt2 = wt.clone(); wt2.needsUpdate = true; yield;
   const rock = new THREE.MeshLambertMaterial({ map: rockTex, vertexColors: true, side: THREE.DoubleSide }), grass = new THREE.MeshLambertMaterial({ color: '#ffffff', vertexColors: true, side: THREE.DoubleSide });
   const water = new THREE.MeshBasicMaterial({ map: wt, vertexColors: true, side: THREE.DoubleSide }), spray = new THREE.MeshBasicMaterial({ map: wt2, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false });
+  night.dim('falls', water, '#4f74b4'); night.dim('spray', spray, '#4f74b4'); // floodlit after dark
   for (const m of [rock, grass, water, spray]) m.fog = false; // still crisp from the far end of the Parkway
   const damp = (v) => { const k = 0.62 + v * 0.5; return [k, k, k]; }, green = (v) => { const k = clamp((v - 0.45) / 0.5); return [0.74 - k * 0.56, 0.86 - k * 0.3, 0.92 - k * 0.34]; }, white = (v) => { const k = clamp((v - 0.7) / 0.3); return [0.72 - k * 0.3, 0.84 - k * 0.16, 0.92 - k * 0.1]; };
   const end = (s) => smooth(s / 50) * (1 - smooth((s - 990) / 100)); // both ends of the bank run down to the highway
@@ -131,6 +133,7 @@ export function* niagaraGorge() { // built in steps, so it never holds up a fram
   const inner = SHOE.map(([s, d]) => [s - 3, -126 + (d + 126) * 0.965]); g.add(drape(inner, RIVER_Y, TOP - 5, spray, { rows: 6, bulge: 2, scale: 21 }));
   const upT = riverTexture('#2f9aa0', 'rgba(255,255,255,0.6)'); upT.repeat.set(1, 1);
   const up = new THREE.MeshBasicMaterial({ map: upT, vertexColors: true, side: THREE.DoubleSide, fog: false });
+  night.dim('upper', up, '#131b30');
   g.add(sheet(36, 3, (i, j) => { const [s, d] = SHOE[i], k = 1 + j * 0.5; return [BRINK + (s - BRINK) * k + j * 12, -126 + (d + 126) * Math.min(1, k), TOP + 0.4 + (j ? 0.25 : 0), i / 3, j, 1, 1, 1]; }, up));
 
   yield;
@@ -173,6 +176,7 @@ export function* niagaraGorge() { // built in steps, so it never holds up a fram
   for (let i = 0; i < 26 * k; i++) spots.push([US[0] + r() * (US[1] - US[0]), FAR + 10 + r() * 10, 16 + r() * 14, 14 + r() * 14]);
   const fog = mist(spots); move.add(fog);
   const bow = new THREE.Mesh(new THREE.RingGeometry(46, 56, 64, 6, 0, Math.PI), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.34, depthWrite: false, fog: false, side: THREE.DoubleSide, map: picture(256, 256, (q) => { const o = 128; ['#8a5cf6', '#4dabf7', '#53d18a', '#ffe066', '#ff9f1c', '#ff4d4d'].forEach((c, i) => { q.strokeStyle = c; q.lineWidth = 4.4; q.beginPath(); q.arc(o, o, 106 + i * 3.7, 0, 7); q.stroke(); }); }) }));
+  night.dim('bow', bow.material, '#000000', 0);
   { const p = at(BRINK + 20, -122); bow.position.set(p.x, RIVER_Y + 4, p.z); bow.rotation.y = p.h; bow.renderOrder = 4; move.add(bow); }
   return { still, move, update(t) {
     wt.offset.y = (t * 0.42) % 1; wt2.offset.y = (t * 0.7) % 1; upT.offset.y = (-t * 0.2) % 1; fog.material.uniforms.t.value = t;

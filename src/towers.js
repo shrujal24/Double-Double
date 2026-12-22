@@ -22,7 +22,7 @@ export function towerMaterial() {
       .replace('#include <color_fragment>', `#include <color_fragment>
         twRough = 0.85; twMetal = 0.0; twGlow = 0.0; twTilt = vec2(0.0);
         vec3 tint = diffuseColor.rgb;
-        if (abs(vON.y) > 0.5) { diffuseColor.rgb = vec3(0.42, 0.43, 0.44); }
+        if (abs(vON.y) > 0.5) { diffuseColor.rgb = vec3(0.42, 0.43, 0.44) * (1.0 - 0.7 * uNight.x); }
         else {
           bool side = abs(vON.x) > 0.5; float U = side ? vLoc.z + vDim.z * 0.5 : vLoc.x + vDim.x * 0.5, V = vLoc.y, W = side ? vDim.z : vDim.x;
           float style = vSeed; float n = max(2.0, floor(W / (style < 0.45 ? 1.6 : 3.1) + 0.5)); float cw = W / n, fh = 3.5;
@@ -42,17 +42,17 @@ export function towerMaterial() {
             frame = 1.0 - wx * wy; fc = tint;
           }
           frame = mix(frame, style < 0.45 ? 0.12 : style < 0.8 ? 0.3 : 0.55, far);
-          float lit = step(0.9, h2) * (1.0 - far); float blind = step(0.72, h) * step(fh * 0.55, f.y) * (1.0 - far);
-          vec3 g = mix(glass, vec3(0.62, 0.62, 0.58), blind * 0.5); g = mix(g, vec3(0.95, 0.75, 0.45), lit * 0.55);
+          float lit = step(mix(0.9, 0.7, uNight.x), h2) * (1.0 - far); float blind = step(0.72, h) * step(fh * 0.55, f.y) * (1.0 - far);
+          vec3 g = mix(glass, vec3(0.62, 0.62, 0.58), blind * 0.5); g = mix(g, vec3(0.95, 0.75, 0.45), lit * 0.55 * (1.0 - 0.8 * uNight.x)); fc *= 1.0 - 0.45 * uNight.x;
           diffuseColor.rgb = mix(g, fc, frame);
-          twRough = mix(0.08, 0.72, frame); twMetal = mix(0.55, 0.0, frame); twGlow = lit * (1.0 - frame) * 0.25;
+          twRough = mix(0.08, 0.72, frame); twMetal = mix(0.55, 0.0, frame); twGlow = lit * (1.0 - frame) * mix(0.25, 0.35 + 0.75 * h, uNight.x) + far * uNight.x * (0.02 + 0.5 * step(0.8, h21(floor(vec2(U / (cw * 2.0), V / (fh * 1.0))) + vSeed * 53.0)));
           twTilt = (vec2(h, h2) - 0.5) * 0.05 * (1.0 - frame) * (1.0 - far);
           diffuseColor.rgb *= 0.55 + 0.45 * smoothstep(0.0, 22.0, V); // streets are darker than the sky: cheap occlusion at the foot
         }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = twRough;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = twMetal;')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(normal + vec3(twTilt, 0.0));')
-      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vec3(1.0, 0.75, 0.45) * twGlow;');
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += mix(vec3(1.0, 0.75, 0.45), vec3(1.0, 0.58, 0.28), uNight.x) * twGlow;');
     s.vertexShader = s.vertexShader.replace('varying vec3 vWN;', '');
   };
   m.customProgramCacheKey = () => 'tower';
