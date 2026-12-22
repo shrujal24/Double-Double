@@ -3,6 +3,7 @@
 // behind and close in, they sit on your tail for a while, then one at a time they try to ram you.
 // Every ram fills the capture meter and knocks the cruiser back, so there is always a moment to run;
 // the meter drains as soon as you have space. BUSTED only when it is full. Get clear to lose a star.
+import { copHandle } from './traffic.js';
 import { toWorld, LANES, ROAD_HALF } from './track.js';
 import * as THREE from 'three';
 import * as M from './models.js';
@@ -73,7 +74,7 @@ export class Police {
     this.spawnT -= dt;
     if (this.cops.length < want && this.spawnT <= 0 && this.bustT <= 0) {
       const lane = LANES[(Math.random() * 4) | 0];
-      this.cops.push({ h: makeHandle(getProto('police')), s: p.s - 230 - Math.random() * 50, d: lane, v: Math.max(p.v, 30), y: 0, tail: 0, stunT: 0, side: this.cops.length % 2 ? 1 : -1 });
+      this.cops.push({ h: copHandle(), s: p.s - 230 - Math.random() * 50, d: lane, v: Math.max(p.v, 30), y: 0, tail: 0, stunT: 0, side: this.cops.length % 2 ? 1 : -1 });
       this.spawnT = 7;
       if (this.cops.length === 1) events.push({ type: 'police' });
     }

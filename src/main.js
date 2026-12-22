@@ -15,7 +15,7 @@ import { xSignIn } from './firebase-config.js';
 import { loadAssets, loadEnvironment, whenLoaded, model, CORE, progress, failedCore, retryFailed } from './assets.js';
 import { libraryJobs, buildLibrary } from './library.js';
 import { JobQueue } from './jobs.js';
-import { Instancer, allProtos, setUploader } from './instancer.js';
+import { Instancer, allProtos, tinted, setUploader } from './instancer.js';
 import { animTime } from './surface.js';
 import { Quality } from './quality.js';
 import { Post } from './post.js';
@@ -843,7 +843,7 @@ async function warmUp() {
     if (part.warm) return; part.warm = true;
     const geo = new THREE.BufferGeometry(); geo.index = part.geo.index; for (const k in part.geo.attributes) geo.setAttribute(k, part.geo.attributes[k]); // shares the data
     if (p.anim) geo.setAttribute('aAnim', new THREE.InstancedBufferAttribute(new Float32Array(2), 2));
-    const m = new THREE.InstancedMesh(geo, part.mat, 1); if (part.mat.customProgramCacheKey().startsWith('surface')) m.setColorAt(0, new THREE.Color(1, 1, 1));
+    const m = new THREE.InstancedMesh(geo, part.mat, 1); if (tinted(part.mat)) m.setColorAt(0, new THREE.Color(1, 1, 1));
     m.setMatrixAt(0, new THREE.Matrix4().makeTranslation(camera.position.x, -500, camera.position.z)); m.frustumCulled = false; m.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6); m.receiveShadow = true; m.castShadow = p.shadow && !part.noShadow; if (part.depth) m.customDepthMaterial = part.depth;
     warm.add(m);
   });

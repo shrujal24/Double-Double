@@ -15,16 +15,17 @@ export class Truck {
     whenLoaded(['truck', 'truck_wheel'], () => {
       const m = model('truck'); if (!m) return;
       this.body.add(m);
-      for (const x of [-0.98, 0.98]) for (const z of [1.6, -1.6]) {
-        const pivot = new THREE.Group(), w = model('truck_wheel'); pivot.position.set(x, 0.5, z); if (x < 0) w.rotation.y = Math.PI;
-        const hub = new THREE.Group(); hub.add(w); pivot.add(hub); this.root.add(pivot); this.wheels.push({ pivot, hub, front: z > 0, y: 0.5 });
+      for (const x of [-0.747, 0.747]) for (const z of [1.706, -1.286]) {
+        const pivot = new THREE.Group(), w = model('truck_wheel'); pivot.position.set(x, 0.358, z); if (x < 0) w.rotation.y = Math.PI;
+        const hub = new THREE.Group(); hub.add(w); pivot.add(hub); this.root.add(pivot); this.wheels.push({ pivot, hub, front: z > 0, y: 0.358 });
       }
+      m.traverse((o) => { if (o.isMesh && o.material.name === 'paint') { const k = o.material; k.color.setRGB(0.66, 0.004, 0.003); k.clearcoat = 0.35; k.specularIntensity = 0.45; } });
       m.traverse((o) => { if (o.isMesh && /tail|brake/i.test(o.material.name)) { o.material = o.material.clone(); this.brake = o.material; } });
       this.root.traverse((o) => { if (o.isMesh) { o.castShadow = !o.material.transparent; o.receiveShadow = true; } });
     });
   }
   addFlag() {
-    const f = new THREE.Group(); f.position.set(-0.92, 1.42, -2.3); f.rotation.y = Math.PI / 2 - 0.75; f.scale.setScalar(0.36);
+    const f = new THREE.Group(); f.position.set(-0.78, 1.28, -2.05); f.rotation.y = Math.PI / 2 - 0.75; f.scale.setScalar(0.36);
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.4, 6), new THREE.MeshStandardMaterial({ color: '#d8d8d8', metalness: 0.8, roughness: 0.3 })); pole.position.y = 1.2; f.add(pole);
     const mat = new THREE.MeshStandardMaterial({ map: flagTexture('canada'), side: THREE.DoubleSide, roughness: 0.8 }); this.flagT = { value: 0 };
     mat.onBeforeCompile = (s) => { s.uniforms.ft = this.flagT; s.vertexShader = 'uniform float ft;\n' + s.vertexShader.replace('#include <begin_vertex>', 'vec3 transformed = position; { float x = position.x + 1.0; transformed.z += sin(x * 2.5 - ft * 5.0) * 0.12 * x; }'); };
@@ -50,9 +51,9 @@ export class Truck {
     }
     this.body.rotation.z = this.roll; this.body.rotation.x = this.pitch; this.body.position.y = Math.max(-0.12, Math.min(0.14, this.heave)) + Math.sin(time * 31) * 0.003 * Math.min(1, P.v / 30);
     this.steer += (Math.max(-1, Math.min(1, P.vd / 10)) * -0.32 - this.steer) * (1 - Math.exp(-dt * 12));
-    this.spin = (this.spin + P.v * dt / 0.45) % (Math.PI * 2);
+    this.spin = (this.spin + P.v * dt / 0.358) % (Math.PI * 2);
     for (const w of this.wheels) { w.hub.rotation.x = this.spin; if (w.front) w.pivot.rotation.y = this.steer; w.pivot.position.y = w.y - (P.air ? 0.1 : 0); }
     this.flagT.value = time * (1 + P.v / 30);
-    if (this.brake) this.brake.emissiveIntensity = P.braking ? 5 : 1.1;
+    if (this.brake) this.brake.emissiveIntensity = P.braking ? 4 : 0.4;
   }
 }

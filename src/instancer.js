@@ -135,6 +135,8 @@ export class InstanceSet {
   seal() { for (const e of this.byProto.values()) { e.m = new Float32Array(e.m); e.extra = new Float32Array(e.extra); } return this; }
 }
 
+// does this material take a colour per instance?
+export const tinted = (m) => !!m.userData.tint || (m.vertexColors && m.customProgramCacheKey().startsWith('surface'));
 const DUMMY = new THREE.Group(), ANYWHERE = new THREE.Sphere(new THREE.Vector3(), 1e6);
 class Batch {
   constructor(parent, proto, li, cast) {
@@ -151,7 +153,7 @@ class Batch {
       if (this.proto.anim) { geo = new THREE.BufferGeometry(); geo.index = p.geo.index; for (const k in p.geo.attributes) geo.setAttribute(k, p.geo.attributes[k]); const a = new THREE.InstancedBufferAttribute(this.anim, 2); a.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('aAnim', a); this.animAttr = a; }
       const m = new THREE.InstancedMesh(geo, p.mat, 0);
       m.instanceMatrix = new THREE.InstancedBufferAttribute(this.mat, 16); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      if (p.mat.vertexColors && p.mat.customProgramCacheKey().startsWith('surface')) { m.instanceColor = new THREE.InstancedBufferAttribute(this.col, 3); m.instanceColor.setUsage(THREE.DynamicDrawUsage); }
+      if (tinted(p.mat)) { m.instanceColor = new THREE.InstancedBufferAttribute(this.col, 3); m.instanceColor.setUsage(THREE.DynamicDrawUsage); }
       if (p.depth) m.customDepthMaterial = p.depth;
       m.castShadow = this.cast && !p.noShadow; m.receiveShadow = true; m.frustumCulled = false; m.matrixAutoUpdate = false; m.visible = false;
       m.boundingSphere = ANYWHERE; // visibility is decided per instance before it gets here
@@ -210,6 +212,11 @@ export class Instancer {
     while (li < lv.length - 1 && d2 > (lv[li].dist * q.lod) ** 2) li++;
     this.batch(h.proto, li, h.proto.shadow && d2 < q.shadowDist * q.shadowDist).push(h.m, 0, h.extra);
     this.shown++;
+    if (h.also) { // a part that rides along, such as a roof sign: y up and z forward from the origin of the main one
+      const a = h.also, m = a.h.m; m.set(h.m);
+      for (let i = 0; i < 3; i++) m[12 + i] += h.m[4 + i] * a.y + h.m[8 + i] * a.z;
+      this.addOne(a.h, d2, q);
+    }
   }
   commit() { for (const l of this.batches.values()) for (const b of l) if (b) b.commit(); }
 }
