@@ -103,4 +103,4 @@ d.text((256, 48), '202 CITY CTR', font=font(50), fill='#ffb21a', anchor='mm'); s
 
 im = Image.new('RGB', (1024, 192), '#d8d2c8'); d = ImageDraw.Draw(im)
 d.rectangle([40, 36, 160, 156], outline='#c8102e', width=16); d.rectangle([76, 72, 124, 120], fill='#c8102e')
-d.text((200, 96), 'SQUARE UNO', font=font(110), fill='#222222', anchor='lm'); save(im, 'mall_sign.jpg')
+d.text((200, 96), 'SQUARE TWO', font=font(110), fill='#222222', anchor='lm'); save(im, 'mall_sign.jpg')

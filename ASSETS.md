@@ -41,7 +41,7 @@ awning_red.jpg, awning_yellow.jpg, livery_city.jpg, livery_go.jpg, dest_sign.jpg
 
 ## Models (original, procedural, CC0)
 
-The mall, the McGill, Loyola and downtown Concordia campuses, the stadium and Mount Royal are built in code (`src/mall.js`, `src/mcgill.js`, `src/loyola.js`, `src/campus.js`, `src/stadium.js`, `src/royal.js`) after what the real places look like. No third-party models, photographs or logos are used in them; shops have parody names.
+The mall, the McGill, Loyola and downtown Concordia campuses, the stadium and Mount Royal are built in code (`src/mall.js`, `src/mcgill.js`, `src/loyola.js`, `src/campus.js`, `src/colleges.js` (Sheridan and Mohawk), `src/stadium.js`, `src/royal.js`) after what the real places look like. No third-party models, photographs or logos are used in them; shops have parody names.
 
 - **Ballpark in the big turn** (`src/stadium.js`) and **Mount Royal with the city view** (`src/royal.js`): drawn in code for this game. "Rodgers Centre" and the team name are parodies; no real logos. The lookout's paving and walls use the Poly Haven pictures listed on this page.
 

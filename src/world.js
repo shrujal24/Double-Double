@@ -1,12 +1,13 @@
 // Scenery: road, sidewalks, buildings, shops, trees, landmarks, sky, weather.
 import * as THREE from 'three';
-import { ZONES, LOOP, HILL, LOYOLA, MCGILL, MALL, inMall, roadClear, zoneAt, frame, toWorld, rng, ROAD_HALF, START_S, FINISH_S, TOTAL, LANES } from './track.js';
+import { ZONES, LOOP, HILL, LOYOLA, MCGILL, SHERIDAN, MOHAWK, MALL, inMall, roadClear, zoneAt, frame, toWorld, rng, ROAD_HALF, START_S, FINISH_S, TOTAL, LANES } from './track.js';
 import { JOKE_BOARDS } from './gags.js';
 import { CAMPUS_LANDMARKS, campusBlock, onCampus } from './campus.js';
 import { stadium, loopBlock } from './stadium.js';
 import { mountRoyal, hillBlock } from './royal.js';
 import { loyola, loyolaBlock } from './loyola.js';
 import { mcgill, mcgillBlock } from './mcgill.js';
+import { sheridan, mohawk, collegeBlock } from './colleges.js';
 import { mallBlock } from './mall.js';
 import { niagaraGorge, CLIFTON, RIVER_Y, BANK, CLOCK_S, bankHeight } from './niagara.js';
 import { PROPS, makeProp, preloadProps } from './props.js';
@@ -119,7 +120,7 @@ const LANDMARKS = [...CAMPUS_LANDMARKS,
   ['toronto', 520, 0, () => skyline(cnTowerAny()), 0.8, { at: [-16, 700], view: 2000, behind: 60 }], // closes the view down the opening street
   ['toronto', 900, -260, M.rollerCoaster, 1.3],
   ['toronto', LOOP.mid, LOOP.r, stadium, 1, { world: true, view: 1300, behind: 700 }], ['toronto', LOOP.mid - 40, -100, cnTowerAny, 0.8, { view: 1300, behind: 500 }],
-  ['montreal', HILL.s0 + 580 - ZONES.find((z) => z.id === 'montreal').start, 0, mountRoyal, 1, { world: true, view: 1500, behind: 1250 }], ['montreal', 2480, -110, M.basilica, 1.2], ['montreal', 480, 0, mcgill, 1, { world: true, view: 800, behind: 260 }], ['montreal', 2970, 0, loyola, 1, { world: true, view: 900, behind: 260 }],
+  ['montreal', HILL.s0 + 580 - ZONES.find((z) => z.id === 'montreal').start, 0, mountRoyal, 1, { world: true, view: 1500, behind: 1250 }], ['montreal', 2480, -110, M.basilica, 1.2], ['qew', 160, 0, sheridan, 1, { world: true, view: 700, behind: 220 }], ['qew', 460, 0, mohawk, 1, { world: true, view: 700, behind: 220 }], ['montreal', 480, 0, mcgill, 1, { world: true, view: 800, behind: 260 }], ['montreal', 2970, 0, loyola, 1, { world: true, view: 900, behind: 260 }],
   ['prairies', 250, 90, M.grainElevator, 1.3], ['prairies', 650, -110, () => M.grainElevator('MANITOBAA'), 1.3],
   ['calgary', 500, 140, M.calgaryTower, 1], ['calgary', 1400, -160, M.saddledome, 1],
   ['calgary', 1900, 110, M.pumpjack, 1.5], ['calgary', 1980, 130, M.pumpjack, 1.5],
@@ -249,7 +250,7 @@ export class World {
     const c = { ci, g, set: new InstanceSet(), walkers: [], mid: new THREE.Vector3(mid.x, mid.y + 8, mid.z), anim: null };
     const loop = s1 > LOOP.s0 && s0 < LOOP.s1, hill = s1 > HILL.s0 && s0 < HILL.s1;
     const mall = inMall(s0);
-    const loy = s0 >= LOYOLA.s0 && s0 < LOYOLA.s1, mcg = s0 >= MCGILL.s0 && s0 < MCGILL.s1;
+    const loy = s0 >= LOYOLA.s0 && s0 < LOYOLA.s1, mcg = s0 >= MCGILL.s0 && s0 < MCGILL.s1, col = (s0 >= SHERIDAN.s0 && s0 < SHERIDAN.s1) || (s0 >= MOHAWK.s0 && s0 < MOHAWK.s1);
     const terminal = zone.id === 'toronto' && s0 >= zone.start + TERM0 && s1 <= zone.start + TERM1;
 
     // road, curbs, pavements
@@ -260,7 +261,7 @@ export class World {
       const k = frame(s).k;
       if (Math.abs(k) > 1 / 120) { const side = k > 0 ? 1 : -1; this.inst(c, side > 0 ? 'chevronL' : 'chevronR', s, side * (ROAD_HALF + 1.6), Math.PI); }
     }
-    if (hill || mall || loy || mcg) { /* bring their own paths and walls */ }
+    if (hill || mall || loy || mcg || col) { /* bring their own paths and walls */ }
     else if (city && !th.park) {
       const wm = this.getMat('walk' + th.walk, () => new THREE.MeshLambertMaterial({ map: sidewalkTexture(th.walk, th.walkStyle) }));
       g.add(this.ribbon(s0, s1, -ROAD_HALF - 7.4, -ROAD_HALF - 0.6, 0.16, wm, 6, false, 6), this.ribbon(s0, s1, ROAD_HALF + 0.6, ROAD_HALF + 7.4, 0.16, wm, 6, false, 6));
@@ -283,6 +284,7 @@ export class World {
     else if (mall) yield* mallBlock(this, c, s0, s1, r);
     else if (loy) { loyolaBlock(this, c, s0, s1, r); yield; }
     else if (mcg) { mcgillBlock(this, c, s0, s1, r); yield; }
+    else if (col) { collegeBlock(this, c, s0, s1, r); yield; }
     else if (loop) { loopBlock(this, c, s0, s1, r); yield; }
     else if (terminal) { yield* this.busTerminal(c, s0, s1, r, zone); }
     else if (city && !th.park) {

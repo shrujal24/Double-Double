@@ -1,4 +1,4 @@
-// SQUARE UNO: the road goes in through the front doors of a shopping mall and out the back. Two storeys of shops under a
+// SQUARE TWO: the road goes in through the front doors of a shopping mall and out the back. Two storeys of shops under a
 // glass roof, galleries with people leaning on the rail, escalators, kiosks, hanging signs and a giant maple leaf mobile.
 import * as THREE from 'three';
 import { MALL, ROAD_HALF, toWorld } from './track.js';
@@ -173,7 +173,7 @@ export function* mallBlock(w, c, s0, s1, r) {
     const rim = new THREE.Shape(); rim.absellipse(0, 9.5, hole + 0.9, 4.3, Math.PI, 0, true); rim.lineTo(hole, 9.5); rim.absellipse(0, 9.5, hole, 3.4, 0, Math.PI, false); rim.closePath(); const arch = new THREE.Mesh(new THREE.ExtrudeGeometry(rim, { depth: 0.9, bevelEnabled: false, curveSegments: 24 }), M.mat(RED)); f.add(arch);
     for (const x of [-1, 1]) { M.box(f, 0.9, 9.5, 0.9, RED, x * (hole + 0.45), 4.75, 0.45); for (let i = 0; i < 6; i++) { M.box(f, 3.4, 9, 0.2, '#9cc3cf', x * (hole + 4.4 + i * 4), 6.2, 0.05, { material: M.mat('#7fa9b8', { emissive: '#ffd99a', emissiveIntensity: 0.28 }) }); M.box(f, 0.25, 10, 0.6, '#f8f6f0', x * (hole + 2.5 + i * 4), 6, 0.3); } M.box(f, 27, 0.5, 3.2, RED, x * (hole + 14.2), 11.2, 1.4); M.box(f, W2 - 20, 0.6, 1.6, '#c9c1b1', x * 31, 15.2, -0.4); }
     M.box(f, 41, 0.7, 2, '#c9c1b1', 0, H + 0.2, -0.4);
-    M.sign(f, ['SQUARE UNO'], '#ece7dc', RED, 30, 0, 17.6, 0.12, 0, { w: 1536, h: 220, leaf: RED }); M.sign(f, [first ? 'SHOPPING CENTRE · YES, DRIVE IN' : 'THANK YOU · COME AGAIN, EH'], RED, '#ffffff', 22, 0, 14.6, 0.14, 0, { w: 1536, h: 110 });
+    M.sign(f, ['SQUARE TWO'], '#ece7dc', RED, 30, 0, 17.6, 0.12, 0, { w: 1536, h: 220, leaf: RED }); M.sign(f, [first ? 'SHOPPING CENTRE · YES, DRIVE IN' : 'THANK YOU · COME AGAIN, EH'], RED, '#ffffff', 22, 0, 14.6, 0.14, 0, { w: 1536, h: 110 });
     w.place(f, s, 0, first ? Math.PI : 0); g.add(f);
   }
 }

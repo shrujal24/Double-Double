@@ -53,7 +53,7 @@ export class Leaderboard {
   async signOut() { if (this.online) await this.A.signOut(this.auth); }
 
   // run: {score, time, place, knocks}; guestName is used when nobody is signed in
-  async submit(run, guestName) {
+  async submit(run, guestName, school = '') {
     const localName = cleanName(guestName);
     await this.ready;
     const entry = { ...run, score: Math.round(Math.min(run.score, MAX_SCORE)), time: Math.round(run.time * 100) / 100 };
@@ -62,7 +62,7 @@ export class Leaderboard {
     // (signing in after a run saves that run again: keep one local row for it)
     const again = local.findIndex((r) => r.score === entry.score && r.time === entry.time);
     if (again >= 0) local.splice(again, 1);
-    local.push({ ...entry, name: (this.user && this.user.name) || localName || 'You', at: Date.now() });
+    local.push({ ...entry, ...(school && { school }), name: (this.user && this.user.name) || localName || 'You', at: Date.now() });
     local.sort((a, b) => b.score - a.score);
     store.setItem(LOCAL_KEY, JSON.stringify(local.slice(0, 50)));
     if (!this.online) return { saved: 'local' };
@@ -72,7 +72,10 @@ export class Leaderboard {
     const ref = doc(this.db, 'scores', who.uid);
     const prev = await getDoc(ref);
     if (prev.exists() && prev.data().score >= entry.score) return { saved: 'kept-best', best: prev.data().score };
-    await setDoc(ref, { name: who.name.slice(0, 40), photo: PHOTO.test(who.photo) && who.photo.length <= 500 ? who.photo : '', provider: who.provider, score: entry.score, time: entry.time, place: entry.place, knocks: entry.knocks, updatedAt: serverTimestamp() });
+    const row = { name: who.name.slice(0, 40), photo: PHOTO.test(who.photo) && who.photo.length <= 500 ? who.photo : '', provider: who.provider, score: entry.score, time: entry.time, place: entry.place, knocks: entry.knocks, updatedAt: serverTimestamp() };
+    // a score must never be lost because of the school beside it
+    if (school) await setDoc(ref, { ...row, school }).catch((e) => { if (e.code !== 'permission-denied') throw e; return setDoc(ref, row); });
+    else await setDoc(ref, row);
     return { saved: 'online' };
   }
 

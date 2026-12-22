@@ -6,10 +6,10 @@ export const ROAD_HALF = 11;          // half width of the drivable asphalt (4 l
 export const BIKE_LANE_D = 9.2;       // bike lane centre, both sides
 export const LANES = [-6.6, -2.2, 2.2, 6.6];
 
-// Zones, in order. The whole route takes about two and a half minutes at normal speed. `city` zones get a welcome banner.
+// Zones, in order. The whole route takes two and a half to three minutes at normal speed. `city` zones get a welcome banner.
 export const ZONES = [
   { id: 'toronto',   city: 'Toronto',   welcome: 'Welcome to Toronto',      sub: 'The 6ix · Summer',          len: 3020 },
-  { id: 'qew',       road: 'QEW to Niagara Falls',                                                                  len: 260 },
+  { id: 'qew',       road: 'QEW to Niagara Falls',                                                                  len: 680 },
   { id: 'niagara',   city: 'Niagara Falls', welcome: 'Welcome to Niagara Falls', sub: 'Ontario · Summer',        len: 1100 },
   { id: 'hwy401',    road: 'QEW & Highway 401 East to Montréal',                                                    len: 300 },
   { id: 'montreal',  city: 'Montréal',  welcome: 'Bienvenue à Montréal',     sub: 'Welcome to Montreal · Fall', len: 3360 },
@@ -41,10 +41,12 @@ export const MALL = { s0: begin('toronto') + 1380, s1: begin('toronto') + 1740 }
 // in front of it (over `bend` metres, ending 30 m before the front) and goes through the arch beside the chapel.
 export const MCGILL = { s0: begin('montreal') + 300, s1: begin('montreal') + 660 };
 export const LOYOLA = { s0: begin('montreal') + 2640, front: begin('montreal') + 2970, bend: 240, s1: begin('montreal') + 3240 };
+// Two colleges beside the highway to Niagara, four 60 m blocks each.
+export const SHERIDAN = { s0: begin('qew') + 40, s1: begin('qew') + 280 }, MOHAWK = { s0: begin('qew') + 340, s1: begin('qew') + 580 };
 export const inMall = (s) => s >= MALL.s0 && s < MALL.s1;
 export const SCENIC = [{ s0: LOOP.s0 - 20, s1: LOOP.s1 + 20 }, { s0: HILL.s0 - 20, s1: HILL.s1 + 20 }];
 // places a broken bridge must stay away from
-export const NO_BRIDGE = [MALL, MCGILL, LOYOLA, ...SCENIC].sort((a, b) => a.s0 - b.s0);
+export const NO_BRIDGE = [MALL, SHERIDAN, MOHAWK, MCGILL, LOYOLA, ...SCENIC].sort((a, b) => a.s0 - b.s0);
 export const inScenic = (s, pad = 0) => SCENIC.some((q) => s > q.s0 - pad && s < q.s1 + pad);
 const ease = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * t * (t * (t * 6 - 15) + 10));
 // height of the road above the plain, and its slope
