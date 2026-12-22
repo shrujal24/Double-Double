@@ -149,7 +149,7 @@ body.touch #hint { display: none; }
 #wanted.flash i.lit { animation: starflash 0.5s steps(2) infinite; }
 @keyframes starflash { 50% { color: #fff; } }
 /* fills when a cruiser rams you, drains when you get away; full means busted */
-#capture { position: absolute; top: calc(6.7em + var(--safe-t)); left: 50%; transform: translateX(-50%); width: 9.5em; text-align: center; pointer-events: none; opacity: 0; transition: opacity 0.3s; }
+#capture { position: absolute; top: calc(8.5em + var(--safe-t)); left: 50%; transform: translateX(-50%); width: 9.5em; text-align: center; pointer-events: none; opacity: 0; transition: opacity 0.3s; }
 #capture.on { opacity: 1; }
 #capture span { display: block; font-size: 0.72em; font-weight: 800; letter-spacing: 0.08em; color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,0.8); }
 #capture b { display: block; height: 0.6em; margin-top: 0.2em; border-radius: 1em; overflow: hidden; background: rgba(15,27,45,0.6); border: 2px solid var(--cream); }
