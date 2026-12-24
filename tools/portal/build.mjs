@@ -47,7 +47,7 @@ const r = await build({
 const js = r.outputFiles[0].text, name = `src/game.${createHash('sha1').update(js).digest('hex').slice(0, 10)}.js`; writeFileSync(join(out, name), js);
 const font = (file, range) => `@font-face{font-family:"Lilita One";font-display:swap;src:url(assets/fonts/${file}.woff2) format("woff2");unicode-range:${range}}`;
 const css = `${font('lilita-ext', 'U+100-2BA,U+2BD-2C5,U+2C7-2CC,U+1E00-1E9F,U+20A0-20AB')}${font('lilita', 'U+0-FF,U+131,U+152-153,U+2BB-2BC,U+2C6,U+2DA,U+2DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212')}\n${read('style.css')}
-  body.portal :is(.signin, .legal .own, #shareBtn, #fsBtn, #fsBtn2, #lbTabs, #lbSpan, #lbAuth, #ghostBox:empty) { display: none !important; }
+  body.portal :is(#friendsBtn, .signin, .legal .own, #shareBtn, #fsBtn, #fsBtn2, #lbTabs, #lbSpan, #lbAuth, #ghostBox:empty) { display: none !important; }
   body.portal #title.poster:not(.side):not(.tall) .title-card { flex-wrap: wrap; justify-content: center; row-gap: 0.25em; } body.portal #title.poster:not(.side):not(.tall) #startBtn { font-size: 1.9em; }
   ${YT ? `#loading.away { display: none; } body.asleep, body.asleep * { animation-play-state: paused !important; pointer-events: none !important; } .no-yt { display: none !important; }
   #credits .card { text-align: left; } #credits :is(h2, h3) { text-align: center; } #credits li, #credits p { font: 14px/1.5 system-ui, sans-serif; letter-spacing: 0; overflow-wrap: anywhere; } #creditsBtn { background: none; border: 0; padding: 0.5em; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }` : ''}`;
@@ -68,7 +68,7 @@ page = swap(page, /<p class="legal">.*?<\/p>/, '<p class="legal"><a href="credit
 page = swap(page, /<div id="visits"[\s\S]*?<\/div>/, '<div id="visits" hidden></div>');
 page = swap(page, /\s*<li><b>Challenge a friend<\/b>.*?<\/li>/, '');
 page = swap(page, /<li>Pick your <b>university or college<\/b>:.*?<\/li>/, '<li>Pick a <b>school flag</b>: its fans wait for you at the finish line in Vancouver.</li>');
-page = swap(page, 'one point each, for you and your school. ', 'one point each. ');
+page = swap(page, /<li><b>Race friends<\/b>:.*?<\/li>\s*/, ''); page = swap(page, 'one point each, for you and your school. ', 'one point each. ');
 page = swap(page, /<p id="schoolNote">.*?<\/p>/, '<p id="schoolNote">Pick a school. Its fans and its flag wait for you at the finish line in Vancouver!</p>');
 page = swap(page, '<span class="lbl"> Leaderboard</span>', '<span class="lbl"> Scores</span>'); page = swap(page, '<h2>🏆 Leaderboard</h2>', '<h2>🏆 My best drives</h2>'); page = swap(page, '🏆 Leaderboard</button>', '🏆 Scores</button>');
 page = swap(page, 'like McGill or Sheridan', 'like Lobster or Zamboni'); page = swap(page, "I'm not in school", 'No school, thanks');

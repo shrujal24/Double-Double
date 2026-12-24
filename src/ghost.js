@@ -35,6 +35,19 @@ export class GhostRun {
   timeAt(s) { let k = this.k; if (this.s[k] > s) k = 0; while (k < this.n - 2 && this.s[k + 1] <= s) k++; this.k = k; const a = this.s[k], b = this.s[k + 1]; return (k + Math.max(0, Math.min(1, b > a ? (s - a) / (b - a) : 0))) * DT; }
 }
 
+// ---------- a name above a truck; it grows with the distance, so it can always be read ----------
+export function nameTag() {
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthWrite: false, fog: false })); sprite.position.y = 3.5; sprite.scale.set(4.6, 1.15, 1); sprite.renderOrder = 9;
+  return { sprite,
+    write(name, color = 'rgba(200,16,46,0.92)') {
+      const c = document.createElement('canvas'); c.width = 512; c.height = 128; const q = c.getContext('2d'); q.fillStyle = color; q.strokeStyle = '#fff4dc'; q.lineWidth = 8; q.beginPath(); q.roundRect(8, 14, 496, 100, 34); q.fill(); q.stroke();
+      q.fillStyle = '#fff4dc'; q.textAlign = 'center'; q.textBaseline = 'middle'; q.font = '60px "Lilita One", "Arial Black", sans-serif'; q.fillText(name, 256, 67, 450);
+      sprite.material.map?.dispose(); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; sprite.material.map = t; sprite.material.needsUpdate = true;
+    },
+    place(dist, opacity, size = 1) { const z = Math.max(1, dist / 26) * size; sprite.scale.set(4.6 * z, 1.15 * z, 1); sprite.position.y = 2.7 + 0.8 * z; sprite.material.opacity = opacity; },
+    free() { sprite.material.map?.dispose(); sprite.material.dispose(); } };
+}
+
 // ---------- the see-through truck: the whole pickup as one mesh, with its owner's name above it ----------
 export class GhostTruck {
   constructor(scene) {
@@ -48,14 +61,12 @@ export class GhostTruck {
       for (const x of [-0.747, 0.747]) for (const z of [1.706, -1.286]) { const w = model('truck_wheel'), g = new THREE.Group(); if (x < 0) w.rotation.y = Math.PI; g.position.set(x, 0.358, z); g.add(w); put(g); }
       this.mesh = new THREE.Mesh(mergeGeometries(list, false), this.mat); this.mesh.renderOrder = 8; list.forEach((g) => g.dispose()); this.root.add(this.mesh);
     });
-    this.tag = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthWrite: false, fog: false })); this.tag.position.y = 3.5; this.tag.scale.set(4.6, 1.15, 1); this.tag.renderOrder = 9; this.root.add(this.tag);
+    this.tag = nameTag(); this.root.add(this.tag.sprite);
     this.g = {}; this.run = null;
   }
   set(run) {
     this.run = run; this.root.visible = false; if (!run) return; run.k = 0;
-    const c = document.createElement('canvas'); c.width = 512; c.height = 128; const q = c.getContext('2d'); q.fillStyle = 'rgba(200,16,46,0.92)'; q.strokeStyle = '#fff4dc'; q.lineWidth = 8; q.beginPath(); q.roundRect(8, 14, 496, 100, 34); q.fill(); q.stroke();
-    q.fillStyle = '#fff4dc'; q.textAlign = 'center'; q.textBaseline = 'middle'; q.font = '60px "Lilita One", "Arial Black", sans-serif'; q.fillText(run.name, 256, 67, 450);
-    this.tag.material.map?.dispose(); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; this.tag.material.map = t; this.tag.material.needsUpdate = true;
+    this.tag.write(run.name);
   }
   draw(time, R, cam) {
     const run = this.run; if (!run) return; const o = this.root, g = run.at(time, this.g), w = toWorld(g.s, g.d, this.w ||= {}), far = g.s - R.s;
@@ -63,7 +74,7 @@ export class GhostTruck {
     o.position.set(w.x, w.y + g.y, w.z); o.rotation.y = w.h - Math.atan2(g.vd, Math.max(6, g.v)); o.rotation.x = -Math.atan(slopeAt(g.s));
     // it fades where it would hide your own truck
     const near = Math.min(1, Math.abs(far) / 9), beside = Math.min(1, Math.abs(g.d - R.d) / 3), k = far < 2 ? Math.max(0.12, Math.min(1, near + beside) * 0.5) : Math.max(0.3, near);
-    this.mat.uniforms.a.value = 0.62 * k; const dist = cam.position.distanceTo(o.position), z = Math.max(1, dist / 26); this.tag.scale.set(4.6 * z, 1.15 * z, 1); this.tag.position.y = 2.7 + 0.8 * z; this.tag.material.opacity = far > 3 ? 0.95 : 0.35 * k;
+    this.mat.uniforms.a.value = 0.62 * k; this.tag.place(cam.position.distanceTo(o.position), far > 3 ? 0.95 : 0.35 * k);
   }
 }
 

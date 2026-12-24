@@ -1,6 +1,9 @@
-// Cloudflare serves only dist/, the scrambled copy made by tools/release.mjs.
+// Cloudflare serves dist/, the scrambled copy made by tools/release.mjs, and runs worker/ for /room/... only (friends racing together).
 {
   "name": "double-double",
+  "main": "worker/index.js",
   "compatibility_date": "2026-12-01",
-  "assets": { "directory": "./dist" }
+  "assets": { "directory": "./dist", "run_worker_first": ["/room/*"] },
+  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }] },
+  "migrations": [{ "tag": "rooms", "new_sqlite_classes": ["Room"] }]
 }

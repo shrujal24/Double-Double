@@ -20,6 +20,7 @@ import { SCHOOLS, SchoolBoard, school, plain, POINTS_A_DAY } from './schools.js'
 import { Purse } from './purse.js';
 import { Finale, STOP_S } from './finale.js';
 import { NORMAL, DailyBoard, dailyRace, today, nextIn, weekLeft, dayName, span, weekOf } from './daily.js';
+import { Friends, COLORS, newCode, linkCode, roomLink } from './friends.js';
 import { Recorder, GhostTruck, GhostBoard, ghostId, ghostLink } from './ghost.js';
 import { TowerFlags } from './flag.js';
 import { xSignIn } from './firebase-config.js';
@@ -186,6 +187,7 @@ function drawMinimap() {
     g.fillStyle = '#ffc93c'; g.beginPath(); g.arc(u, v, 6, 0, 7); g.fill();
     g.fillStyle = '#fff4dc'; g.fillText(z.city.replace('é', 'e').slice(0, 3).toUpperCase(), u, v - 11);
   }
+  for (const r of G.race.kind === 'friends' ? friends.ranks(P.s) : []) if (!r.me && r.s) { const [u, v] = mmPt(Math.min(r.s, FINISH_S)); g.fillStyle = COLORS[r.id]; g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.arc(u, v, 6, 0, 7); g.fill(); g.stroke(); }
   for (const r of ents.rivals) { const [u, v] = mmPt(r.s); g.fillStyle = r.color; g.beginPath(); g.arc(u, v, 4.5, 0, 7); g.fill(); }
   const [u, v] = mmPt(P.s);
   g.fillStyle = '#c8102e'; g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.arc(u, v, 7, 0, 7); g.fill(); g.stroke();
@@ -216,7 +218,7 @@ function drawSpeedo(kmh, boosting) {
 
 // ---------- Race flow ----------
 function resetRace() {
-  world.reset(0); ents.reset(G.race); world.weatherNow = G.race.twist?.weather || null; G.plan = G.rival?.fly?.length ? G.rival.fly : G.race.kind === 'daily' ? bridgePlan(G.race) : null; G.flown = []; rec.reset(); ghost.set(G.rival); G.gapT = 0; fly.reset(); police.reset(); bikers.reset(); skyBanner.reset(); G.cones = 0; G.coneT = 0; G.mayor = false;
+  world.reset(0); ents.reset(G.race); world.weatherNow = G.race.twist?.weather || null; G.plan = G.rival?.fly?.length ? G.rival.fly : G.race.kind !== 'normal' ? bridgePlan(G.race) : null; G.flown = []; rec.reset(); ghost.set(G.rival); G.gapT = 0; fly.reset(); police.reset(); bikers.reset(); skyBanner.reset(); G.cones = 0; G.coneT = 0; G.mayor = false;
   G.nextFly = 12; G.flyWarn = null; G.swarmShown = null; G.dtUsed = new Set();
   Object.assign(P, { s: START_S - 8, d: LANES[0], v: 0, vd: 0, y: 0, vy: 0, air: false, boost: 0.6, boosting: false, grip: 1, iceT: 0, hitCooldown: 0, shake: 0, bump: 0 });
   Object.assign(G, { nears: 0, nearAt: -9, slowAt: -99, time: 0, raceTime: 0, knocks: 0, knockPts: 0, pickupPts: 0, combo: 0, comboT: 0, bestCombo: 0, zone: null, finished: false, finishTime: 0, place: 8 });
@@ -229,7 +231,7 @@ const SNAP = 'ddd_race';
 let snapT = 0;
 function saveSnapshot(force) {
   if (!force && (snapT -= 1) > 0) return; snapT = 120;
-  if (G.finished || !['race', 'countdown', 'paused'].includes(G.state)) return;
+  if (G.finished || G.race.kind === 'friends' || !['race', 'countdown', 'paused'].includes(G.state)) return; // friends do not wait
   purse.save(G.raceTime);
   try { localStorage.setItem(SNAP, JSON.stringify({ at: Date.now(), s: P.s, boost: P.boost, day: G.race.day, coins: purse.coins, G: { raceTime: G.raceTime, knocks: G.knocks, knockPts: G.knockPts, pickupPts: G.pickupPts, bestCombo: G.bestCombo } })); } catch { /* private mode */ }
 }
@@ -272,12 +274,12 @@ function resume() { if (G.state !== 'paused') return; G.state = G.prevState || '
 // a race that is left before Vancouver still gives its coins
 function leaveRace() { const r = purse.end(false, G.raceTime); if (r) garage.add(r.coins); if (r) purse.flush().catch((e) => console.warn('points', e)); }
 function toMenu() {
-  leaveRace(); clearSnapshot();
+  leaveRace(); clearSnapshot(); friends.leave(); document.body.classList.remove('friends');
   G.race = NORMAL; G.rival = null; schools.watch(false); quietLoops(); G.state = 'menu'; showScreen('title'); leaveFull();
   $('hud').classList.add('hidden'); $('touch').classList.add('hidden'); $('countdown').classList.add('hidden');
   resetRace(); snapCamera();
 }
-addEventListener('blur', () => pause());
+addEventListener('blur', () => { if (friends.racing) for (const k in keys) keys[k] = false; else pause(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) { saveSnapshot(true); pause(); radio.setActive(false); } });
 addEventListener('pagehide', () => saveSnapshot(true));
 portal.onSleep(() => { saveSnapshot(true); pause(); asleep = true; radio.setActive(false); audio.ctx?.suspend(); },
@@ -292,7 +294,7 @@ function computeScore() {
 
 function finishRace() {
   clearSnapshot();
-  document.body.classList.add('party'); portal.happy(); G.finished = true; G.finishTime = G.raceTime; G.purse = purse.end(true, G.finishTime); G.paint = G.purse && garage.add(G.purse.coins + G.purse.bonus); police.reset(); $('ghostChip').classList.add('hidden');
+  document.body.classList.add('party'); portal.happy(); if (G.race.kind === 'friends') friends.done(); G.finished = true; G.finishTime = G.raceTime; G.purse = purse.end(true, G.finishTime); G.paint = G.purse && garage.add(G.purse.coins + G.purse.bonus); police.reset(); $('ghostChip').classList.add('hidden');
   G.place = 1 + ents.rivals.filter((r) => r.done && r.finishTime < G.finishTime).length;
   audio.oCanada(); for (const t of [0, 3600, 7400]) setTimeout(() => { if (G.finished) audio.fx.play('cheer', { vol: t ? 0.26 : 0.4 }); }, t);
   finale.start(); G.brake = Math.max(8, P.v * P.v / 2 / Math.max(20, STOP_S - P.s)); G.shown = false; ents.list = ents.list.filter((e) => e.s < P.s - 6);
@@ -318,7 +320,7 @@ function showResults() {
   ].map(([a, b]) => `<div><span>${a}</span><b>${b.toLocaleString()}</b></div>`).join('');
   $('resScore').textContent = sc.total.toLocaleString();
   $('resTitle').textContent = lastRun.rival ? (lastRun.time < lastRun.rival.time ? `You beat ${lastRun.rival.name}!` : `${lastRun.rival.name} wins this one`) : lastRun.twist ? `${lastRun.twist.icon} ${lastRun.twist.name}` : 'You made it to Vancouver, eh!';
-  $('dailyBox').textContent = ''; renderGhostBox();
+  $('dailyBox').textContent = ''; renderGhostBox(); renderFriendBox();
   renderSaveBox();
   showScreen('results'); if (!PORTAL) home.ask(() => G.state === 'results' && !$('results').classList.contains('hidden'));
   $('touch').classList.add('hidden');
@@ -396,6 +398,53 @@ function ghostHud(dt) {
   put('ghost', `${gap > 0 ? '+' : '−'}${Math.abs(gap).toFixed(1)} s`, (v) => { const e = $('ghostChip'); e.textContent = `👻 ${G.rival.name} ${v}`; }); put('ghostUp', gap <= 0, (v) => $('ghostChip').classList.toggle('ahead', v));
 }
 
+// ---------- Race together ----------
+const FRIENDS = { ...NORMAL, kind: 'friends' };
+const friends = new Friends(scene, { change: renderRoom, note: (t, good) => popup(t, good ? 'good' : 'bad'), go: startTogether }, (o) => renderer.compileAsync(o, camera, scene).then(() => firstDraw(o)).catch(() => {}));
+friends.clean = (n, id) => { const t = tidyName(n); return t && (t.length > 20 ? t.split(' ').every((w) => w.length < 2 || !nameTrouble(w.slice(0, 20))) : !nameTrouble(t) || /^Guest \d+$/.test(t)) ? t.slice(0, 24) : `Player ${id + 1}`; };
+let roomFor = null; // the room behind the link this page was opened with, until its button is pressed
+function showRoom() { roomFor = linkCode(); renderRoom(); $('room').classList.remove('hidden'); }
+const myName = () => lb.user?.name || lb.guestLabel || '';
+function joinRoom(code) { const go = () => { audio.init(); roomFor = null; friends.join(code, { name: myName(), school: schools.mine?.id || '' }); openRoom(); }; if (lb.asksName) askName(go, 'Next'); else go(); }
+function openRoom() { renderRoom(); $('room').classList.remove('hidden'); }
+function closeRoom() { roomFor = null; $('room').classList.add('hidden'); if (G.state === 'menu') friends.leave(); else toMenu(); }
+$('friendsBtn').onclick = () => joinRoom(newCode());
+$('roomClose').onclick = closeRoom; $('roomJoin').onclick = () => { if (roomFor) joinRoom(roomFor); else if (friends.code) { const c = friends.code; friends.leave(); joinRoom(c); } };
+$('roomGo').onclick = () => friends.start();
+$('roomShare').onclick = async () => {
+  const url = roomLink(friends.code), text = 'Race me across Canada in Double Double! 🍁';
+  try { if (isTouch && navigator.share) await navigator.share({ text, url }); else { await navigator.clipboard.writeText(url); $('roomShare').textContent = 'Copied!'; setTimeout(() => { $('roomShare').textContent = shareWord; }, 1800); } } catch { $('roomUrl').select(); }
+};
+const shareWord = isTouch && navigator.share ? 'Send the link' : 'Copy the link'; $('roomShare').textContent = shareWord;
+const TROUBLE = { full: 'This race is full: four trucks are in it already.', elsewhere: 'You opened this race in another window.', idle: 'This race was closed because nothing happened for a while.', lost: 'The connection was lost. Check your internet and try again.' };
+function renderRoom() {
+  const s = friends.state, bad = TROUBLE[s], invited = !!roomFor, inside = s === 'in' || s === 'again', seats = friends.seats.filter((x) => x.on), r = friends.room;
+  $('roomNote').textContent = invited ? 'A friend wants to race you from Toronto to Vancouver!' : bad || (s === 'again' ? 'Connecting again…' : !inside || !r ? 'Opening the race…' : seats.length < 2 ? 'Send this link to your friends. Up to 4 can race.' : r.racing ? 'A race is on. You are in the next one.' : friends.host ? 'Start when everybody is here.' : `${friends.nameOf(friends.seats.find((x) => x.id === r.host) || { name: '', id: 0 })} starts the race.`);
+  $('roomLink').classList.toggle('hidden', invited || !inside); if (inside) $('roomUrl').value = roomLink(friends.code);
+  $('roomList').innerHTML = invited || !inside ? '' : [0, 1, 2, 3].map((i) => { const x = seats[i]; return x ? `<li><i style="background:${COLORS[x.id]}"></i><b>${esc(friends.nameOf(x))}</b>${school(x.school) ? tag(school(x.school)) : ''}<small>${[x.id === friends.me && 'you', x.id === r.host && 'starts the race', r.racing && x.race === r.race && !x.done && !x.out && 'racing'].filter(Boolean).join(' · ')}</small></li>` : '<li class="free"><i></i>Free seat</li>'; }).join('');
+  $('roomJoin').classList.toggle('hidden', !invited && !bad); $('roomJoin').textContent = invited ? 'Join the race' : 'Try again';
+  $('roomGo').classList.toggle('hidden', invited || !inside || !friends.host); $('roomGo').disabled = seats.length < 2 || !!r?.racing || s !== 'in'; $('roomGo').textContent = seats.length > 1 ? `Start with ${seats.length}` : 'Waiting for a friend';
+  if (G.state === 'results' && G.race.kind === 'friends') renderFriendBox();
+}
+// everybody's countdown ends at the same moment; `at` is on the room's clock
+function startTogether(at) {
+  for (const id of ['room', 'nameBox', 'school', 'profile']) $(id).classList.add('hidden'); afterName = null; afterSchool = null; garage.open = false;
+  document.body.classList.add('friends'); G.race = FRIENDS; G.rival = null; startRace(); const left = () => (at - friends.now()) / 1000; G.countdown = Math.max(0.7, left()); G.goAt = at; $('ghostChip').classList.remove('hidden'); $('ghostChip').textContent = '🏁'; shown.friends = null;
+}
+const nth = (i) => ['1st', '2nd', '3rd', '4th'][i];
+function friendHud(dt) {
+  if (G.race.kind !== 'friends') return;
+  if (G.state === 'countdown') { const left = (G.goAt - friends.now()) / 1000; if (Math.abs(left - G.countdown) > 0.12) G.countdown = Math.max(0.02, left); return; }
+  if (G.finished || (G.gapT -= dt) > 0) return; G.gapT = 0.25; const all = friends.ranks(P.s), i = all.findIndex((x) => x.me); if (i < 0) return; const o = all[i ? i - 1 : 1], by = o ? Math.round(Math.abs(o.s - P.s) / 5) * 5 : 0;
+  put('friends', `${nth(i)}${!o ? '' : o.done ? ` · ${o.name} is done` : o.out ? '' : ` ${i ? '▲' : '▼'} ${o.name.slice(0, 12)} ${by} m`}`, (v) => { $('ghostChip').textContent = v; }); put('ghostUp', i === 0, (v) => $('ghostChip').classList.toggle('ahead', v));
+}
+function renderFriendBox() {
+  const on = G.race.kind === 'friends', box = $('friendBox'); $('againBtn').textContent = on ? 'Race them again' : 'Race again'; if (!on) { box.innerHTML = ''; return; }
+  const all = friends.ranks(P.s), i = all.findIndex((x) => x.me), left = all.filter((x) => !x.done && !x.out).length; if (i < 0) return;
+  $('resTitle').textContent = all[i].done ? (i ? `You came ${nth(i)}!` : 'You won the race!') : 'You made it to Vancouver!';
+  box.innerHTML = `<ol>${all.map((x, k) => `<li class="${x.me ? 'me' : ''}"><b>${x.done ? k + 1 : '…'}</b><i style="background:${COLORS[x.id]}"></i><span>${esc(x.name)}</span><small>${x.done ? fmt(x.done / 1000) : x.out ? 'left the race' : 'on the road'}</small></li>`).join('')}</ol>${left ? '<p>The others are still driving…</p>' : ''}`;
+}
+
 // ---------- Campus Wars: this week's season ----------
 function renderCrown() {
   const c = schools.champion, box = $('crown'); if (!c) { box.innerHTML = ''; return; }
@@ -406,8 +455,8 @@ lb.ready.then(() => schools.crown()).catch((e) => console.warn('season', e));
 
 // ---------- A guest's name ----------
 let afterName = null;
-function askName(then = null) {
-  afterName = then; $('nameIn').value = lb.name; $('nameNote').textContent = ''; $('nameGo').textContent = then ? 'Race' : 'Save'; $('nameSkip').textContent = then ? 'Skip' : 'Cancel';
+function askName(then = null, word = 'Race') {
+  afterName = then; $('nameIn').value = lb.name; $('nameNote').textContent = ''; $('nameGo').textContent = then ? word : 'Save'; $('nameSkip').textContent = then ? 'Skip' : 'Cancel';
   $('nameSignin').innerHTML = SIGN_IN; $('nameBox').classList.remove('hidden'); if (!document.body.classList.contains('touch')) $('nameIn').select();
 }
 function takeName(name) {
@@ -572,7 +621,7 @@ addEventListener('keydown', (e) => { if (e.code === 'KeyF' && fsOK) toggleFull()
 $('resumeBtn').onclick = resume;
 $('restartBtn').onclick = startRace;
 $('menuBtn').onclick = toMenu;
-$('againBtn').onclick = startRace;
+$('againBtn').onclick = () => { if (G.race.kind === 'friends') openRoom(); else startRace(); };
 $('resLbBtn').onclick = () => openLeaderboard();
 $('resMenuBtn').onclick = toMenu;
 $('shareBtn').onclick = async () => {
@@ -935,6 +984,7 @@ function simulate(dt) {
   G.time += dt;
   if (G.state === 'countdown') countdown(dt);
   if (G.state === 'race' && !G.finished) { rec.step(P); G.raceTime += dt; }
+  friends.step(P);
   P.braking = !!inp.brake && P.v > 1;
   updatePlayer(dt, inp);
   updateRivals(dt);
@@ -1026,6 +1076,7 @@ function draw(dt, alpha) {
   sun.target.position.set(Math.round(_w.x / texel) * texel, _w.y, Math.round(_w.z / texel) * texel); sun.position.copy(sun.target.position).addScaledVector(_sunDir, 120);
   sun.color.lerp(SUN_TINT[zone.id], dt ? Math.min(1, dt * 0.8) : 1);
   if (driving) skyBanner.update(dt, R.s);
+  if (driving && G.race.kind === 'friends') friends.draw(dt, R, camera); else friends.hide();
   if (driving && G.rival) ghost.draw(Math.max(0, G.raceTime - (G.state === 'race' ? back : 0)), R, camera); else ghost.root.visible = false;
   flags.draw(G.time, R.s, camera);
   { const w = driving ? Math.max(hillView(R.s), clearAir(R.s) * 0.45) : 0; scene.fog.near = 130 + w * 420; scene.fog.far = Q.view * 0.95 + w * 1500; } // clear air on the mountain: the whole city shows
@@ -1062,7 +1113,7 @@ function hudFrame(dt) {
   put('hint', G.raceTime > 12, (v) => { hud.hint.style.opacity = v ? 0 : 1; });
   put('speed', Math.round(P.v * 2.35), (v) => drawSpeedo(v, P.boosting));
   if ((hudT += dt) > 0.25) { hudT = 0; drawMinimap(); }
-  updateWanted(dt); ghostHud(dt); bikeHud();
+  updateWanted(dt); ghostHud(dt); friendHud(dt); bikeHud();
   const slip = P.iceT > 0 ? 0.9 : Math.max(0, Math.abs(P.vd) / 10 - 0.55) * (P.v / V_MAX) * 2;
   audio.engine(Math.min(1, P.v / V_BOOST), P.boosting, true, slip);
   // brakes: a chirp when you stamp on them, a squeal while they bite, a hiss when you let go
@@ -1194,11 +1245,11 @@ async function boot() {
 let skip = false;
 const hasModelOrFailed = (n) => !!model0(n) || failedCore().includes(n);
 import { hasModel as model0 } from './assets.js';
-syncToggles(); openChallenge();
+syncToggles(); openChallenge(); if (!PORTAL && linkCode()) showRoom();
 jobs.add('sounds', QUICK ? 45 : 6, () => audio.fx.prepare());
 addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b || b.closest('#touch')) return; audio.init(); audio.fx.play(/resume|start|again|continue/i.test(b.id) ? 'click' : /menu|close|back/i.test(b.id + b.className) ? 'back' : 'click', { vol: 0.35 }); }, true);
 requestAnimationFrame(loop);
 boot().catch((e) => { console.error(e); $('loading').classList.add('error'); $('retryBtn').onclick = () => location.reload(); });
 
 // debugging / testing hook
-window.__ddd = { LIGHT, night, handleEvents, garage, photo, finale, simulate, endParty, lb, schools, purse, daily, ghosts, ghost, flags, rec, begin, dailyRace, saveRun, get lastRun() { return lastRun; }, skyBanner, home, radio, bikers, audio, G, P, R, ents, world, fly, police, startRace, finishRace, Q, quality, camera, truck, sun, hemi, scene, renderer, jobs, prof, post, dyn, chase, draw, warmUp };
+window.__ddd = { friends, LIGHT, night, handleEvents, garage, photo, finale, simulate, endParty, lb, schools, purse, daily, ghosts, ghost, flags, rec, begin, dailyRace, saveRun, get lastRun() { return lastRun; }, skyBanner, home, radio, bikers, audio, G, P, R, ents, world, fly, police, startRace, finishRace, Q, quality, camera, truck, sun, hemi, scene, renderer, jobs, prof, post, dyn, chase, draw, warmUp };

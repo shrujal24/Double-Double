@@ -30,7 +30,7 @@ const fire = 'https://double-double-game.firebaseapp.com', recaptcha = 'https://
 const csp = [
   "default-src 'none'", `script-src 'self' 'wasm-unsafe-eval' ${inline.join(' ')} https://www.gstatic.com/firebasejs/ https://apis.google.com https://www.googletagmanager.com/gtag/ ${recaptcha}`,
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com", 'font-src https://fonts.gstatic.com', "img-src 'self' data: blob: https://*.googleusercontent.com https://pbs.twimg.com https://*.google-analytics.com https://www.googletagmanager.com",
-  `connect-src 'self' data: blob: https://*.googleapis.com ${fire} https://www.google.com/recaptcha/ https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com`, "media-src 'self' blob:", "worker-src 'self' blob:", `frame-src ${fire} https://accounts.google.com ${recaptcha}`,
+  `connect-src 'self' wss://double-double.shrujalbhandari.in data: blob: https://*.googleapis.com ${fire} https://www.google.com/recaptcha/ https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com`, "media-src 'self' blob:", "worker-src 'self' blob:", `frame-src ${fire} https://accounts.google.com ${recaptcha}`,
   "manifest-src 'self'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'", "object-src 'none'",
 ].join('; ');
 writeFileSync(join(root, 'dist', '_headers'), `/*
