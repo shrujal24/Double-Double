@@ -99,6 +99,10 @@ firestore.rules       security rules for the leaderboard
 vendor/               Three.js (MIT licence)
 ```
 
+## Race friends
+
+`worker/index.js` is a small Cloudflare Worker with one Durable Object per race link (`/room/CODE`), for up to four players. It passes on where the trucks are (11 bytes, eight times a second), starts everybody at the same moment and keeps the order of the finish. `src/friends.js` is the browser's side. On the free plan there is room for roughly 250 full races a day; when it is used up, only this mode stops until midnight UTC. Try it locally with `npm run build` and `npx wrangler dev`.
+
 ## Performance
 
 - Models lazy-load in priority order (the downtown start set first, then the rest, four at a time).

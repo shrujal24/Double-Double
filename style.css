@@ -499,3 +499,17 @@ body.photo #hud, body.photo #touch { display: none; }
 #title.poster:not(.side) #titleSignin:not(.in) { display: flex; align-items: center; justify-content: center; gap: 0.5em; }
 #title.poster:not(.side) #titleSignin p { display: none; color: var(--cream); font-size: 0.85em; text-shadow: 0 1px 2px #000; white-space: nowrap; } #title.poster:not(.side) #titleSignin.named p { display: block; } #title.poster:not(.side) #titleSignin p :is(b, .lnk) { color: inherit; }
 #title.poster:not(.side) #titleSignin .btn { font-size: 0.8em; padding: 0.45em 0.9em; margin: 0; min-width: 0; text-transform: none; white-space: nowrap; background: #fff; color: #1f1f1f; display: flex; align-items: center; gap: 0.5em; }
+
+/* ---------- race together ---------- */
+#room .card { width: min(26em, 94vw); } #roomNote { margin: 0.2em 0 0.7em; text-align: center; } #roomLink { display: flex; gap: 0.5em; margin-bottom: 0.7em; } #roomLink.hidden, #friendBox:empty, #roomList:empty { display: none; }
+#roomUrl { flex: 1; min-width: 0; font: 16px system-ui, sans-serif; padding: 0.5em 0.6em; border: 2px solid var(--red); border-radius: 0.5em; background: #fff; color: var(--ink); } #roomShare { margin: 0; white-space: nowrap; }
+#roomList, #friendBox ol { list-style: none; margin: 0 0 0.8em; padding: 0; display: grid; gap: 0.35em; font-family: system-ui, sans-serif; letter-spacing: 0; text-align: left; }
+#roomList li, #friendBox li { display: flex; align-items: center; gap: 0.55em; padding: 0.42em 0.7em; border-radius: 0.6em; background: rgba(255,255,255,0.7); min-width: 0; } #roomList b, #friendBox span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; } #roomList small, #friendBox small { margin-left: auto; white-space: nowrap; opacity: 0.8; }
+#roomList i, #friendBox i { width: 1em; height: 1em; border-radius: 50%; flex: none; } #roomList .free { opacity: 0.55; background: none; border: 2px dashed rgba(19,41,61,0.35); padding: 0.3em 0.6em; } #roomList .free i { border: 2px dashed currentColor; box-sizing: border-box; }
+#friendBox { margin: 0.5em 0; } #friendBox ol { margin: 0; } #friendBox li.me { background: #ffe9a8; } #friendBox b { width: 1.1em; text-align: center; } #friendBox p { margin: 0.3em 0 0; font: 0.9em system-ui, sans-serif; }
+.btn:disabled { opacity: 0.55; cursor: default; animation: none; } body.friends #restartBtn { display: none; }
+#title.poster.side .title-card #friendsBtn { white-space: nowrap; font-size: 1.12em; padding: 0.55em 0.5em; }
+#title.poster.tall .title-card #friendsBtn { font-size: 0.86em; padding: 0.3em 0.5em; margin: 0; }
+#title.poster:not(.side):not(.tall) #friendsBtn span { display: none; }
+body.friends #ghostChip { max-width: none; } body.friends.touch #ghostChip { font-size: 0.86em; }
+#title.poster:not(.side):not(.tall) #titleSignin.named p { display: none; }
