@@ -376,7 +376,7 @@ body.bigbtn #touch .t-left { transform: scale(1.22); transform-origin: left bott
 #uniTop span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #uniTop small { font-size: 0.78em; opacity: 0.9; } #uniTop b { font-weight: 400; }
 body.touch #uniTop { font-size: 0.72em; width: 8.6em; }
 #school .card { display: flex; flex-direction: column; max-height: min(88dvh, 44em); } #school p { margin: 0.2em 0 0.7em; }
-#schoolFind { font: inherit; font-family: system-ui, sans-serif; font-size: 16px; padding: 0.7em 0.9em; border: 3px solid var(--red); border-radius: 0.7em; background: #fff; color: var(--ink); width: 100%; box-sizing: border-box; }
+#schoolFind, #nameIn { font: inherit; font-family: system-ui, sans-serif; font-size: 16px; padding: 0.7em 0.9em; border: 3px solid var(--red); border-radius: 0.7em; background: #fff; color: var(--ink); width: 100%; box-sizing: border-box; }
 #schoolList { list-style: none; margin: 0.6em 0; padding: 0; overflow: auto; flex: 1; min-height: 8em; text-align: left; overscroll-behavior: contain; }
 #schoolList .pv { position: sticky; top: 0; background: var(--cream); color: var(--red); padding: 0.3em 0.5em; font-size: 0.9em; } #schoolList .empty { padding: 1em; text-align: center; }
 #schoolList button { display: flex; align-items: center; gap: 0.7em; width: 100%; font: inherit; font-family: system-ui, sans-serif; letter-spacing: 0; text-align: left; background: none; border: 0; color: var(--ink); padding: 0.6em 0.5em; border-radius: 0.5em; cursor: pointer; }
@@ -492,3 +492,10 @@ body.photo #hud, body.photo #touch { display: none; }
 #title.poster.tall #garageBtn { font-size: 0.74em; padding: 0.4em 0.15em; margin: 0; background: var(--cream); color: var(--red); } #title.poster.tall #garageBtn .lbl { display: inline; }
 #title.poster.side .title-card #lbBtn { grid-column: span 2; } #title.poster.side .title-card #garageBtn { grid-column: auto; } #title.poster.side .title-card :is(#lbBtn, #garageBtn) { font-size: 0.98em; padding: 0.6em 0.1em; min-width: 0; gap: 0.25em; }
 #garage .next { text-align: center; } #title.poster.side .title-card #garageBtn { font-size: 0.9em; }
+
+/* ---------- a guest's name, and signing in from the home page on phones ---------- */
+#nameBox { z-index: 25; } #nameForm { max-width: 25em; text-align: center; } #nameForm p { text-align: center; margin: 0.3em 0 0.8em; } #nameIn { text-align: center; font-size: 18px; } #nameNote { min-height: 1.3em; margin: 0.4em 0 0.2em !important; color: var(--red); } #nameForm .or { margin: 0.5em 0 0.2em; font-size: 0.85em; }
+.lnk { font: inherit; font-size: 0.9em; background: none; border: 0; color: inherit; text-decoration: underline; cursor: pointer; padding: 0.4em; } #titleSignin p b { font-weight: 400; color: var(--red); }
+#title.poster:not(.side) #titleSignin:not(.in) { display: flex; align-items: center; justify-content: center; gap: 0.5em; }
+#title.poster:not(.side) #titleSignin p { display: none; color: var(--cream); font-size: 0.85em; text-shadow: 0 1px 2px #000; white-space: nowrap; } #title.poster:not(.side) #titleSignin.named p { display: block; } #title.poster:not(.side) #titleSignin p :is(b, .lnk) { color: inherit; }
+#title.poster:not(.side) #titleSignin .btn { font-size: 0.8em; padding: 0.45em 0.9em; margin: 0; min-width: 0; text-transform: none; white-space: nowrap; background: #fff; color: #1f1f1f; display: flex; align-items: center; gap: 0.5em; }
