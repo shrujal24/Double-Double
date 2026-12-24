@@ -63,7 +63,7 @@ Firebase, set `xSignIn` to `true` in `src/firebase-config.js`. When you change `
    Put it in [`src/firebase-config.js`](src/firebase-config.js).
 6. Reload the game. The Leaderboard now shows the online Top 50, and players can sign in after a race.
 
-Each player keeps one entry (their best score). The rules reject impossible scores, but any browser game's score can be
+Players who don't sign in are asked for a name before their first race; without one they appear as Guest 1, Guest 2 and so on. This needs the *Anonymous* provider switched on under Authentication → Sign-in method. Rude names are refused in `src/leaderboard.js` and again in the rules. Each player keeps one entry (their best score). The rules reject impossible scores, but any browser game's score can be
 faked by a determined cheater. If the game gets popular, move score checks to a Cloud Function.
 
 ## Swap in your own art (ChatGPT, etc.)

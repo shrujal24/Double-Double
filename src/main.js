@@ -12,7 +12,7 @@ import { Radio } from './radio.js';
 import { Truck } from './truck.js';
 import { ChaseCamera } from './camera.js';
 import { Audio } from './audio.js';
-import { Leaderboard, cleanName } from './leaderboard.js';
+import { Leaderboard, tidyName, nameTrouble } from './leaderboard.js';
 import { store } from './store.js';
 import { PORTAL, QUICK, portal } from './edition.js';
 import { night } from './night.js';
@@ -332,13 +332,14 @@ async function saveRun() {
   saved = true;
   if (lastRun.day) { await saveDaily(); await countForSchool(); return; } // a Daily Drive has a board of its own
   try {
-    const res = await lb.submit(lastRun, guestName(), schools.mine?.id || '');
+    const res = await lb.submit(lastRun, schools.mine?.id || '');
     portal.best(Math.max(...lb.localList().map((r) => r.score)));
     const box = $('saveBox');
-    if (res.saved === 'online') box.innerHTML = '✅ Score saved to the online leaderboard!';
+    if (res.guest) box.innerHTML = `<div>${res.saved === 'online' ? `✅ You are on the leaderboard as <b>${esc(res.guest)}</b>!` : `${esc(res.guest)}, your best is still ${res.best.toLocaleString()}. Keep going!`}</div><div>Sign in to keep your score on every device:</div><div class="row">${SIGN_IN}</div>`;
+    else if (res.saved === 'online') box.innerHTML = '✅ Score saved to the online leaderboard!';
     else if (res.saved === 'kept-best') box.innerHTML = `Your best is still ${res.best.toLocaleString()}. Keep going!`;
     else if (!lb.online) box.innerHTML = 'Saved on this device.';
-    else renderSaveBox();
+    else renderSaveBox(true);
   } catch (e) { saved = false; $('saveBox').textContent = 'Could not save: ' + e.message; }
   await countForSchool();
 }
@@ -357,7 +358,8 @@ async function saveDaily() {
 }
 const dailyLabel = () => { const r = dailyRace(today()), n = daily.streak(), done = daily.done(); $('dailyBtn').innerHTML = `<span class="ic">${r.twist.icon}</span><span class="tx"><b>Daily Drive</b><small>${done ? `Done! Next in ${span(nextIn())}` : esc(r.twist.name)}</small></span>${n ? `<span class="fire" title="Days in a row">🔥${n}</span>` : ''}`; $('dailyBtn').title = r.twist.about; };
 daily.onChange(dailyLabel); setInterval(() => { if (G.state === 'menu') { dailyLabel(); renderCrown(); } }, 30000);
-const first = (go) => (PORTAL || schools.asked ? go() : askSchool(go)); // the very first race starts with choosing a school
+// the very first race starts with a name, for players who don't sign in, and with choosing a school
+const first = (go) => { const race = () => (PORTAL || schools.asked ? go() : askSchool(go)); if (!PORTAL && lb.asksName) askName(race); else race(); };
 $('dailyBtn').onclick = () => first(() => begin(dailyRace(today())));
 
 // ---------- Beat my ghost ----------
@@ -401,6 +403,22 @@ function renderCrown() {
 }
 schools.onChange(() => { const c = schools.champion; flags.show(c?.school || null, c ? (c.won ? 'CAMPUS WARS CHAMPION' : 'LEADS THIS WEEK') : ''); renderCrown(); });
 lb.ready.then(() => schools.crown()).catch((e) => console.warn('season', e));
+
+// ---------- A guest's name ----------
+let afterName = null;
+function askName(then = null) {
+  afterName = then; $('nameIn').value = lb.name; $('nameNote').textContent = ''; $('nameGo').textContent = then ? 'Race' : 'Save'; $('nameSkip').textContent = then ? 'Skip' : 'Cancel';
+  $('nameSignin').innerHTML = SIGN_IN; $('nameBox').classList.remove('hidden'); if (!document.body.classList.contains('touch')) $('nameIn').select();
+}
+function takeName(name) {
+  const then = afterName; afterName = null; $('nameIn').blur(); $('nameBox').classList.add('hidden');
+  lb.setName(name).catch((e) => console.warn('name', e)).then(() => { renderTitleSignin(lb.user); if (!$('leaderboard').classList.contains('hidden')) openLeaderboard(); });
+  renderTitleSignin(lb.user); then?.();
+}
+$('nameForm').onsubmit = (e) => { e.preventDefault(); const n = tidyName($('nameIn').value), why = n ? nameTrouble(n) : ''; $('nameNote').textContent = why; if (!why) takeName(n); };
+$('nameSkip').onclick = () => { if (afterName) takeName(''); else $('nameBox').classList.add('hidden'); };
+$('nameIn').onkeydown = (e) => e.stopPropagation(); $('nameIn').oninput = () => { $('nameNote').textContent = ''; };
+document.addEventListener('click', (e) => { if (e.target.closest('[data-rename]')) askName(); });
 
 // ---------- University or college ----------
 const tag = (s) => `<span class="uni" style="background:${s.bg};color:${s.fg}">${esc(s.short)}</span>`;
@@ -458,14 +476,16 @@ const SIGN_IN = `<button class="btn google sm" data-signin="google">${G_ICON}Con
 // the home page offers sign-in before the first race
 function renderTitleSignin(u) {
   $('titleSignin').innerHTML = u ? `<div class="me">${u.photo ? `<img src="${esc(u.photo)}" alt="" referrerpolicy="no-referrer">` : `<span class="av">${esc((u.name || '?')[0])}</span>`}<span>Racing as<b>${esc(u.name)}</b></span><button class="lnk" id="titleOut">Sign out</button></div>`
-    : `<p>Sign in to save your scores online</p>${SIGN_IN}`;
+    : `<p>${lb.guestLabel ? `Racing as <b>${esc(lb.guestLabel)}</b> <button class="lnk" data-rename>Change</button>` : 'Sign in to save your name'}</p>${SIGN_IN}`;
+  $('titleSignin').className = `signin${u ? ' in' : lb.guestLabel ? ' named' : ''}`;
   if (u) $('titleOut').onclick = () => lb.signOut();
 }
-function renderSaveBox() {
+function renderSaveBox(offline = false) {
   const box = $('saveBox');
   saved = false;
   if (!lb.online) { box.textContent = 'Saving on this device…'; return; }
   if (lb.user) { box.textContent = `Saving as ${lb.user.name}…`; return; }
+  if (!offline) { box.textContent = 'Saving your score…'; return; }
   box.innerHTML = '<div><b>Sign in to put this score on the online leaderboard:</b></div><div class="row">' + SIGN_IN + '</div>';
 }
 document.addEventListener('click', async (e) => {
@@ -487,7 +507,7 @@ async function openLeaderboard() {
   const auth = $('lbAuth');
   if (!lb.online) auth.innerHTML = '';
   else if (lb.user) auth.innerHTML = `<span>Signed in as <b>${esc(lb.user.name)}</b></span><button class="btn ghost sm" id="signOutBtn">Sign out</button>`;
-  else auth.innerHTML = '<span>Sign in to compete:</span>' + SIGN_IN;
+  else auth.innerHTML = `<span>${lb.guestLabel ? `You race as <b>${esc(lb.guestLabel)}</b> <button class="lnk" data-rename>Change</button>` : 'Sign in to race under your own name:'}</span>${SIGN_IN}`;
   const so = $('signOutBtn'); if (so) so.onclick = async () => { await lb.signOut(); openLeaderboard(); };
   $('lbNote').textContent = lb.online ? (tab === 'schools' ? (when === 'week' ? `Campus Wars: ${span(weekLeft())} left. The winner flies its flag on the CN Tower all next week.` : 'Every finished race gives your school 10 to 100 points. Faster is more.') : tab === 'daily' ? `${dailyRace(today()).twist.icon} ${dailyRace(today()).twist.name}. Everyone gets one counted race. New race in ${span(nextIn())}.` : 'Top 50 drivers across Canada.') : 'The online leaderboard is not set up yet. These are your scores on this device.';
   try {
@@ -499,16 +519,15 @@ async function openLeaderboard() {
     const rows = tab === 'daily' ? await daily.list() : (await lb.top50()).rows; if (stale()) return;
     if (!rows.length) { list.innerHTML = `<li class="empty">${tab === 'daily' ? 'Nobody has finished today\'s race yet. Be the first!' : 'No scores yet. Be the first!'}</li>`; return; }
     list.innerHTML = rows.map((r, i) => {
-      const me = lb.user && r.id === lb.user.uid;
+      const me = r.id === (lb.user ? lb.user.uid : lb.guest?.uid);
       const av = r.photo ? `<img src="${esc(r.photo)}" alt="" referrerpolicy="no-referrer">` : `<span class="av">${esc((r.name || '?')[0])}</span>`;
-      return `<li class="${me ? 'me' : ''}"><span class="rk">${i + 1}</span>${av}<span class="nm">${esc(r.name || 'Anonymous')} ${school(r.school) ? tag(school(r.school)) : ''}<small>${fmt(r.time || 0)} · ${tab === 'daily' ? `🔥 ${+r.streak || 1} in a row` : `${r.knocks || 0} knockdowns`}</small></span><span class="sc">${(r.score || 0).toLocaleString()}</span></li>`;
+      return `<li class="${me ? 'me' : ''}"><span class="rk">${i + 1}</span>${av}<span class="nm">${esc(r.name || 'Anonymous')} ${school(r.school) ? tag(school(r.school)) : ''}<small>${r.provider === 'guest' ? 'guest · ' : ''}${fmt(r.time || 0)} · ${tab === 'daily' ? `🔥 ${+r.streak || 1} in a row` : `${r.knocks || 0} knockdowns`}</small></span><span class="sc">${(r.score || 0).toLocaleString()}</span></li>`;
     }).join('');
   } catch (e) { list.innerHTML = `<li>Could not load the leaderboard (${esc(e.message)})</li>`; }
 }
 function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]); }
-lb.onUser((u) => { $('whoami').textContent = u ? `Signed in as ${u.name}` : ''; renderTitleSignin(u); dailyLabel(); if (u) daily.load().catch((e) => console.warn('streak', e)); if (u) schools.load().then((ask) => { if (ask && G.state !== 'race') askSchool(); }).catch((e) => console.warn('school', e)).then(() => purse.flush()).catch((e) => console.warn('points', e)).then(() => purse.load()).catch(() => {}); });
+lb.onUser((u) => { if (u && !$('nameBox').classList.contains('hidden')) { afterName = null; $('nameBox').classList.add('hidden'); } $('whoami').textContent = u ? `Signed in as ${u.name}` : ''; renderTitleSignin(u); dailyLabel(); if (u) daily.load().catch((e) => console.warn('streak', e)); if (u) schools.load().then((ask) => { if (ask && G.state !== 'race') askSchool(); }).catch((e) => console.warn('school', e)).then(() => purse.flush()).catch((e) => console.warn('points', e)).then(() => purse.load()).catch(() => {}); });
 lb.onUser(() => { purse.profile = null; renderProfile(); }); purse.onChange(renderProfile); daily.onChange(renderProfile);
-function guestName() { return cleanName(''); } // guests post as 'Guest Driver'
 
 // ---------- Screens ----------
 const screens = ['title', 'how', 'pause', 'results', 'leaderboard', 'settings', 'garage'];

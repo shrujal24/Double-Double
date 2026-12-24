@@ -2,6 +2,7 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     function google() { return request.auth != null && request.auth.token.firebase.sign_in_provider == 'google.com'; }
+    function guest() { return request.auth != null && request.auth.token.firebase.sign_in_provider == 'anonymous'; }
     function schoolId(s) { return s is string && s.matches('([a-z0-9][a-z0-9-]{0,59})?'); }
     // Days change at midnight Eastern standard time, weeks on Monday; the same counting as in src/daily.js.
     function dayAt(ms) { return int((ms - 18000000) / 86400000); }
@@ -11,8 +12,37 @@ service cloud.firestore {
     function photo(p) { return p is string && p.size() <= 500 && p.matches('(https://(lh[0-9]+[.]googleusercontent[.]com|pbs[.]twimg[.]com)/.*)?'); }
     function result(r) { return r.score is int && r.score >= 0 && r.score <= 9000000 && r.time is number && r.time >= 80 && r.time <= 3600; }
 
-    // One best score per signed-in player. Anyone can read the leaderboard.
+    // The name a guest typed: no rude words, also not s.p.a.c.e.d or w1th numb3rs, and not "Guest 5". The same checks as in src/leaderboard.js.
+    function letters(n) { return n.lower().replace('0', 'o').replace('1', 'i').replace('3', 'e').replace('4', 'a').replace('5', 's'); }
+    function typed(n) {
+      let t = letters(n);
+      return n.size() >= 2 && n.size() <= 20 && n.matches("[\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N} ._'-]*") && !t.matches('guest.*')
+        && !t.replace("[ ._'-]", '').matches('.*(f+u+c+k|c+u+n+t|n+i+g+g+(e+r|a)|f+a+g+o+t|b+i+t+c+h|w+h+o+r+e|a+s+h+o+l+e|p+u+s+y|m+a+d+a+r+c+h+o+d|b+(h+e+|e+h*e*)n+c+h+o+d|c+h+u+t+i+y+a|h+i+t+l+e+r|e+n+c+u+l+e|s+a+l+o+p+e).*')
+        && !t.matches('(.*[^a-z])?(s+h+i+t+(ty|s)?|c+o+c+k+s?|p+e+n+i+s|n+a+z+i+s?|p+o+r+n+o?|r+a+p+e+(d|r|s)?|s+e+x+y?|s+l+u+t+s?|t+w+a+t|p+u+t+e|r+e+t+a+r+d)([^a-z].*)?');
+    }
+
+    // Guests who don't type a name are Guest 1, Guest 2 and so on. The number comes from a counter that only moves on by one, together
+    // with the note that gives it to one guest for good.
+    match /meta/guests {
+      allow get: if guest();
+      allow create: if guest() && request.resource.data.keys().hasOnly(['n']) && request.resource.data.n == 1 && getAfter(/databases/$(database)/documents/guests/$(request.auth.uid)).data.n == 1
+        && !exists(/databases/$(database)/documents/guests/$(request.auth.uid));
+      allow update: if guest() && request.resource.data.keys().hasOnly(['n']) && request.resource.data.n == resource.data.n + 1
+        && getAfter(/databases/$(database)/documents/guests/$(request.auth.uid)).data.n == request.resource.data.n
+        && !exists(/databases/$(database)/documents/guests/$(request.auth.uid));
+    }
+    match /guests/{uid} {
+      function counter() { return /databases/$(database)/documents/meta/guests; }
+      allow get: if guest() && request.auth.uid == uid;
+      allow create: if guest() && request.auth.uid == uid && request.resource.data.keys().hasOnly(['n']) && request.resource.data.n is int
+        && request.resource.data.n == (exists(counter()) ? get(counter()).data.n : 0) + 1 && getAfter(counter()).data.n == request.resource.data.n;
+    }
+
+    // One best score per player. Anyone can read the leaderboard. A guest's row says that it is a guest.
     match /scores/{uid} {
+      function row() { return request.resource.data; }
+      function who() { return guest() ? row().provider == 'guest' && row().photo == '' && (typed(row().name) || row().name == 'Guest ' + string(get(/databases/$(database)/documents/guests/$(uid)).data.n))
+        : row().provider == request.auth.token.firebase.sign_in_provider && row().provider in ['google.com', 'twitter.com']; }
       allow read: if true;
       allow create, update: if request.auth != null
         && request.auth.uid == uid
@@ -24,12 +54,12 @@ service cloud.firestore {
         && request.resource.data.name is string && request.resource.data.name.size() <= 40
         && request.resource.data.photo is string && request.resource.data.photo.size() <= 500
         && request.resource.data.photo.matches('(https://(lh[0-9]+[.]googleusercontent[.]com|pbs[.]twimg[.]com)/.*)?')
-        && request.resource.data.provider in ['google.com', 'twitter.com']
+        && who()
         && request.resource.data.knocks is int && request.resource.data.knocks >= 0 && request.resource.data.updatedAt == request.time
         && schoolId(request.resource.data.get('school', ''))
         && (resource == null || request.resource.data.score > resource.data.score
-          || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['school', 'updatedAt']));
-      allow delete: if false;
+          || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['school', 'name', 'updatedAt']));
+      allow delete: if guest() && request.auth.uid == uid; // it moves to the player's own name when they sign in
     }
 
     // A player: the school they race for, their points in all, and their last saved race. A race is worth its maple coins, plus
