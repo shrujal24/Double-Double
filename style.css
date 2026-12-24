@@ -302,7 +302,7 @@ body.touch #boostWrap { bottom: calc(0.9em + var(--safe-b)) !important; }
 
 /* ---------- Home page on computers and tablets: a big menu column with the whole poster beside it ---------- */
 .side-head, #titleSignin { display: none; }
-#title.poster.side { align-items: stretch; --f: clamp(14px, min(2.05vh, var(--col) * 0.052), 21px); }
+#title.poster.side { align-items: stretch; --f: clamp(14px, min(1.92vh, var(--col) * 0.052), 20px); }
 #title.poster.side .title-art { left: var(--col); background-position: 22% 50%; }
 #title.poster.side .title-card { flex: none; flex-direction: column; align-items: stretch; justify-content: center; gap: calc(var(--f) * 0.95); width: var(--col); max-width: none; height: 100%; margin: 0; padding: calc(var(--f) * 1.1) calc(var(--f) * 1.5); font-size: var(--f); overflow-y: auto;
   background: repeating-linear-gradient(-45deg, rgba(200,16,46,0.035) 0 14px, transparent 14px 28px), var(--cream); border: 0; border-right: 10px solid var(--red); border-radius: 0; box-shadow: 4px 0 0 var(--cream), 8px 0 0 var(--edge), 14px 0 30px rgba(0,0,0,0.35); color: var(--ink); }
@@ -513,3 +513,5 @@ body.photo #hud, body.photo #touch { display: none; }
 #title.poster:not(.side):not(.tall) #friendsBtn span { display: none; }
 body.friends #ghostChip { max-width: none; } body.friends.touch #ghostChip { font-size: 0.86em; }
 #title.poster:not(.side):not(.tall) #titleSignin.named p { display: none; }
+/* everything on the desktop panel fits a laptop window without scrolling, also with coins waiting and a guest's name */
+#title.poster.side .title-card { grid-auto-rows: max-content; } @media (max-height: 820px) { #title.poster.side { --f: clamp(10.5px, min(1.72vh, var(--col) * 0.05), 16px); } #title.poster.side .title-card { gap: calc(var(--f) * 0.7) calc(var(--f) * 0.5); } }
